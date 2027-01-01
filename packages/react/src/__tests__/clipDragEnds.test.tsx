@@ -543,6 +543,16 @@ describe("an app's onDragEnd that calls the handler later", () => {
     expect(console.warn).toHaveBeenCalledWith(LATE_WARNING);
   });
 
+  it('an older drag, of a clip that is gone by then: nothing, and it says so', async () => {
+    const view = await mountLate();
+    await dragBy(clipSource, 'a1');
+    await dragBy(clipSource, 'b1');
+    act(() => void view.arrangement.removeClip('a1'));
+    act(() => view.late[0]());
+    expect(view.calls.move).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith(LATE_WARNING);
+  });
+
   it.each(KINDS)('%s: leaves the drag under way alone', async (_kind, boundary) => {
     const view = await mountLate();
     await dragBy(clipSource, 'a1', boundary);
@@ -709,7 +719,18 @@ describe("an app's provider that hands every event to both hooks", () => {
     });
     return <div ref={ref} />;
   };
-  const edgeSource = () => [...manager.registry.draggables].find(({ id }) => id === EDGE);
+  const byId = (wanted: string) => () =>
+    [...manager.registry.draggables].find(({ id }) => id === wanted);
+  const edgeSource = byId(EDGE);
+  /** A draggable of the app's own, with an id of the app's in the field we use. */
+  const PoolItem: React.FC = () => {
+    const { ref } = useDraggable({
+      id: 'pool',
+      data: { clipId: 'pool-1', trackIndex: 0 },
+      plugins: [Feedback.configure({ feedback: 'none' })],
+    });
+    return <div ref={ref} />;
+  };
   type Order = 'clips first' | 'annotations first';
   type Case = [Order, string, Boundary | typeof EDGE | undefined, boolean];
   const WHAT: [string, Boundary | typeof EDGE | undefined, boolean][] = [
@@ -754,6 +775,7 @@ describe("an app's provider that hands every event to both hooks", () => {
             onDragEnd={(event) => (isLate ? void late.push(() => end(event)) : end(event))}
           >
             <Edge />
+            <PoolItem />
             {children}
           </DragDropProvider>
         </ClipInteractionOptions>
@@ -846,6 +868,35 @@ describe("an app's provider that hands every event to both hooks", () => {
     }
   );
 
+  it.each(CASES)(
+    '%s: %s is stored after an item of the app was dropped',
+    async (order, _name, what, hasPreview) => {
+      const view = await mountBoth(order, hasPreview, { isLate: true });
+      await hold(what);
+      await release();
+      await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+      await lift(byId('pool'));
+      await moveTo(40);
+      await release();
+      act(() => view.late[1]());
+      act(() => view.late[0]());
+      expect(view.stored()).toEqual([named(what)]);
+      await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+      act(() => view.late[1]());
+      expect(console.warn).not.toHaveBeenCalled();
+    }
+  );
+
+  it('an item of the app that is dropped at once is nothing to us', async () => {
+    const view = await mountBoth('clips first', true);
+    await lift(byId('pool'));
+    await moveTo(40);
+    await release();
+    expect(view.stored()).toEqual([]);
+    expect(console.warn).not.toHaveBeenCalled();
+    expectUndoWorks(view);
+  });
+
   // Each hook takes the end for itself.
   it('two lists that hold the same annotation: both store it', async () => {
     const view = await mountBoth('clips first', false, { otherId: 'a' });
@@ -867,4 +918,53 @@ describe("an app's provider that hands every event to both hooks", () => {
       expectUndoWorks(view);
     }
   );
+});
+
+/** A draggable of the app's own that carries the data of a clip. */
+const Carrier: React.FC<{ data: object }> = ({ data }) => {
+  const { ref } = useDraggable({
+    id: 'carrier',
+    data,
+    plugins: [Feedback.configure({ feedback: 'none' })],
+  });
+  return <div ref={ref} />;
+};
+const carrier = () => [...manager.registry.draggables].find(({ id }) => id === 'carrier');
+function mountCarrier(data: object, onEnd: () => void = () => {}) {
+  const Own = ownProvider((handlers) => ({
+    ...handlers,
+    onDragEnd: (event) => {
+      onEnd();
+      handlers.onDragEnd(event);
+    },
+  }));
+  return mount(({ children }) => (
+    <Own>
+      <Carrier data={data} />
+      {children}
+    </Own>
+  ));
+}
+
+// The element of a clip leaves the page with it, and the drop is cancelled; a row of the app's can stay.
+it('a clip that is removed while a row of the app holds it: the drop says so', async () => {
+  const view = await mountCarrier({ clipId: 'a1', trackId: 'A', trackIndex: 0 });
+  await lift(carrier);
+  await moveTo(40);
+  vi.mocked(console.warn).mockClear();
+  act(() => void view.arrangement.removeClip('a1'));
+  await act(async () => manager.actions.stop());
+  expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('The move was dropped'));
+  expect(view.calls.move).not.toHaveBeenCalled();
+});
+
+it('an item of the app that its drop makes a clip of: the clip stays where the app put it', async () => {
+  let add = () => {};
+  const view = await mountCarrier({ clipId: 'new', trackId: 'A', trackIndex: 0 }, () => add());
+  add = () => void view.arrangement.addClip('A', clip('new', 20, 1));
+  await lift(carrier);
+  await moveTo(40);
+  await act(async () => manager.actions.stop());
+  expect(view.times()[0]).toContainEqual(['new', 20, 1]);
+  expect(view.calls.move).not.toHaveBeenCalled();
 });

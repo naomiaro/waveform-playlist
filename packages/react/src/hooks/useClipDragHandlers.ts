@@ -274,7 +274,12 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
   React.useEffect(() => () => letGo(), [letGo]);
 
   // An app's own `onDragEnd` may call ours later, or not at all.
-  const [dragEnds] = React.useState(() => createDragEnds((data) => data.clipId !== undefined));
+  // A draggable of the app's own can have a `clipId` too, of a media pool for example.
+  const [dragEnds] = React.useState(() =>
+    createDragEnds(({ clipId }) =>
+      arrangement.getTracks().some(({ clips }) => clips.some(({ id }) => id === clipId))
+    )
+  );
   const commitOfRef = React.useRef<(event: DragEndEvent) => () => void>(() => () => {});
 
   const onDragStart = React.useCallback(

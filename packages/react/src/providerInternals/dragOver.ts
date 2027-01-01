@@ -71,31 +71,37 @@ export interface DragEnds {
 const over = new WeakSet<object>();
 
 /**
- * One per hook. `isOwnData`: whether the data of a draggable is of one the hook drags. An
- * app may hand every event of its provider to several hooks: a drag that is not the
- * hook's own leaves what it holds, and is not warned about.
+ * One per hook. `isOwnData`: whether the data of a draggable names something the hook
+ * drags and has. An app may hand every event of its provider to several hooks, and drag
+ * things of its own there: a drag that is not the hook's own leaves what it holds, and is
+ * not warned about.
  */
 export function createDragEnds(isOwnData: (data: Record<string, unknown>) => boolean): DragEnds {
   const isOwn = (event: DragStartEvent | DragEndEvent) => {
     const data = event.operation.source?.data;
     return data != null && isOwnData(data);
   };
-  /** The ends this hook took: another one may still have to hear of them. */
+  /** The ends of this hook's own drags. One it took now, another hook may still have to hear of. */
   const taken = new WeakSet<object>();
-  let hasHeardStart = false;
+  /** The last drag that started. Whether it is the hook's own is asked then: what is held can be removed. */
+  let started: { signal: AbortSignal; isOwnDrag: boolean } | undefined;
   let held: { operation: object; commit: () => void } | null = null;
   return {
     watch(event, onOver) {
-      if (!isOwn(event)) {
-        onDragOver(event, onOver);
-        return;
-      }
       const signal = signalOf(event);
+      const isOwnDrag = isOwn(event);
       // A made-up start has no signal, and its end will have none either.
-      if (signal) hasHeardStart = true;
+      if (signal) started = { signal, isOwnDrag };
       onDragOver(event, (end) => {
+        if (!isOwnDrag) {
+          onOver(end);
+          return;
+        }
         if (signal) over.add(signal);
-        if (end) over.add(end.operation);
+        if (end) {
+          over.add(end.operation);
+          taken.add(end.operation);
+        }
         const commit = onOver(end);
         if (end && !end.canceled) held = commit ? { operation: end.operation, commit } : null;
       });
@@ -110,13 +116,17 @@ export function createDragEnds(isOwnData: (data: Record<string, unknown>) => boo
       }
       // Made up, by a test for example: it is of whatever drag there is.
       if (!managerOf(event)) return true;
-      if (!isOwn(event)) return false;
       const signal = signalOf(event);
       // dnd-kit has aborted the signal at an end, and keeps it until all have heard of it.
+      const isAtEnd = signal?.aborted === true;
+      const isOwnDrag =
+        isAtEnd && started?.signal === signal
+          ? started.isOwnDrag
+          : taken.has(operation) || isOwn(event);
+      if (!isOwnDrag) return false;
       // A hook that heard no start (`onDragEnd` wired alone) takes an end as it comes.
-      const isEnding = !hasHeardStart || signal?.aborted === true;
-      const isKnown = taken.has(operation) || over.has(operation);
-      if (isEnding && !isKnown && !(signal && over.has(signal))) {
+      const isKnown = taken.has(operation) || over.has(operation) || (signal && over.has(signal));
+      if ((isAtEnd || !started) && !isKnown) {
         taken.add(operation);
         return true;
       }
