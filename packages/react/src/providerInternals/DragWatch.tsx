@@ -1,14 +1,16 @@
 /**
- * A change to the arrangement made elsewhere while a drag is in progress
+ * A change to the arrangement made elsewhere while a clip is dragged
  * cancels the drag when it changed what is dragged (#848 PR 3, P2), as
  * `<daw-editor>` does. The React drags write nothing until their release
- * (a clip move is one `moveClip`, a trim previews and is one `trimClip`, a
- * reorder is one `reorderTrack`), so a change during a drag came from
- * outside: an app's or an agent's `arrangement.undo()`, `reorderTrack`,
- * `removeTrack`. The change goes through; a mix change, another clip
- * loading or an edit elsewhere let the drag go on. A clip drag is also
- * cancelled by a zoom, and on even bars by a tempo change under it: its preview was
- * measured in pixels of the old one.
+ * (a clip move is one `moveClip`, a trim previews and is one `trimClip`), so a
+ * change during a drag came from outside: an app's or an agent's
+ * `arrangement.undo()`, `moveClip`, `removeTrack`. The change goes through; a
+ * mix change, another clip loading or an edit elsewhere let the drag go on. The
+ * drag is also cancelled by a zoom, and on even bars by a tempo change under it:
+ * its preview was measured in pixels of the old one.
+ *
+ * Not the drag of a track: its handle watches the order itself, under any
+ * provider (`useTrackReorderDrag`).
  *
  * Render-less, inside `ClipInteractionProvider`'s `DragDropProvider`
  * (`useDragDropManager` and `useDragDropMonitor` must be below it). It cancels
@@ -28,41 +30,30 @@ import { trackOfDragData } from '../utils/clipDragData';
 import { useAxisChange } from './dragOutdated';
 
 /** What a drag holds of the arrangement when it starts. */
-export type DragSnapshot =
-  | {
-      kind: 'clip';
-      trackId: TrackId;
-      clipId: ClipId;
-      start: number;
-      duration: number;
-      offset: number;
-    }
-  | { kind: 'track'; trackId: TrackId; order: readonly string[] };
+export interface DragSnapshot {
+  trackId: TrackId;
+  clipId: ClipId;
+  start: number;
+  duration: number;
+  offset: number;
+}
 
 interface DragData {
-  kind?: string;
   trackId?: TrackId;
   trackIndex?: number;
   clipId?: ClipId;
 }
 
-/** The snapshot of a drag that starts with this source data; null when it drags nothing of the arrangement. */
+/** The snapshot of a drag that starts with this source data; null when it drags no clip of the arrangement. */
 export function dragSnapshot(
   arrangement: Arrangement,
   data: DragData | undefined
 ): DragSnapshot | null {
-  if (!data) return null;
-  const tracks = arrangement.getTracks();
-  if (data.kind === 'track-reorder') {
-    if (!data.trackId) return null;
-    return { kind: 'track', trackId: data.trackId, order: tracks.map((t) => t.id) };
-  }
-  if (!data.clipId) return null;
-  const track = trackOfDragData(tracks, data);
+  if (!data?.clipId) return null;
+  const track = trackOfDragData(arrangement.getTracks(), data);
   const clip = track?.clips.find((c) => c.id === data.clipId);
   if (!track || !clip || isLoadingClip(clip)) return null;
   return {
-    kind: 'clip',
     trackId: track.id,
     clipId: clip.id,
     start: clip.start,
@@ -73,17 +64,10 @@ export function dragSnapshot(
 
 /**
  * True when the arrangement no longer holds what the drag started from: the
- * clip is not in its place (engine's `isClipInPlace`, a held key's rule too);
- * the track is gone or the order of the tracks is another.
+ * clip is not in its place (engine's `isClipInPlace`, a held key's rule too).
  */
 export function dragChanged(arrangement: Arrangement, snapshot: DragSnapshot): boolean {
-  const tracks = arrangement.getTracks();
-  if (snapshot.kind === 'track') {
-    const ids = tracks.map((t) => t.id);
-    if (!ids.includes(snapshot.trackId) || ids.length !== snapshot.order.length) return true;
-    return ids.some((id, i) => id !== snapshot.order[i]);
-  }
-  return !isClipInPlace(tracks, snapshot);
+  return !isClipInPlace(arrangement.getTracks(), snapshot);
 }
 
 /** Cancels the drag in progress when a change to the arrangement or the zoom touched it. */
@@ -133,14 +117,7 @@ export const DragWatch: React.FC = () => {
     [arrangement, cancelIf]
   );
 
-  // The rows of a track reorder have no zoom.
-  useAxisChange(
-    useTimelineAxis(),
-    React.useCallback(
-      (isMoved) => cancelIf((held) => held.kind === 'clip' && isMoved(held)),
-      [cancelIf]
-    )
-  );
+  useAxisChange(useTimelineAxis(), cancelIf);
 
   return null;
 };

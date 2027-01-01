@@ -14,15 +14,25 @@ import {
   AudioPosition,
   useDragSensors,
   useTimelineAxis,
+  WaveformClipHeaders,
+  WaveformFades,
+  WaveformPlayhead,
+  WaveformSelection,
+  WaveformTimescale,
+  WaveformTracks,
   WaveformViewOptions,
 } from '@dawcore/react';
 import {
   WebAudioProvider,
+  ClipControls,
+  DefaultTrackControls,
+  TrackReorderGrip,
+  WaveformRoot,
+  WaveformTrackControls,
   useClipDragHandlers,
   useEditorControls,
   useArrangement,
   useCreateArrangement,
-  WaveformEditor,
 } from '@dawcore/react/web-audio';
 import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
@@ -111,7 +121,8 @@ interface ClipDragSetupProps {
 /**
  * The part an app writes when it does not use `ClipInteractionProvider`: its
  * own `DragDropProvider`, with the library's sensors, drag handlers and
- * collision modifier.
+ * collision modifier. The tracks need nothing here: a reorder grip carries out
+ * its own drag.
  */
 function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
   // Where the clips are drawn, at the zoom of the provider
@@ -204,10 +215,24 @@ export function CustomDragSetupExample() {
       </Controls>
 
       <ClipDragSetup touchOptimized={touchOptimized}>
-        {/* The one place the clips learn what they may do. Waveform takes no prop for it. */}
+        {/* The one place the clips learn what they may do. No part takes a prop for it. */}
         <ClipInteractionOptions enabled={interactive} touchOptimized={touchOptimized}>
           <WaveformViewOptions waveHeight={100} barWidth={4} barGap={0}>
-            <WaveformEditor />
+            {/* WaveformEditor's parts, with a reorder grip beside each track's panel. */}
+            <WaveformRoot>
+              <WaveformTimescale />
+              <WaveformTrackControls>
+                <DefaultTrackControls />
+                <TrackReorderGrip />
+              </WaveformTrackControls>
+              <WaveformTracks>
+                <WaveformClipHeaders />
+                <WaveformFades />
+              </WaveformTracks>
+              <WaveformSelection />
+              <WaveformPlayhead />
+            </WaveformRoot>
+            {interactive && <ClipControls />}
           </WaveformViewOptions>
         </ClipInteractionOptions>
       </ClipDragSetup>

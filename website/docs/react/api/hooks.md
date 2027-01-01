@@ -1144,7 +1144,7 @@ interface EditorControlsContextValue {
    *  first or the last place, anything else throws a `TypeError`. */
   reorderTrack: (trackId: TrackId, toIndex: number) => void;
   /** Internal wiring: the reorder handle publishes the live track-reorder drag
-   *  preview, and ClipInteractionProvider clears it with the drop. */
+   *  preview and clears it with the drop. */
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
 
   setSelectedTrackId: (trackId: TrackId | null) => void;
@@ -1350,7 +1350,7 @@ Outside the children of `<WaveformTrackControls>` the hook throws `useTrack must
 
 ## useTrackReorderHandle
 
-Makes the track whose control panel the caller is part of draggable by an element of your own, to reorder the tracks. `<TrackReorderGrip />` is this hook with the built-in grip. Only among the children of `<WaveformTrackControls>`, and the drag needs a `ClipInteractionProvider` above the view. A handle that leaves the page during its drag cancels it, as Escape does.
+Makes the track whose control panel the caller is part of draggable by an element of your own, to reorder the tracks. `<TrackReorderGrip />` is this hook with the built-in grip. Only among the children of `<WaveformTrackControls>`, and the drag needs a `DragDropProvider` above the view: `ClipInteractionProvider`, or [one of your own](/docs/react/guides/custom-drag-setup#track-reordering-needs-no-wiring-here). The handle carries the drag out under either: it selects the track, shows where it would land and reorders the tracks at the drop, as one undo step. Another order of the tracks meanwhile (a track added or removed, a reorder from code) cancels the drag, and undo and redo do nothing until it ends. A handle that leaves the page during its drag cancels it, as Escape does.
 
 ### Signature
 
@@ -1553,10 +1553,11 @@ interface UseIntegratedRecordingReturn {
 #### Example
 
 ```tsx
+import { useIsPlaying } from '@dawcore/react';
 import { useArrangement, useSelectedTrackId } from '@dawcore/react/web-audio';
 import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { useIntegratedRecording, useRecordingProgress } from '@dawcore/react/recording';
-import { SegmentedVUMeter } from '@dawcore/react/ui';
+import { SegmentedVUMeter, stopUnavailableClicks } from '@dawcore/react/ui';
 import type { RecordingProgressSource } from '@waveform-playlist/core';
 
 // Rendered inside <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
@@ -1578,6 +1579,10 @@ function RecordingControls() {
     changeDevice,
     error,
   } = useIntegratedRecording(arrangement, selectedTrackId);
+
+  // A take starts at rest, once the playlist is ready
+  const { isPlaying, isStarting, canPlay } = useIsPlaying();
+  const isUnavailable = !isRecording && (isPlaying || isStarting || !canPlay);
 
   // Before a first grant the browser names no device: open the default one.
   if (!stream && !hasLabels) {
@@ -1604,7 +1609,11 @@ function RecordingControls() {
           </option>
         ))}
       </select>
-      <button onClick={isRecording ? stopRecording : () => startRecording()}>
+      <button
+        ref={stopUnavailableClicks}
+        aria-disabled={isUnavailable || undefined}
+        onClick={isRecording ? stopRecording : () => startRecording()}
+      >
         {isRecording ? 'Stop' : 'Record'}
       </button>
       {isRecording && <ElapsedTime progress={progress} />}
@@ -1626,7 +1635,7 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
 
 ### useClipDragHandlers
 
-Handles clip dragging (move) and boundary trimming on the provider's arrangement (`useArrangement()`): `WebAudioProvider` only; it throws outside one and under `MediaElementProvider`. A move is one `arrangement.moveClip()` on drop. A trim is previewed in the view while the handle is dragged (only the dragged clip's view follows; the tracks do not change) and is one `arrangement.trimClip()` on release, so each is one undo step. The move of a MIDI clip is previewed the same way, since its width can change over another tempo; for that pass `onDragMove` to `DragDropProvider` as it is, or hand on both of its arguments. Escape clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. A move or a trim commits the clip and track picked up at drag start (by their ids), also if the row moves or other clips change position during the drag. A move whose clip is no longer in that track at the drop is dropped with a console warning. A clip still loading cannot be dragged (its placeholder has no handles). Collision detection for moves is `ClipCollisionModifier`, passed to the `modifiers` prop of `DragDropProvider`. A pointer move is turned into samples at the provider's zoom level (`useZoom().samplesPerPixel`), which the hook reads itself.
+Handles clip dragging (move) and boundary trimming on the provider's arrangement (`useArrangement()`): `WebAudioProvider` only; it throws outside one and under `MediaElementProvider`. A move is one `arrangement.moveClip()` on drop. A trim is previewed in the view while the handle is dragged (only the dragged clip's view follows; the tracks do not change) and is one `arrangement.trimClip()` on release, so each is one undo step. The move of a MIDI clip is previewed the same way, since its width can change over another tempo; for that pass `onDragMove` to `DragDropProvider` as it is, or hand on both of its arguments. Escape clears the preview and changes nothing. From the start of a clip's drag to its release (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848). A setup that calls `onDragStart` must also call `onDragEnd`, which makes the change: without it the clip stays as it was, its preview goes and undo works again. It may be called later, after a dialog for example, with the event of the release: it then commits what was released, in seconds and once, whatever the zoom is by then. That holds until the next drag is released; one that is cancelled does not count. A call for any other drag changes nothing and leaves the drag under way alone (with a warning in development). A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. A move or a trim commits the clip and track picked up at drag start (by their ids), also if the row moves or other clips change position during the drag. A move whose clip is no longer in that track at the drop is dropped with a console warning. A clip still loading cannot be dragged (its placeholder has no handles). Collision detection for moves is `ClipCollisionModifier`, passed to the `modifiers` prop of `DragDropProvider`. A pointer move is turned into samples at the provider's zoom level (`useZoom().samplesPerPixel`), which the hook reads itself.
 
 ```typescript
 function useClipDragHandlers(options?: UseClipDragHandlersOptions): {
@@ -1727,10 +1736,12 @@ function useAnnotationDragHandlers(options: {
 
 Pass `preview: annotationPreview` (from `usePlaybackControls()`) to keep the drag out of the store until it ends: each move is published to the preview, which the built-in annotation boxes and list follow, and the store is written once, on release. The drag keeps the bounds (`start` and `end`; in a beat-based list `startBeat` and `endBeat`, and the seconds follow) of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was), and works out each move over the store's current list with those bounds on top, so a neighbour moved elsewhere during the drag stops the edge, or is carried by it, from where it is now. The release writes the touched bounds, by id, onto the store's list as it is then: an annotation added during the drag stays, and so does any other edit made elsewhere, also a bound your app gave a neighbour the drag had moved; the bounds of the dragged annotation are the drag's. A beat-based annotation needs a tempo: under `MediaElementProvider` without a valid `musicalTime` there is none, and the drag is refused with a warning. During the drag the preview shows the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once. Without `preview`, every move writes all the touched bounds, which re-renders whatever reads the annotations for each one. Without a store the handlers do nothing.
 
-The drag ends, its preview cleared, when your app gives the dragged annotation other times, removes it (a "clear all" included) or gives it a new id with the store's `rename`, when the `store` option becomes another store, when the component unmounts, when the tempo changes (the arrangement's, or the `musicalTime` of `MediaElementProvider`), and, under `WebAudioProvider`, when the engine leaves. What your app wrote stays, and what the drag had moved goes back: with `preview` nothing was written, and without it the hook writes the store once more, just after your app's change. Your app's writes during the drag are checked against what the store holds:
+The drag ends, its preview cleared, when your app gives the dragged annotation other times, removes it (a "clear all" included) or gives it a new id with the store's `rename`, when the `store` option becomes another store, when the component unmounts, when the tempo changes (the arrangement's, or the `musicalTime` of `MediaElementProvider`), under `WebAudioProvider`, when the engine leaves, and when a `useDragDropMonitor` handler of your app throws at the release, before `onDragEnd` is called. What your app wrote stays, and what the drag had moved goes back: with `preview` nothing was written, and without it the hook writes the store once more, just after your app's change. Your app's writes during the drag are checked against what the store holds:
 
 - Without `preview` the moves are in the store: a `set` or `update` of your app that overlaps them throws the store's `TypeError` in your call, for example when it adds back a neighbour that the dragged edge now covers. Times for the dragged annotation that cover the place a neighbour had before the drag are accepted, and that neighbour then stays where the drag had it.
 - With `preview` the store has every annotation where it was before the drag: adding that neighbour back does not throw, and times that cover its place do.
+
+The preview ends at the release, also when your own `onDragEnd` does not call the hook's, which stores it. To refuse a drop, do not call it: the annotations stay as they were. It may be called later with the event of the release, which then stores what was released, once and at any zoom, until the next drag is released (not cancelled); a call for any other drag changes nothing (with a warning in development). Without `preview` the moves are in your list already at the release, and the hook cannot take them back when it is not called: the edge stays where it was dragged to.
 
 Pressing Escape cancels the drag and puts back every annotation it touched, carried neighbours included: with `preview` nothing was written; without it each touched annotation's bounds from the start of the drag are written back.
 

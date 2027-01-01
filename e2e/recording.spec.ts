@@ -154,6 +154,30 @@ async function commitsAndFramesDuring(
   );
 }
 
+type HeldReady = { __ready: { canPlay: () => boolean; release: () => void } };
+
+/**
+ * Keeps the page's playlist from its first ready until `__ready.release()`: a
+ * hold on its arrangement, which is in the React tree as the view is drawn.
+ */
+function holdFirstReady() {
+  type Held = { canPlay: boolean; holdFirstReady(): () => void };
+  type Fiber = { memoizedProps?: { arrangement?: Held }; return: Fiber | null };
+  const observer = new MutationObserver(() => {
+    const view = document.querySelector('[data-waveform-state]');
+    const key = view && Object.keys(view).find((name) => name.startsWith('__reactFiber$'));
+    if (!key) return;
+    let fiber = (view as unknown as Record<string, Fiber | null>)[key];
+    while (fiber && !fiber.memoizedProps?.arrangement) fiber = fiber.return;
+    if (!fiber) throw new Error('No component above the view has an arrangement prop');
+    observer.disconnect();
+    const arrangement = fiber.memoizedProps!.arrangement!;
+    const release = arrangement.holdFirstReady();
+    Object.assign(window, { __ready: { canPlay: () => arrangement.canPlay, release } });
+  });
+  observer.observe(document, { childList: true, subtree: true });
+}
+
 const INPUT_METER = 0;
 const OUTPUT_METER = 1;
 
@@ -294,6 +318,38 @@ test.describe('Recording example', { tag: ['@react', '@recording'] }, () => {
     await expect(async () => {
       expect(await litSegments(page, OUTPUT_METER)).toBeGreaterThan(0);
     }).toPass({ timeout: 10000 });
+  });
+
+  test('Record waits for the playlist to be ready, and keeps the focus', async ({
+    page,
+    baseURL,
+  }) => {
+    await addFakeMicrophone(page, true);
+    await page.addInitScript(holdFirstReady);
+    await page.goto(`${baseURL}/examples/recording`);
+    await page.getByRole('button', { name: /Enable Mic/ }).click();
+    await expect(page.getByRole('combobox', { name: /Microphone/ })).toHaveValue('fake');
+    const canPlay = () => page.evaluate(() => (window as unknown as HeldReady).__ready.canPlay());
+    expect(await canPlay()).toBe(false);
+
+    const record = page.getByRole('button', { name: 'Record', exact: true });
+    const rows = page.locator('[data-track-row]');
+    await record.focus();
+    for (const key of ['Enter', 'r', 'Shift+R']) await page.keyboard.press(key);
+    await record.click({ force: true });
+    await expect(page.getByText(/not ready yet/)).toHaveCount(0);
+    await expect(rows).toHaveCount(0);
+    await expect(record).toHaveAttribute('aria-disabled', 'true');
+    await expect(record).toBeFocused();
+
+    // With no track at all the playlist becomes ready too.
+    await page.evaluate(() => (window as unknown as HeldReady).__ready.release());
+    await expect(record).not.toHaveAttribute('aria-disabled');
+    expect(await canPlay()).toBe(true);
+    await expect(record).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(record).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows).toHaveCount(1);
   });
 
   test('Record is unavailable while a take starts, before it is shown as recording', async ({

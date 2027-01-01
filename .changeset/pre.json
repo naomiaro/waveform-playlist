@@ -22,6 +22,7 @@
   },
   "changesets": [
     "assumed-sample-rate",
+    "clip-drag-lets-go",
     "clip-handover-while-playing",
     "clip-without-source-warning",
     "prerelease-peer-ranges",
@@ -30,6 +31,7 @@
     "spectrogram-worker-early-supersede",
     "track-reorder-drop-place",
     "track-reorder-edge-scroll",
+    "track-reorder-grip-own-drop",
     "transport-target-link"
   ]
 }

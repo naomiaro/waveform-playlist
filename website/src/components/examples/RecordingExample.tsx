@@ -182,7 +182,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   roundTripLatency,
   setRoundTripLatency,
 }) => {
-  const { isPlaying, isStarting } = useIsPlaying();
+  const { isPlaying, isStarting, canPlay } = useIsPlaying();
   const { sampleRate } = useAudioSettings();
   const { isAutomaticScroll } = useDisplaySettings();
   const axis = useTimelineAxis();
@@ -277,8 +277,10 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   const readTakes = () => arrangement.takes;
   const hasTake = useSyncExternalStore(subscribeToTakes, readTakes, readTakes).length > 0;
 
-  // Whether a take can start: a microphone, no take, and nothing playing or about to.
-  const canRecord = micOpen && !hasTake && !isRecording && !isPlaying && !isStarting;
+  // Whether a take can start: a microphone, the playlist's first ready, no take, and
+  // nothing playing or about to. The button, R and Shift+R all ask it.
+  const canRecord =
+    micOpen && canPlay && !hasTake && !isRecording && !isPlaying && !isStarting;
 
   const handleRecordClick = (e: React.MouseEvent) => {
 
