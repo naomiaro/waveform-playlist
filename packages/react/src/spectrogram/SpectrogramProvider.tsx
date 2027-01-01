@@ -131,7 +131,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // next pool what it holds (#821).
   useEffect(() => {
     return () => {
-      painter.stop();
+      painter.abort();
       spectrogramWorkerRef.current?.terminate();
       spectrogramWorkerRef.current = null;
     };

@@ -177,7 +177,6 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected onShown: (() => void) | null = null;
   // Ends the wait for an idle page.
   protected wake: (() => void) | null = null;
-  protected isLookQueued = false;
   // Worked out when first asked for after a change of a place, of what is
   // registered or of the bounds: for every draw anew it would grow with the
   // square of the canvases.
@@ -530,13 +529,8 @@ export class SpectrogramOrchestrator extends EventTarget {
     if (!this.viewport) return;
     if (this.renderInFlight) {
       this.renderQueued = true;
-      // Once for all the canvases that register in one task.
-      if (this.isLookQueued) return;
-      this.isLookQueued = true;
-      queueMicrotask(() => {
-        this.isLookQueued = false;
-        this.putScreenFirst();
-      });
+      // After all the canvases that register in one task.
+      queueMicrotask(() => this.putScreenFirst());
       return;
     }
     this.renderInFlight = true;

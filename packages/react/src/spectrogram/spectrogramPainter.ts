@@ -70,12 +70,6 @@ export class SpectrogramPainter {
     }
   };
 
-  /** Ends the pass: the pool it draws with goes. */
-  stop(): void {
-    this.abort();
-    this.api = null;
-  }
-
   private readonly isRegistered = (canvas: RegisteredCanvas): boolean =>
     this.registry.canvasOf(canvas.canvasId) === canvas;
 
@@ -94,8 +88,8 @@ export class SpectrogramPainter {
     return this.nextOrder().next();
   }
 
-  /** The draw under way, if any, is for nothing: its canvases wait again. */
-  private abort(): void {
+  /** Ends the pass, as when its pool goes: what it was drawing waits again. */
+  abort(): void {
     this.generation += 1;
     this.drawing = null;
     this.order = null;
@@ -140,7 +134,7 @@ export class SpectrogramPainter {
         return;
       }
       const { job, group } = draw;
-      const canvases = group.flatMap((index) => job.canvases[index].filter(this.isWaiting));
+      const canvases = group.flatMap((index) => job.canvases[index]);
       this.drawing = { draw, canvases };
       try {
         const drawn = await this.draw(api, draw, canvases, generation);

@@ -438,7 +438,7 @@ describe('SpectrogramProvider calls onDrawn', () => {
 
     fake.holdDraw = null;
     await register(registration({ canvasId: 'c1-ch0-chunk1', chunkIndex: 1 }));
-    expect(fake.renderChunks.length).toBeGreaterThan(2);
+    expect(fake.renderChunks).toHaveLength(3);
     expect(drawn).toEqual(['0', '1']);
   });
 

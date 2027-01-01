@@ -640,6 +640,18 @@ describe('SpectrogramProvider: the order over all clips', () => {
     expect(fake.aborted).toHaveLength(aborts);
   });
 
+  it('an unmount ends the drawing', async () => {
+    const view = await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+    ]);
+    const { length } = fake.asked;
+    view.unmount();
+    await settle();
+    expect(drawn()).toEqual([]);
+    expect(fake.asked).toHaveLength(length);
+  });
+
   it('nor does one that is released', async () => {
     await mountChunks(0, [
       ['c1', 0],

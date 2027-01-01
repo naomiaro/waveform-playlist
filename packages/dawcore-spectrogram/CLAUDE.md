@@ -52,7 +52,7 @@ Class that owns the worker pool, clip+canvas registries, viewport state, and ren
 
 **A scroll restarts nothing.** `setViewport` with another range keeps `done`, clears `readyDispatched`, and stops the draw under way only by `drawHoldsUpScreen` (`render-rules.ts`), the rule of both editors: nothing of the draw is on screen and something else there waits, or the draw reaches beyond the buffer, so that its FFT can be of a long clip. Restarted at every 100 px, a scroll of 1000 px a second left 75 to 89 % of the screen blank with a hop of 32.
 
-**Nor does a canvas that registers.** Once for all that register in one task, `putScreenFirst` asks the same rule, and `setViewport` asks it too. When the pass waits for an idle page and something on screen or in the buffer waits, it ends that wait instead: a page that is never idle would leave the screen blank.
+**Nor does a canvas that registers.** After those that register in one task, `putScreenFirst` asks the same rule, and `setViewport` asks it too. When the pass waits for an idle page and something on screen or in the buffer waits, it ends that wait instead: a page that is never idle would leave the screen blank.
 
 A canvas registered during the pass joins `waiting`. The React provider's pass picks with the same `classifyViewport()`. **A clip that fails loses only the rest of its own canvases in this pass** (`clipErrorAction`); the other clips and tracks are drawn, and `viewport-error` comes once per track and pass (`told`). Tests: `orchestrator-draw-order.test.ts`.
 

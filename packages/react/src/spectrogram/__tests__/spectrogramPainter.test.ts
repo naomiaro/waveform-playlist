@@ -198,28 +198,36 @@ describe('SpectrogramPainter: a canvas that mounts', () => {
   });
 
   it('is not drawn at the zoom of before, when it comes ahead of the new one', async () => {
-    const { register, paint, painter, answer, finish, draws, ffts, screen, registry } = setUp({});
+    const { register, paint, painter, answer, finish, draws, screen, registry } = setUp({});
     register('a:0');
     register('b:1');
+    register('b:3');
     paint();
     await answer(); // a:0; the FFT of b:1 is under way
     registry.remove(idOf('a:0'));
-    register('a:0');
-    register('b:0');
-    screen.scrollLeft = 2000;
-    register('b:2');
-    painter.stopForScreen();
-    await answer(ffts[1]);
-    await tick();
+    for (const place of ['a:0', 'a:3']) register(place); // as the view does for a new zoom
+    screen.scrollLeft = 3000;
+    painter.stopForScreen(); // for b:3
+    await finish();
     paint({ samplesPerPixel: 200 });
     await finish();
-    const zoomOf = (chunk: string) => draws.filter((d) => d.chunks.includes(chunk)).pop()?.zoom;
-    expect(['a:0', 'b:0', 'b:2'].map(zoomOf)).toEqual([200, 200, 200]);
-    expect(draws.filter((d) => d.chunks.includes('b:0'))).toHaveLength(1);
+    expect(draws.map(({ chunks, zoom }) => [chunks.join(), zoom])).toEqual([
+      ['a:0', 100],
+      ['b:3', 100],
+      ['b:1', 100],
+      ['a:3', 200],
+      ['a:0', 200],
+    ]);
   });
 });
 
 describe('SpectrogramPainter: a canvas that unmounts', () => {
+  let warn: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => expect(warn).not.toHaveBeenCalled());
+
   it('leaves what waits at once, and the FFT under way goes on', async () => {
     const { register, paint, registry, finish, drawn, aborts, ffts } = setUp({});
     register('a:0');
@@ -256,6 +264,16 @@ describe('SpectrogramPainter: a canvas that unmounts', () => {
     expect(drawn()).toEqual(['b:0']);
   });
 
+  it('with all others of its FFT leaves nothing to draw with it', async () => {
+    const { register, paint, registry, finish, drawn } = setUp({});
+    register('a:0');
+    register('b:0');
+    paint();
+    registry.remove(idOf('a:0'));
+    await finish();
+    expect(drawn()).toEqual(['b:0']);
+  });
+
   it('and one in its place under its id, of another part, is drawn from that part', async () => {
     const { register, paint, registry, answer, finish, draws, ffts } = setUp({});
     register('a:0', { offsetSamples: 0, durationSamples: 90_000 });
@@ -286,6 +304,33 @@ describe('SpectrogramPainter: canvases of a clip', () => {
       ['a-ch1-chunk0', [0, 90_000]],
       ['a-ch1-chunk1', [0, 90_000]],
     ]);
+  });
+
+  const segments = [{ start: 0, end: 90_000, pixelStart: 0, pixelEnd: 1000 }];
+  it.each([
+    ['offset', { offsetSamples: 480 }],
+    ['duration', { durationSamples: 80_000 }],
+    ['stretches', { segments }],
+  ])('have an FFT of their own for another %s', async (_, other) => {
+    const { register, paint, finish, ffts } = setUp({ tracks: [makeTrack('a', makeBuffer(2))] });
+    register('a:0', { channelIndex: 0, offsetSamples: 0, durationSamples: 90_000 });
+    register('a:0', { channelIndex: 1, offsetSamples: 0, durationSamples: 90_000, ...other });
+    paint();
+    await finish();
+    expect(ffts).toHaveLength(2);
+  });
+
+  it('of one view have their element measured once, however many clips there are', async () => {
+    const measured = async (ids: string[]) => {
+      const { register, paint, finish } = setUp({ tracks: ids.map((id) => makeTrack(id)) });
+      const getScrollContainer = vi.fn(() => null);
+      for (const id of ids) register(`${id}:0`, { getScrollContainer });
+      paint();
+      const { length } = getScrollContainer.mock.calls;
+      await finish();
+      return length;
+    };
+    expect(await measured(['a', 'b', 'c', 'd'])).toBe(await measured(['a']));
   });
 
   it('of the same part share one FFT over the channels, in any order of registration', async () => {
@@ -337,6 +382,38 @@ describe('SpectrogramPainter: a clip drawn again', () => {
   });
 });
 
+describe('SpectrogramPainter: a draw that ends after a stop', () => {
+  it('for a new look does not count as one of that look', async () => {
+    const made = setUp({});
+    const { register, paint, painter, registry, api, answer, finish, screen, drawn } = made;
+    register('a:0');
+    register('b:3');
+    paint();
+    let end = () => {};
+    const draw = vi.spyOn(api, 'renderChunks');
+    draw.mockImplementationOnce(() => new Promise((resolve) => (end = () => resolve())));
+    await answer(); // the draw of a:0 is under way
+    painter.redraw(registry.canvases());
+    screen.scrollLeft = 3000; // b:3 is first
+    paint();
+    end();
+    await finish();
+    expect(drawn()).toEqual(['b:3', 'a:0']);
+  });
+
+  it('calls `onDrawn` once in all', async () => {
+    const { register, paint, painter, registry, finish } = setUp({});
+    const onDrawn = vi.fn();
+    register('a:0', { onDrawn });
+    paint();
+    await finish();
+    painter.redraw(registry.canvases());
+    paint();
+    await finish();
+    expect(onDrawn).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('SpectrogramPainter: a clip that fails', () => {
   async function failFirst() {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -372,6 +449,16 @@ describe('SpectrogramPainter: a clip that fails', () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
+  it('and has new audio is next again, before what is off screen', async () => {
+    const { register, paint, painter, registry, answer, finish, drawn } = await failFirst();
+    register('b:1');
+    painter.redraw(registry.canvases().filter(({ clipId }) => clipId === 'a'));
+    paint();
+    await answer(); // b:0
+    await finish();
+    expect(drawn()).toEqual(['b:0', 'a:0', 'a:1', 'b:1']);
+  });
+
   it('is tried again by a canvas that mounts when the others are drawn', async () => {
     const { register, paint, finish, drawn } = await failFirst();
     await finish();
@@ -382,16 +469,33 @@ describe('SpectrogramPainter: a clip that fails', () => {
   });
 });
 
-it('SpectrogramPainter draws with the next pool after a stop that no FFT answered', async () => {
-  const { register, paint, painter, registry, finish, drawn } = setUp({});
-  register('a:0');
-  paint();
-  painter.stop();
-  registry.remove(idOf('a:0'));
-  register('a:0');
-  paint();
-  await finish();
-  expect(drawn()).toEqual(['a:0']);
+describe('SpectrogramPainter: the next pool', () => {
+  it('draws what the one before left, when no FFT of that is answered', async () => {
+    const { register, paint, painter, registry, finish, drawn } = setUp({});
+    register('a:3');
+    paint();
+    await tick(); // off screen: the FFT is asked for when the page is idle
+    await tick();
+    painter.abort();
+    registry.remove(idOf('a:3'));
+    register('a:3');
+    paint();
+    await finish();
+    expect(drawn()).toEqual(['a:3']);
+  });
+
+  it('is the only one asked when the one before went while the page was not idle', async () => {
+    idle = [];
+    const { register, paint, painter, ffts } = setUp({});
+    register('a:3');
+    register('b:3');
+    paint();
+    painter.abort();
+    paint();
+    idle.splice(0).forEach((callback) => callback());
+    await tick();
+    expect(ffts).toHaveLength(1);
+  });
 });
 
 it('SpectrogramPainter: random mounts, unmounts and scrolls draw each canvas once', async () => {
@@ -439,7 +543,7 @@ it('SpectrogramPainter: random mounts, unmounts and scrolls draw each canvas onc
       return count.get(place) !== 1;
     });
     if (bad.length > 0) wrong.push({ seed, bad: bad.map(({ canvasId }) => canvasId) });
-    painter.stop();
+    painter.abort();
   }
   expect(wrong).toEqual([]);
 }, 30_000);
