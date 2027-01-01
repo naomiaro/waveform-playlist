@@ -2,7 +2,7 @@
 // what comes on screen while a pass runs is next. The worker pool is a fake whose
 // FFTs the test answers one by one.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ViewportState } from '../src/orchestrator/SpectrogramOrchestrator';
+import type { ViewportState } from '../src/orchestrator/registrations';
 import { SpectrogramAbortError } from '../src/worker';
 import { makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
 

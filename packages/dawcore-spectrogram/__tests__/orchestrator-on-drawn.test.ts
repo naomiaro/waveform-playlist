@@ -1,7 +1,7 @@
 // `onDrawn` on a canvas registration: called once, when the worker has first
 // drawn that canvas.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CanvasRegistration } from '../src/orchestrator/SpectrogramOrchestrator';
+import type { CanvasRegistration } from '../src/orchestrator/registrations';
 import { makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
 
 const canvas = (more: Partial<CanvasRegistration> = {}): CanvasRegistration => ({

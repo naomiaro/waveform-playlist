@@ -2,7 +2,7 @@
 // `globalPixelOffset` is a getter says where the canvas is now, and the chunks
 // on screen are drawn first.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CanvasRegistration } from '../src/orchestrator/SpectrogramOrchestrator';
+import type { CanvasRegistration } from '../src/orchestrator/registrations';
 import { makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
 
 /** 1000 px of the timeline, and no buffer beside them. */

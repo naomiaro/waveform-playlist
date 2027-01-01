@@ -5,7 +5,7 @@ export type {
   ClipRegistration,
   CanvasRegistration,
   ViewportState,
-} from './SpectrogramOrchestrator';
+} from './registrations';
 export type { ViewportReadyDetail } from './events';
 export { classifyViewport } from './viewport-classify';
 export type { CanvasMeta, ViewportBounds, ClassifiedTiers } from './viewport-classify';

@@ -1,10 +1,4 @@
-import type {
-  ClipSegment,
-  SpectrogramConfig,
-  ColorMapValue,
-  ClipId,
-  TrackId,
-} from '@waveform-playlist/core';
+import type { SpectrogramConfig, ColorMapValue, ClipId, TrackId } from '@waveform-playlist/core';
 import {
   SPECTROGRAM_DEFAULTS,
   DEFAULT_SPECTROGRAM_COLOR_MAP,
@@ -15,102 +9,22 @@ import {
 } from '@waveform-playlist/core';
 import { SpectrogramAbortError } from '../worker';
 import { createReportingWorkerPool } from '../worker/createSpectrogramWorkerPool';
-import { clipErrorAction } from './render-rules';
+import { clipErrorAction, drawHoldsUpScreen } from './render-rules';
 import type { ReportingWorkerApi } from '../worker/createSpectrogramWorker';
 import { computePaddedFftRange } from '../computation/fftSampleRange';
 import { segmentSampleAt } from '../computation/segmentSamples';
 import { ColorLUTCache } from './color-lut-cache';
-import {
-  classifyViewport,
-  type CanvasMeta,
-  type ClassifiedTiers,
-  type ViewportBounds,
-} from './viewport-classify';
-import { groupRenderableChunks } from './chunk-grouping';
-import { drawHoldsUpScreen } from './render-rules';
-
-export interface SpectrogramOrchestratorOptions {
-  readonly workerFactory: () => Worker;
-  readonly workerPoolSize?: number;
-  readonly config: SpectrogramConfig;
-  readonly colorMap?: ColorMapValue;
-  readonly devicePixelRatio?: number;
-}
-
-/** How one track is drawn, where it is not as `setConfig` and `setColorMap` say. */
-export interface SpectrogramTrackSettings {
-  /** The fields it gives count for this track; the others come from the shared config. */
-  readonly config?: SpectrogramConfig | null;
-  readonly colorMap?: ColorMapValue | null;
-}
-
-export interface ClipRegistration {
-  readonly clipId: ClipId;
-  readonly trackId: TrackId;
-  readonly channelData: ReadonlyArray<Float32Array>;
-  readonly sampleRate: number;
-  readonly durationSamples: number;
-  readonly offsetSamples: number;
-}
-
-export interface CanvasRegistration {
-  readonly canvasId: string;
-  readonly canvas: OffscreenCanvas;
-  readonly clipId: ClipId;
-  readonly trackId: TrackId;
-  readonly channelIndex: number;
-  readonly chunkIndex: number;
-  /**
-   * TIMELINE-absolute pixel where this chunk starts. Layout contract: every
-   * canvas of a clip must satisfy
-   * `globalPixelOffset === clipOriginPx + chunkIndex * MAX_CANVAS_WIDTH` —
-   * renderGroup's clip-relative sample math depends on it (#554), and
-   * registerCanvas warns when a registration violates it.
-   *
-   * The registration is kept, and this is read again before each draw: for a
-   * clip that can move, make it a getter that gives the place it has now. So
-   * each canvas needs a registration object of its own.
-   */
-  readonly globalPixelOffset: number;
-  readonly widthPx: number;
-  readonly heightPx: number;
-  /**
-   * Set when the caller draws the clip with one channel: the FFT is then the
-   * mono mix of every channel of the clip's audio, not this canvas's channel
-   * alone. `<daw-editor>` sets it from core's `drawnChannelCount`. Defaults to
-   * false.
-   */
-  readonly mono?: boolean;
-  /**
-   * The stretches of the clip, each drawn at a zoom of its own: a clip under a
-   * tempo that changes inside it. Their positions are seconds from the clip's
-   * start, their pixels the clip's, chunk 0 starting at 0. Read at
-   * registration, the same for every canvas of a channel. Omitted: one zoom,
-   * the viewport's `samplesPerPixel`.
-   */
-  readonly segments?: readonly ClipSegment[];
-  /** Called once, when the worker has first drawn this canvas. */
-  readonly onDrawn?: () => void;
-}
-
-/**
- * What `setViewport` is given. The object is kept, and its bounds are read again
- * before each draw: `visibleStartPx` and `visibleEndPx` can be getters for a view
- * that scrolls between two calls, which by itself is not another range. Whether a
- * call gives another range is told from the values the buffer had at the call
- * before, and from what the visible bounds of both objects give now.
- */
-export interface ViewportState extends ViewportBounds {
-  readonly samplesPerPixel: number;
-  /**
-   * The rate `samplesPerPixel` is expressed in (the editor's adapter
-   * AudioContext rate). Optional: when absent, pixel-derived sample positions
-   * are taken to already be in each clip's buffer rate.
-   */
-  readonly sampleRate?: number;
-}
-
-type ClipPart = Pick<ClipRegistration, 'offsetSamples' | 'durationSamples'>;
+import { firstGroup, isSameBounds, lookAt } from './draw-order';
+import type { CanvasEntry, ClipPart, Look, Tier } from './draw-order';
+import type {
+  CanvasRegistration,
+  ClipRegistration,
+  SpectrogramOrchestratorOptions,
+  SpectrogramTrackSettings,
+  ViewportState,
+} from './registrations';
+import { isSameScale } from './registrations';
+import { classifyViewport } from './viewport-classify';
 
 interface ClipEntry {
   trackId: TrackId;
@@ -122,33 +36,6 @@ interface ClipEntry {
 
 /** How long the pass waits for what is on screen to be handed over: a hidden page has no frames. */
 const HANDOVER_LIMIT_MS = 100;
-
-type Tier = keyof ClassifiedTiers<CanvasEntry>;
-
-/** What the places of the canvases say, for as long as none of them changes. */
-interface Look {
-  readonly bounds: ViewportBounds;
-  /** The canvases that waited, by clip, in the order they are to be drawn. */
-  readonly queue: Array<{ readonly tier: Tier; readonly canvases: readonly CanvasEntry[] }>;
-  /** Of each track not reported as ready: the canvases near the view not shown yet. */
-  readonly awaited: Map<TrackId, Set<CanvasEntry>>;
-}
-
-interface CanvasEntry extends CanvasMeta {
-  clipId: ClipId;
-  trackId: TrackId;
-  channelIndex: number;
-  chunkIndex: number;
-  heightPx: number;
-  mono: boolean;
-  segments?: readonly ClipSegment[];
-  /** The part the clip had when the canvas registered; none: the clip's own. */
-  part?: ClipPart;
-  /** Its clip was unregistered: the canvas goes too, and nothing is missing. */
-  isClipRemoved?: boolean;
-  /** Set until it has been called. */
-  onDrawn?: () => void;
-}
 
 export class SpectrogramOrchestrator extends EventTarget {
   protected pool: ReportingWorkerApi;
@@ -641,31 +528,14 @@ export class SpectrogramOrchestrator extends EventTarget {
     const { visibleStartPx, visibleEndPx, bufferStartPx, bufferEndPx } = viewport;
     const bounds = { visibleStartPx, visibleEndPx, bufferStartPx, bufferEndPx };
     if (this.look && isSameBounds(this.look.bounds, bounds)) return this.look;
-
-    const tiers = classifyViewport([...this.waiting], bounds);
-    const queue = (['viewport', 'buffer', 'remaining'] as const).flatMap((tier) =>
-      [...byKey(tiers[tier], (c) => c.clipId).values()].map((canvases) => ({ tier, canvases }))
-    );
     const untold = [...this.canvases.values()].filter((c) => !this.readyDispatched.has(c.trackId));
-    const awaited = new Map<TrackId, Set<CanvasEntry>>();
-    for (const [trackId, canvases] of byKey(untold, (c) => c.trackId)) {
-      const { viewport: onScreen, buffer } = classifyViewport(canvases, bounds);
-      const near = onScreen.length > 0 ? onScreen : buffer;
-      awaited.set(trackId, new Set(near.filter((c) => !this.shown.has(c))));
-    }
-    return (this.look = { bounds, queue, awaited });
+    return (this.look = lookAt(bounds, { waiting: this.waiting, untold, shown: this.shown }));
   }
 
   /** The neighbouring chunks of one channel to draw next, and where they are. */
   protected nextGroup(): { tier: Tier; group: CanvasEntry[] } | null {
     if (!this.viewport) return null;
-    const { queue } = this.lookAround(this.viewport);
-    for (; queue.length > 0; queue.shift()) {
-      const [{ tier, canvases }] = queue;
-      const waiting = canvases.filter((c) => this.waiting.has(c));
-      if (waiting.length > 0) return { tier, group: renderGroups(waiting, this.clips)[0] };
-    }
-    return null;
+    return firstGroup(this.lookAround(this.viewport), this.waiting, this.clips);
   }
 
   /**
@@ -909,60 +779,9 @@ export class SpectrogramOrchestrator extends EventTarget {
   }
 }
 
-/**
- * The groups drawn together: neighbouring chunks of one channel, made for one
- * part. A canvas without a part of its own has the clip's, which its neighbour
- * was perhaps given when `setClipPart` was called between the two registrations.
- */
-function renderGroups(
-  canvases: readonly CanvasEntry[],
-  clips: ReadonlyMap<ClipId, ClipPart>
-): CanvasEntry[][] {
-  const byPart = new Map<string, CanvasEntry[]>();
-  for (const canvas of canvases) {
-    const part = canvas.part ?? clips.get(canvas.clipId);
-    const key = part ? `${part.offsetSamples}-${part.durationSamples}` : '';
-    byPart.set(key, [...(byPart.get(key) ?? []), canvas]);
-  }
-  return [...byPart.values()].flatMap(groupRenderableChunks);
-}
-
 const channelKey = ({ clipId, channelIndex }: Pick<CanvasEntry, 'clipId' | 'channelIndex'>) =>
   `${channelIndex}-${clipId}`;
 
 /** Where a canvas says that its clip begins on the timeline. */
 const originOf = ({ globalPixelOffset, chunkIndex }: CanvasEntry) =>
   globalPixelOffset - chunkIndex * MAX_CANVAS_WIDTH;
-
-/** The entries by a key, in the order each key came first. */
-function byKey<K>(entries: readonly CanvasEntry[], keyOf: (entry: CanvasEntry) => K) {
-  const groups = new Map<K, CanvasEntry[]>();
-  for (const entry of entries) {
-    const group = groups.get(keyOf(entry));
-    if (group) group.push(entry);
-    else groups.set(keyOf(entry), [entry]);
-  }
-  return groups;
-}
-
-const isSameBounds = (a: ViewportBounds, b: ViewportBounds) =>
-  a.visibleStartPx === b.visibleStartPx &&
-  a.visibleEndPx === b.visibleEndPx &&
-  a.bufferStartPx === b.bufferStartPx &&
-  a.bufferEndPx === b.bufferEndPx;
-
-const isSameScale = (a: ViewportState, b: ViewportState) =>
-  a.samplesPerPixel === b.samplesPerPixel && a.sampleRate === b.sampleRate;
-
-// Compile-time guard: any future field added to ViewportState must be added
-// to the comparisons of `setViewport` or this `satisfies` check will fail.
-const _VIEWPORT_STATE_FIELDS_COVERED_BY_EQUAL = {
-  visibleStartPx: true,
-  visibleEndPx: true,
-  bufferStartPx: true,
-  bufferEndPx: true,
-  samplesPerPixel: true,
-  sampleRate: true,
-} satisfies Record<keyof ViewportState, true>;
-// Mark as used so noUnusedLocals doesn't complain
-void _VIEWPORT_STATE_FIELDS_COVERED_BY_EQUAL;
