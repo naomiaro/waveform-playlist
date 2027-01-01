@@ -542,6 +542,16 @@ describe('Transport: an edit of a track that plays', () => {
       }
     );
 
+    it.each([5e-5, 0, -1e-9])('and replaced %s s before the wrap of a loop: no gap', (before) => {
+      const { transport, played, goTo, hold } = playing(clip(2, 6));
+      transport.setLoopSeconds(true, 2.5, 3.5);
+      goTo(0.4);
+      hold(0.1 - before);
+      transport.removeTrack('track');
+      transport.addTrack(added(clip(2, 6)));
+      expectGapless(played, 0.5001, 0.1, () => -1);
+    });
+
     it('and replaced when the timer was held up over the wrap of a loop: no gap from then on', () => {
       const { transport, played, goTo, hold } = playing(clip(2, 6));
       transport.setLoopSeconds(true, 2.5, 3.5);

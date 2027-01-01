@@ -92,6 +92,12 @@ describe('playsToHandover', () => {
     ]);
   });
 
+  it('one that begins mid-clip within a few samples does, as a new clip joins it then', () => {
+    expect(plays([source(10.00005)])).toEqual([true]);
+    expect(plays([source(10.00005, Infinity, 0)])).toEqual([false]);
+    expect(plays([source(10.0002)])).toEqual([false]);
+  });
+
   it('one that carries on a sound does, through several passes', () => {
     const wrap = 10.3 + 1e-9;
     expect(plays([source(9, wrap), source(10.3, 10.4), source(10.4)])).toEqual([true, true, true]);

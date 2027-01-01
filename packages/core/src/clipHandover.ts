@@ -115,8 +115,9 @@ export function playsToHandover(
   // loop there are many ways back.
   const reached = new Set([source]);
   for (const { startsAt, elapsed } of reached) {
-    if (startsAt <= currentTime) return true;
-    if (elapsed <= SAME_TIME) continue;
+    const isMidClip = elapsed > SAME_TIME;
+    if (startsAt <= currentTime + (isMidClip ? NOW_SECONDS : 0)) return true;
+    if (!isMidClip) continue;
     for (const before of trackSources) {
       if (Math.abs(before.stopsAt - startsAt) < SAME_TIME) reached.add(before);
     }
