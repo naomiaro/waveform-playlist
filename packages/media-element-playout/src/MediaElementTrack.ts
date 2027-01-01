@@ -249,14 +249,17 @@ export class MediaElementTrack {
   };
 
   private handlePlay = () => {
-    if (this._question.takes('play')) return;
+    if (!this._question.takes('play')) this._tellPlay();
+  };
+
+  private _tellPlay(): void {
     // A play from outside (a media key, or the page): the pause before it took
     // the envelope off.
     if (!this.audioElement.paused && !this._fadesScheduled) {
       this._scheduleFades(this.audioElement.currentTime);
     }
     this._emit('play');
-  };
+  }
 
   private handlePause = () => {
     if (this._question.takes('pause')) return;
@@ -268,9 +271,9 @@ export class MediaElementTrack {
   };
 
   private handleLoadStart = () => {
+    if (this._question.handleLoadStart()) this._tellPlay();
     // The load may have removed the `volumechange` of a mute just before it.
     this.applyGain();
-    this._question.handleLoadStart();
   };
 
   private handleEmptied = () => {
@@ -364,8 +367,7 @@ export class MediaElementTrack {
     if (suspended) {
       this.audioElement.pause();
       // Before it is moved: the question moves an element at its end to its start.
-      const isWaiting = () => this._waitingStart !== null && this.audioElement.paused;
-      this._endIfRefused(this._question.ask(isWaiting), 'play()');
+      this._endIfRefused(this._question.ask(), 'play()');
     }
     this.audioElement.currentTime = offset;
     const startPlayback = (from: number) => {
@@ -460,6 +462,7 @@ export class MediaElementTrack {
     this.audioElement.pause();
     this.audioElement.src = source;
     this.audioElement.load();
+    this._question.handleLoad();
     this.audioElement.currentTime = 0;
     this._peaks = opts.peaks ?? null;
     if (opts.name !== undefined) {

@@ -1,100 +1,66 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StartQuestion } from '../src/startQuestion';
+import { FakeAudio } from '../../../scripts/testing/fake-audio.mjs';
 
-const EMPTY = 0;
-const IDLE = 1;
-const LOADING = 2;
-const NO_SOURCE = 3;
-
-function setup(state: { networkState: number; readyState?: number; currentSrc?: string }) {
-  const element = {
-    readyState: 0,
-    currentSrc: '',
-    ...state,
-    paused: true,
-    muted: false,
-    volume: 1,
-    asked: 0,
-    play() {
-      element.asked++;
-      element.paused = false;
-      return Promise.resolve();
-    },
-    pause() {
-      element.paused = true;
-    },
-  };
+/** No click: a new element is refused, and this one only if it `isUnlocked`. */
+function setup({ isUnlocked = true } = {}) {
+  FakeAudio.isRefusing = true;
+  const element = new FakeAudio('a.mp3');
+  element.isUnlocked = isUnlocked;
+  const play = vi.spyOn(element, 'play');
   const question = new StartQuestion(element as unknown as HTMLMediaElement);
-  return { element, question, ask: () => void question.ask(() => true) };
+  return { element, play, question };
 }
 
-describe('when an element is asked', () => {
-  it.each([
-    ['has loaded', { networkState: IDLE, readyState: 4 }, 1],
-    ['loads already, when the player gets it', { networkState: LOADING, currentSrc: 'a' }, 1],
-    ['is empty', { networkState: EMPTY }, 0],
-    ['looks for its source', { networkState: NO_SOURCE }, 0],
-  ])('that %s', (_name, state, asked) => {
-    const { element, ask } = setup(state);
-    ask();
-    expect(element.asked).toBe(asked);
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('Audio', FakeAudio);
+});
+afterEach(() => {
+  FakeAudio.isRefusing = false;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('whom it asks', () => {
+  it('only a new element, which is paused after, where that may play', async () => {
+    const { play, question } = setup();
+    FakeAudio.isRefusing = false;
+    const made: FakeAudio[] = [];
+    vi.stubGlobal(
+      'Audio',
+      class extends FakeAudio {
+        constructor() {
+          super();
+          made.push(this);
+        }
+      }
+    );
+    await question.ask();
+    expect(play).not.toHaveBeenCalled();
+    expect(made.map(({ paused }) => paused)).toEqual([true]);
+    expect(question.takes('play')).toBe(false);
   });
 
-  // The `emptied` of that load can still be on its way.
-  it('that was given another source: not before the loadstart of that one', () => {
-    const { element, question, ask } = setup({ networkState: LOADING, currentSrc: 'a' });
-    element.currentSrc = 'b';
-    ask();
-    expect(element.asked).toBe(0);
-    question.handleEmptied();
-    question.handleLoadStart();
-    expect(element.asked).toBe(1);
-    ask();
-    expect(element.asked).toBe(2);
-  });
-
-  it('that has loaded another source since, whose events a busy page has not heard', () => {
-    const { element, ask } = setup({ networkState: LOADING, currentSrc: 'a' });
-    Object.assign(element, { currentSrc: 'b', readyState: 1 });
-    ask();
-    expect(element.asked).toBe(1);
-  });
-
-  it('that looks for a newer source at the loadstart of an older: at the next', () => {
-    const { element, question, ask } = setup({ networkState: NO_SOURCE });
-    ask();
-    question.handleLoadStart();
-    expect(element.asked).toBe(0);
-    element.networkState = LOADING;
-    question.handleLoadStart();
-    expect(element.asked).toBe(1);
-  });
-
-  it('once for each question', () => {
-    const { element, question, ask } = setup({ networkState: NO_SOURCE });
-    ask();
-    element.networkState = LOADING;
-    question.handleLoadStart();
-    question.handleLoadStart();
-    expect(element.asked).toBe(1);
-  });
-
-  it('and not for a question that a newer one has replaced', () => {
-    const { element, question, ask } = setup({ networkState: NO_SOURCE });
-    ask();
-    Object.assign(element, { networkState: IDLE, readyState: 4 });
-    ask();
-    expect(element.asked).toBe(1);
-    question.handleLoadStart();
-    expect(element.asked).toBe(1);
+  it('the element too where a new one is refused, and believes it', async () => {
+    const { element, play, question } = setup();
+    const allowed = question.ask();
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(allowed).resolves.toBeUndefined();
+    expect(play).toHaveBeenCalledTimes(1);
+    element.isUnlocked = false;
+    await expect(question.ask()).rejects.toMatchObject({ name: 'NotAllowedError' });
+    element.error = {};
+    element.isUnlocked = true;
+    await expect(question.ask()).rejects.toMatchObject({ name: 'NotSupportedError' });
   });
 });
 
 describe('the events it takes', () => {
   it('are a play and a pause for each question, in that order', () => {
-    const { question, ask } = setup({ networkState: IDLE, readyState: 4 });
-    ask();
-    ask();
+    const { question } = setup();
+    void question.ask();
+    void question.ask();
     const events = ['pause', 'play', 'play', 'pause', 'play', 'pause', 'play', 'pause'] as const;
     expect(events.map((event) => question.takes(event))).toEqual([
       false,
@@ -108,14 +74,74 @@ describe('the events it takes', () => {
     ]);
   });
 
-  it('are none of before a load, also with the play heard already', () => {
-    const { question, ask } = setup({ networkState: IDLE, readyState: 4 });
-    ask();
+  it('are none of a play that was refused', async () => {
+    const { question } = setup({ isUnlocked: false });
+    await question.ask().catch(() => {});
+    expect(question.takes('play')).toBe(false);
+  });
+
+  it.each([
+    ['of the page', (question: StartQuestion) => question.handleEmptied()],
+    ['of the track', (question: StartQuestion) => question.handleLoad()],
+  ])('are none of before a load %s, also with the play heard already', (_name, load) => {
+    const { question } = setup();
+    void question.ask();
     expect(question.takes('play')).toBe(true);
-    question.handleEmptied();
+    load(question);
     expect(question.takes('pause')).toBe(false);
-    ask();
+    void question.ask();
     expect(question.takes('play')).toBe(true);
     expect(question.takes('pause')).toBe(true);
+  });
+
+  it('are those of a question put after a load of the track, and before its emptied', () => {
+    const { question } = setup();
+    question.handleLoad();
+    void question.ask();
+    question.handleEmptied();
+    expect(question.takes('play')).toBe(true);
+    // The next load is another one.
+    question.handleEmptied();
+    expect(question.takes('pause')).toBe(false);
+  });
+
+  // `loadstart` is sent at the end of the task that gives the source.
+  it.each([
+    ['empty', 0, false],
+    ['that looks for its source', 3, false],
+    ['that has found it', 2, true],
+    ['that has loaded', 1, true],
+  ])('of an element %s: still come after the next loadstart, or not', (_n, networkState, are) => {
+    const { element, question } = setup();
+    element.networkState = networkState;
+    void question.ask();
+    expect(question.handleLoadStart()).toBe(false);
+    expect(question.takes('play')).toBe(are);
+    void question.ask();
+    expect(question.takes(are ? 'pause' : 'play')).toBe(true);
+  });
+
+  it('go on over a loadstart for a pair that was put after it was sent', () => {
+    const { question } = setup();
+    void question.ask();
+    expect(question.takes('play')).toBe(true);
+    expect(question.handleLoadStart()).toBe(false);
+    expect(question.takes('pause')).toBe(true);
+  });
+
+  it('are the later ones only, when a loadstart comes between the two of an early one', () => {
+    const { element, question } = setup();
+    element.networkState = 3;
+    void question.ask();
+    element.networkState = 2;
+    void question.ask();
+    expect(question.takes('play')).toBe(true);
+    // That was not its own, then: the two of an early one come together.
+    expect(question.handleLoadStart()).toBe(true);
+    expect((['pause', 'play', 'pause'] as const).map((event) => question.takes(event))).toEqual([
+      false,
+      true,
+      true,
+    ]);
   });
 });

@@ -1,8 +1,10 @@
 /**
  * A start that waits for its AudioContext asks the browser first, with a
  * `play()` and a `pause()` in one task: without a click the context's
- * `resume()` stays pending for ever and says nothing. The two events of the
- * question are kept from `on('play')` and `on('pause')`, and no others are.
+ * `resume()` stays pending for ever and says nothing. A new element is asked,
+ * and the player's own only when that is refused: WebKit lets one play that a
+ * click has played before. The two events that it then sends are kept from
+ * `on('play')` and `on('pause')`, and no others are.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MediaElementPlayout } from '../src/MediaElementPlayout';
@@ -14,6 +16,8 @@ function setup({
   state = 'suspended',
   isPageElement = false,
   element: given = undefined as FakeAudio | undefined,
+  /** No click, but one has played the element before. */
+  isUnlocked = false,
 } = {}) {
   const node = () => ({
     connect() {},
@@ -43,11 +47,15 @@ function setup({
   playout.addTrack({
     source:
       given || isPageElement
-        ? ((given ?? new FakeAudio()) as unknown as HTMLAudioElement)
+        ? ((given ?? new FakeAudio('page.mp3')) as unknown as HTMLAudioElement)
         : 'a.mp3',
     audioContext: context as unknown as AudioContext,
   });
   const element = given ?? FakeAudio.last;
+  if (isUnlocked) {
+    FakeAudio.isRefusing = true;
+    element.isUnlocked = true;
+  }
   /** What the listeners heard since the last call, once all has arrived. */
   const events = async () => {
     await vi.advanceTimersByTimeAsync(20);
@@ -74,6 +82,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   FakeAudio.isRefusing = false;
+  FakeAudio.isFailureFirst = false;
   FakeAudio.isAnsweringLate = false;
   FakeAudio.isAnsweringTogether = false;
   FakeAudio.isEmptyAtOnce = false;
@@ -116,50 +125,55 @@ describe('a start the browser refuses while its AudioContext stays pending', () 
     expect(element.paused).toBe(false);
   });
 
-  // The browser may lose what it has still to send until it has found the source.
-  describe('of an element that has not found its source', () => {
+  // As a player without an AudioContext does. It would never be told otherwise:
+  // no event of these elements is still to come.
+  describe.each([
+    ['tells the autoplay policy first', false],
+    ['tells the failure first (Firefox)', true],
+  ])('of an element that cannot play, in a browser that %s', (_name, isFailureFirst) => {
     it.each([
-      ['has none', () => {}, (element: FakeAudio) => (element.src = 'late.mp3')],
-      ['has just got one', (element: FakeAudio) => (element.src = 'a.mp3'), () => {}],
-    ])('that %s: is found once it loads', async (_name, before, after) => {
+      ['has no source', () => FakeAudio.withoutSource()],
+      ['has a source that failed', () => new FakeAudio('bad.mp3')],
+      ['has a source that has not loaded', () => new FakeAudio('a.mp3')],
+      [
+        'is out of sources',
+        () => Object.assign(new FakeAudio(), { networkState: 3, readyState: 0 }),
+      ],
+    ])('and %s: ends at once', async (_state, make) => {
+      const element = make();
+      if (element.src) element.load();
+      const { playout, events, errors } = setup({ element });
+      if (element.src === 'bad.mp3') await events();
+      const failed = element.error !== null;
       FakeAudio.isRefusing = true;
-      const { playout, element, events } = setup({ element: FakeAudio.withoutSource() });
-      const play = vi.spyOn(element, 'play');
-      before(element);
+      FakeAudio.isFailureFirst = isFailureFirst;
       playout.play();
-      expect(play).not.toHaveBeenCalled();
-      after(element);
-      expect(await events()).toEqual(['playrejected:false']);
-      expect(play).toHaveBeenCalledTimes(1);
+      expect((await events()).slice(0, 1)).toEqual(['playrejected:false']);
+      expect(errors).toHaveLength(1);
+      const name = failed && isFailureFirst ? 'NotSupportedError' : 'NotAllowedError';
+      expect((errors[0] as Error).name).toBe(name);
       expect(playout.isPlaying).toBe(false);
     });
+  });
 
-    it.each([
-      ['paused', (o: ReturnType<typeof setup>) => o.playout.pause()],
-      ['disposed', (o: ReturnType<typeof setup>) => o.playout.dispose()],
-      ['started by the context', (o: ReturnType<typeof setup>) => o.answer()],
-    ])('that is %s by then: is not asked', async (_name, meanwhile) => {
-      const o = setup({ element: FakeAudio.withoutSource() });
-      o.playout.play();
-      await meanwhile(o);
-      await o.events();
-      const play = vi.spyOn(o.element, 'play');
-      const pause = vi.spyOn(o.element, 'pause');
-      o.element.src = 'late.mp3';
-      await o.events();
-      expect(play).not.toHaveBeenCalled();
-      expect(pause).not.toHaveBeenCalled();
-    });
+  it('of a source that has failed, in a click: is that failure', async () => {
+    const element = new FakeAudio('bad.mp3');
+    const { playout, events, answer, errors } = setup({ element });
+    await events();
+    playout.play();
+    await answer();
+    expect(await events()).toEqual(['playrejected:false']);
+    expect((errors[0] as Error).name).toBe('NotSupportedError');
+  });
 
-    it('is asked once, for the newest play', async () => {
-      FakeAudio.isRefusing = true;
-      const { playout, element, events, errors } = setup({ element: FakeAudio.withoutSource() });
-      playout.play();
-      playout.play();
-      element.src = 'late.mp3';
-      expect(await events()).toEqual(['playrejected:false']);
-      expect(errors).toHaveLength(1);
-    });
+  it('of a source that fails during the wait: is that failure', async () => {
+    const element = new FakeAudio('bad.mp3');
+    const { playout, events, answer, errors } = setup({ element });
+    playout.play();
+    await events();
+    await answer();
+    expect(await events()).toEqual(['playrejected:false']);
+    expect((errors[0] as Error).name).toBe('NotSupportedError');
   });
 
   it('is not started by the resume() of the play before it', async () => {
@@ -196,7 +210,7 @@ describe('a start the browser refuses while its AudioContext stays pending', () 
     ['muted', { muted: true }],
     ['at volume 0', { volume: 0 }],
   ])('is found for an element that is %s, which stays so', async (_name, sound) => {
-    const { playout, element, events } = setup({ isPageElement: true });
+    const { playout, element, events } = setup({ isPageElement: true, isUnlocked: true });
     Object.assign(element, sound);
     const play = element.play.bind(element);
     // Firefox and WebKit let an element with its sound off play.
@@ -212,6 +226,7 @@ describe('a start the browser refuses while its AudioContext stays pending', () 
     const { playout, element, events } = setup({ isPageElement: true });
     void element.play();
     element.pause();
+    FakeAudio.isRefusing = true;
     // Firefox: the answer comes after the events that were on their way.
     element.play = () =>
       new Promise((_resolve, reject) => setTimeout(() => reject(refusal()), 5)) as Promise<void>;
@@ -260,14 +275,47 @@ describe('a start the browser allows', () => {
   });
 });
 
-describe('the events of the question are kept, and only those', () => {
+describe('the element is left alone where a new one may play', () => {
   it.each([
-    ['loaded', false],
-    ['still loading', true],
-  ])('when two are answered at once (Chromium), the audio %s', async (_name, isLoading) => {
+    ['loaded', () => new FakeAudio('a.mp3')],
+    ['without a source', () => FakeAudio.withoutSource()],
+  ])('%s: it hears the one play', async (_name, make) => {
+    FakeAudio.isEmptyAtOnce = true;
+    const element = make();
+    const { playout, events, answer } = setup({ element });
+    const sent: string[] = [];
+    for (const name of ['play', 'pause', 'volumechange']) {
+      element.addEventListener(name, () => sent.push(name));
+    }
+    element.muted = true;
+    await events();
+    sent.length = 0;
+    playout.play();
+    if (!element.src) element.src = 'late.mp3';
+    expect(await events()).toEqual([]);
+    await answer();
+    expect(await events()).toEqual(['play:true']);
+    expect(sent).toEqual(['play']);
+    playout.pause();
+    expect(await events()).toEqual(['pause:false']);
+  });
+
+  // It was, and the page's own `play` was then left out in the question's place.
+  it('also when the page plays it just before, and loads it', async () => {
+    const { playout, element, events } = setup({ isPageElement: true });
+    element.addEventListener('play', () => (element.src = 'b.mp3'), { once: true });
+    void element.play();
+    element.pause();
+    void element.play();
+    playout.play();
+    expect(await events()).toEqual(['play:true']);
+  });
+});
+
+describe('the events of the question are kept, and only those', () => {
+  it('when two are answered at once', async () => {
     FakeAudio.isAnsweringTogether = true;
-    const { playout, element, events, answer } = setup({ isPageElement: true });
-    if (isLoading) element.load();
+    const { playout, events, answer } = setup({ isUnlocked: true });
     playout.play();
     playout.play();
     expect(await events()).toEqual([]);
@@ -276,7 +324,7 @@ describe('the events of the question are kept, and only those', () => {
   });
 
   it('for a second play() during the wait', async () => {
-    const { playout, events, answer } = setup();
+    const { playout, events, answer } = setup({ isUnlocked: true });
     playout.play(0, 1);
     playout.play(0, 2);
     expect(await events()).toEqual([]);
@@ -287,7 +335,7 @@ describe('the events of the question are kept, and only those', () => {
   });
 
   it('for a pause() in the same task, and the play after it', async () => {
-    const { playout, events, answer } = setup();
+    const { playout, events, answer } = setup({ isUnlocked: true });
     playout.play();
     playout.pause();
     expect(await events()).toEqual([]);
@@ -297,7 +345,7 @@ describe('the events of the question are kept, and only those', () => {
   });
 
   it('for a play that starts before they arrive', async () => {
-    const { playout, element, events, answer } = setup();
+    const { playout, element, events, answer } = setup({ isUnlocked: true });
     playout.play();
     await answer();
     expect(element.paused).toBe(false);
@@ -307,7 +355,7 @@ describe('the events of the question are kept, and only those', () => {
   });
 
   it('for a seek during the wait', async () => {
-    const { playout, events, answer } = setup();
+    const { playout, events, answer } = setup({ isUnlocked: true });
     playout.play();
     playout.seekTo(9);
     expect(await events()).toEqual([]);
@@ -317,7 +365,7 @@ describe('the events of the question are kept, and only those', () => {
   });
 
   it('for a play over one whose context was suspended: its pause is heard', async () => {
-    const { playout, context, events, answer } = setup({ state: 'running' });
+    const { playout, context, events, answer } = setup({ state: 'running', isUnlocked: true });
     playout.play();
     await events();
     context.state = 'suspended';
@@ -328,7 +376,7 @@ describe('the events of the question are kept, and only those', () => {
   });
 
   it('for a play and a pause the page makes on the element during the wait', async () => {
-    const { playout, element, events } = setup({ isPageElement: true });
+    const { playout, element, events } = setup({ isPageElement: true, isUnlocked: true });
     playout.play();
     void element.play();
     element.pause();
@@ -338,50 +386,15 @@ describe('the events of the question are kept, and only those', () => {
     expect(playout.isPlaying).toBe(true);
   });
 
-  // Firefox removes the events of an element with no source when it gets one, and
-  // says nothing of it: a pair that was expected would be a real one later.
-  it.each([
-    ['at once (Firefox)', true],
-    ['once its events have come', false],
-  ])('for an element with no source, which is empty %s', async (_name, isEmptyAtOnce) => {
-    FakeAudio.isEmptyAtOnce = isEmptyAtOnce;
-    const { playout, element, events, answer } = setup({ element: FakeAudio.withoutSource() });
+  // The page's load is not told from a later one, which would have removed the
+  // pair: it is heard then, and no real one is dropped for it.
+  it('but not when the page has loaded the element in this task', async () => {
+    const { playout, element, events, answer } = setup({ isPageElement: true, isUnlocked: true });
+    element.load();
     playout.play();
-    await Promise.resolve();
-    element.src = 'late.mp3';
-    expect(await events()).toEqual([]);
-    expect(playout.isPlaying).toBe(true);
+    expect(await events()).toEqual(['play:true', 'pause:true']);
     await answer();
     expect(await events()).toEqual(['play:true']);
-    playout.pause();
-    expect(await events()).toEqual(['pause:false']);
-  });
-
-  it('for an element whose source is taken away in the task of the play', async () => {
-    FakeAudio.isEmptyAtOnce = true;
-    const { playout, element, events, answer } = setup({ isPageElement: true });
-    element.src = 'b.mp3';
-    playout.play();
-    element.takeSource();
-    await events();
-    element.src = 'c.mp3';
-    await events();
-    await answer();
-    expect(await events()).toEqual(['play:true']);
-    playout.pause();
-    expect(await events()).toEqual(['pause:false']);
-  });
-
-  it('for a play the page makes on an element with no source', async () => {
-    FakeAudio.isEmptyAtOnce = true;
-    const { playout, element, events, answer } = setup({ element: FakeAudio.withoutSource() });
-    element.addEventListener('play', () => (element.src = 'late.mp3'), { once: true });
-    void element.play();
-    playout.play();
-    await events();
-    playout.play();
-    await answer();
-    await events();
     playout.pause();
     expect(await events()).toEqual(['pause:false']);
   });
@@ -394,7 +407,7 @@ describe('the events of the question are kept, and only those', () => {
     beforeEach(() => void (FakeAudio.isAnsweringLate = isLate));
 
     it('after setSource() during the wait', async () => {
-      const { playout, events, answer } = setup();
+      const { playout, events, answer } = setup({ isUnlocked: true });
       playout.play();
       playout.setSource({ source: 'b.mp3' });
       expect(await events()).toEqual([]);
@@ -406,7 +419,7 @@ describe('the events of the question are kept, and only those', () => {
     });
 
     it('of the page, with a play straight after it', async () => {
-      const { playout, element, events, answer } = setup({ isPageElement: true });
+      const { playout, element, events, answer } = setup({ isPageElement: true, isUnlocked: true });
       playout.play();
       await answer();
       element.load();
@@ -415,7 +428,7 @@ describe('the events of the question are kept, and only those', () => {
     });
 
     it('that has just begun, and the question after it', async () => {
-      const { playout, events, answer } = setup();
+      const { playout, events, answer } = setup({ isUnlocked: true });
       playout.play();
       playout.setSource({ source: 'b.mp3' });
       playout.play();
@@ -424,8 +437,43 @@ describe('the events of the question are kept, and only those', () => {
       expect(await events()).toEqual(['play:true']);
     });
 
+    it('of the track, then of the page before the next play', async () => {
+      const { playout, element, events, answer } = setup({ isUnlocked: true });
+      playout.setSource({ source: 'b.mp3' });
+      await events();
+      playout.play();
+      element.load();
+      await answer();
+      void element.play();
+      expect(await events()).toEqual(['play:true']);
+    });
+
+    it('of the track, and one of the page in the task of the play', async () => {
+      const { playout, element, events, answer } = setup({ isUnlocked: true });
+      playout.setSource({ source: 'b.mp3' });
+      playout.play();
+      element.load();
+      expect(await events()).toEqual([]);
+      await answer();
+      playout.play();
+      expect(await events()).toEqual(['play:true']);
+    });
+
+    it('of the track, and one of the page with a play in the task of the play', async () => {
+      const { playout, element, events, answer } = setup({ isUnlocked: true });
+      playout.setSource({ source: 'b.mp3' });
+      playout.play();
+      await answer();
+      element.load();
+      void element.play();
+      expect(await events()).toEqual(['play:true']);
+      expect([playout.isPlaying, element.paused]).toEqual([true, false]);
+      playout.pause();
+      expect(await events()).toEqual(['pause:false']);
+    });
+
     it('while audio that has not loaded is asked for', async () => {
-      const { playout, element, events, answer } = setup({ isPageElement: true });
+      const { playout, element, events, answer } = setup({ isPageElement: true, isUnlocked: true });
       element.load();
       playout.play();
       element.load();
@@ -435,8 +483,7 @@ describe('the events of the question are kept, and only those', () => {
     });
 
     it('made by a listener of the play of the question', async () => {
-      const { playout, element, events, answer } = setup({ isPageElement: true });
-      element.load();
+      const { playout, element, events, answer } = setup({ isPageElement: true, isUnlocked: true });
       element.addEventListener('play', () => element.load(), { once: true });
       playout.play();
       expect(await events()).toEqual([]);
@@ -463,7 +510,7 @@ describe('the events of the question are kept, and only those', () => {
     };
 
     it('that listens too', async () => {
-      const { playout, element, events, answer } = setup({ isPageElement: true });
+      const { playout, element, events, answer } = setup({ isPageElement: true, isUnlocked: true });
       const other = second(element);
       playout.play();
       expect(await events()).toEqual([]);
@@ -476,7 +523,7 @@ describe('the events of the question are kept, and only those', () => {
     });
 
     it('that is handed it while the question is out', async () => {
-      const { playout, element, events, answer } = setup({ isPageElement: true });
+      const { playout, element, events, answer } = setup({ isPageElement: true, isUnlocked: true });
       playout.play();
       playout.dispose();
       const other = second(element);
@@ -493,7 +540,7 @@ describe('the events of the question are kept, and only those', () => {
   });
 
   it('for dispose() during the wait: nothing is heard, and nothing plays', async () => {
-    const { playout, element, events, answer } = setup({ isPageElement: true });
+    const { playout, element, events, answer } = setup({ isPageElement: true, isUnlocked: true });
     playout.play();
     playout.dispose();
     await answer();

@@ -120,36 +120,55 @@ it.each([
   expect(audio().paused).toBe(true);
 });
 
-it('a play refused with an AudioContext that stays pending ends, and the next one plays', async () => {
+describe('a play with no click, with an AudioContext whose resume() stays pending,', () => {
   const node = () => ({
     connect() {},
     disconnect() {},
     gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {} },
   });
-  const context = {
-    state: 'suspended',
-    currentTime: 0,
-    destination: {},
-    createMediaElementSource: node,
-    createGain: node,
-    // What a browser does with no click.
-    resume: () => new Promise<void>(() => {}),
+  let context: { state: string; resume: () => Promise<void> };
+  const start = async (source: string) => {
+    context = {
+      state: 'suspended',
+      currentTime: 0,
+      destination: {},
+      createMediaElementSource: node,
+      createGain: node,
+      resume: () => new Promise<void>(() => {}),
+    } as typeof context;
+    rerender(source, context as unknown as AudioContext);
+    await settle(5);
+    FakeAudio.isRefusing = true;
+    await act(async () => void probe.controls.play(3));
+    await settle();
   };
-  rerender('b.mp3', context as unknown as AudioContext);
-  await settle(5);
-  FakeAudio.isRefusing = true;
-  await act(async () => void probe.controls.play(3));
-  await settle();
-  expect(look()).toEqual(['stopped', 3]);
-  expect(onPlayRefused).toHaveBeenCalledTimes(1);
-  expect(String(onPlayRefused.mock.calls[0][0])).toContain('NotAllowedError');
+  const click = async () => {
+    FakeAudio.isRefusing = false;
+    context.resume = async () => void (context.state = 'running');
+    await act(async () => void probe.controls.play());
+    await settle();
+  };
+  const refusals = () =>
+    onPlayRefused.mock.calls.map(([err]) => /Not\w+Error/.exec(String(err))?.[0]);
 
-  FakeAudio.isRefusing = false;
-  context.resume = async () => void (context.state = 'running');
-  await act(async () => void probe.controls.play());
-  await settle();
-  expect([probe.phase, audio().paused, audio().currentTime]).toEqual(['playing', false, 3]);
-  expect(onPlayRefused).toHaveBeenCalledTimes(1);
+  it('ends, and the next one plays', async () => {
+    await start('b.mp3');
+    expect([look(), refusals()]).toEqual([['stopped', 3], ['NotAllowedError']]);
+    await click();
+    expect([probe.phase, audio().paused, audio().currentTime]).toEqual(['playing', false, 3]);
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends after the audio has failed to load, and so does the next one', async () => {
+    await start('bad.mp3');
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect([probe.phase, refusals()]).toEqual(['stopped', ['NotAllowedError']]);
+    await click();
+    expect([probe.phase, refusals()]).toEqual([
+      'stopped',
+      ['NotAllowedError', 'NotSupportedError'],
+    ]);
+  });
 });
 
 it('a paused play of an annotation keeps its end', async () => {
@@ -506,10 +525,11 @@ describe('what the player reports, in each state of the provider', () => {
 
   it('a src of the app that fails: stopped, then the error', async () => {
     await bring('playing');
+    const phases: string[] = [];
+    onError.mockImplementation(() => phases.push(probe.phase));
     audio().src = 'bad.mp3';
     await settle();
-    expect([look(), onError.mock.calls.length]).toEqual([['stopped', 0], 0]);
-    act(() => audio().emit('error'));
+    expect(phases).toEqual(['stopped']);
     expect([look(), onError.mock.calls.length]).toEqual([['stopped', 0], 1]);
   });
 

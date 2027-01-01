@@ -3,9 +3,12 @@
  * `seeking`, `seeked`, `ratechange`, `volumechange` and `emptied` arrive as tasks.
  */
 export class FakeAudio extends EventTarget {
-  /** The element made last. */
+  /** The element made last for a source. (The player asks the browser with one that has none.) */
   static last;
+  /** No click: every `play()` is refused, but of an element that `isUnlocked`. */
   static isRefusing = false;
+  /** Audio that has failed is refused as such first, and the autoplay policy after it (Firefox). */
+  static isFailureFirst = false;
   /** How far the clock has run when `play` arrives, in seconds (Chromium: about 0.06). */
   static lag = 0;
   /** What the element makes of a time it is given (Chromium: whole microseconds). */
@@ -42,9 +45,9 @@ export class FakeAudio extends EventTarget {
   _busyUntil = 0;
   /** The `play` and `pause` events still to come. */
   _inQueue = [];
-  /** The answers of `play()` that are still to come. */
   /** Counted up by every source it is given or loses. */
   _sources = 0;
+  /** The answers of `play()` that are still to come. */
   _asked = [];
   /** Those of the answer that is on its way. */
   _answering = null;
@@ -55,14 +58,18 @@ export class FakeAudio extends EventTarget {
   _volume = 1;
   _muted = false;
   preload = '';
+  /** Set by audio that cannot be loaded: a source whose name starts with `bad`. */
   error = null;
-  /** The source it has found. */
-  currentSrc = '';
+  /** A click has played it before, so it may play without one (WebKit). */
+  isUnlocked = false;
   constructor(src = '') {
     super();
     this._src = src;
-    this.currentSrc = src;
-    FakeAudio.last = this;
+    if (src) FakeAudio.last = this;
+    // Audio that can be loaded is there at once.
+    if (!src.startsWith('bad')) return;
+    this.readyState = 0;
+    this._loadSource();
   }
   /** An element of a page that has not given it a source yet. */
   static withoutSource() {
@@ -74,9 +81,9 @@ export class FakeAudio extends EventTarget {
   /** The page takes the source away: only an element that still looks for it minds. */
   takeSource() {
     if (this.networkState !== 3) return;
-    this.networkState = 0;
     this._sources++;
-    if (!FakeAudio.isEmptyAtOnce) return;
+    if (!FakeAudio.isEmptyAtOnce) return this._emptyLater();
+    this.networkState = 0;
     this._dropTasks();
     this._later('emptied');
   }
@@ -220,30 +227,57 @@ export class FakeAudio extends EventTarget {
   }
   _loadSource() {
     this.networkState = 3;
+    this.error = null;
     const source = ++this._sources;
     const isLoading = () => source === this._sources;
-    queueMicrotask(() => {
-      if (!isLoading()) return;
-      this.networkState = 2;
-      this.currentSrc = this._src;
-    });
-    this._later('loadstart', () => {}, 0, isLoading);
+    const isBad = this._src.startsWith('bad');
     const loaded = () => {
+      if (isBad) return this._fail();
       this.readyState = 4;
       this.networkState = 1;
       if (this._time !== 0) this.currentTime = this._time;
       this._run();
       if (!this.paused) this._answer('resolve');
     };
-    this._later('loadedmetadata', loaded, 0, isLoading);
+    // At the end of the task: a `play` made in it comes before the `loadstart`.
+    queueMicrotask(() => {
+      if (!isLoading()) return;
+      this.networkState = 2;
+      this._later('loadstart', () => {}, 0, isLoading);
+      this._later(isBad ? 'error' : 'loadedmetadata', loaded, 0, isLoading);
+    });
+  }
+  /** Audio that cannot be loaded: a play that was asked for is refused, and it stays `paused` as it was. */
+  _fail() {
+    this.networkState = 3;
+    this.error = { code: 4, message: 'cannot be loaded' };
+    const asked = this._asked;
+    this._asked = [];
+    for (const { reject } of asked) reject(FakeAudio._failure());
+  }
+  static _failure() {
+    return new DOMException('no supported source', 'NotSupportedError');
   }
   _lookForSource() {
     if (this.networkState !== 0 || FakeAudio.isEmptyAtOnce) return;
     this.networkState = 3;
-    this._later('', () => (this.networkState = 0), 1);
+    this._emptyLater();
+  }
+  _emptyLater() {
+    const source = this._sources;
+    this._later(
+      '',
+      () => (this.networkState = 0),
+      1,
+      () => source === this._sources
+    );
   }
   play() {
-    if (FakeAudio.isRefusing) return Promise.reject(new DOMException('no', 'NotAllowedError'));
+    const isRefused = FakeAudio.isRefusing && !this.isUnlocked;
+    if (this.error && (FakeAudio.isFailureFirst || !isRefused)) {
+      return Promise.reject(FakeAudio._failure());
+    }
+    if (isRefused) return Promise.reject(new DOMException('no', 'NotAllowedError'));
     if (this.paused && this.currentTime >= this.duration) this.currentTime = 0;
     if (this.paused) {
       // A running clock has gone on by then; one that a test moves jumps.
@@ -251,7 +285,8 @@ export class FakeAudio extends EventTarget {
       const jump = () => {
         if (!isRunning && !this.paused && !this.seeking) this._time += lag;
       };
-      this._inOrder('play', jump, isRunning && !this.seeking ? lag * 1000 : 0);
+      const isClockOn = isRunning && !this.seeking && this.readyState > 0;
+      this._inOrder('play', jump, isClockOn ? lag * 1000 : 0);
     }
     this._lookForSource();
     this.paused = false;
@@ -290,7 +325,6 @@ export class FakeAudio extends EventTarget {
     this.paused = true;
     this.ended = false;
     this.seeking = false;
-    this.error = null;
     if (this.readyState > 0) this._time = 0;
     this.readyState = 0;
     this._run();

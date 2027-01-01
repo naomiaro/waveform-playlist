@@ -50,7 +50,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   FakeAudio.isRefusing = false;
-  FakeAudio.isEmptyAtOnce = false;
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -125,7 +124,9 @@ describe('a muted player with an AudioContext', () => {
     await settle();
     const levels: number[] = [];
     element.addEventListener('volumechange', () => levels.push(level()));
-    FakeAudio.isRefusing = isRefusing;
+    // No click: only an element that one has played before may play (WebKit).
+    FakeAudio.isRefusing = true;
+    element.isUnlocked = !isRefusing;
     playout.play();
     expect(level()).toBe(0);
     await settle();

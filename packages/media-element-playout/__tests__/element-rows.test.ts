@@ -5,8 +5,9 @@
  * pauses with no `pause`, a clock that settles late, a suspended AudioContext).
  * After every step the playout says what the model does, a silent playout goes
  * on saying exactly the time it rests at, a play made on the element is told
- * from there, and `on('play')` and `on('pause')` hear the element's events but
- * those of a question to the browser (core's `askToPlay`). `ELEMENT_SEQUENCES` and `ELEMENT_SEED` run more by hand.
+ * from there, no refused start hangs, whatever the element has for a source, and
+ * `on('play')` and `on('pause')` hear the element's events but those of a
+ * question to the browser (core's `askToPlay`). `ELEMENT_SEQUENCES` and `ELEMENT_SEED` run more by hand.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MediaElementPlayout } from '../src/MediaElementPlayout';
@@ -41,7 +42,14 @@ function randomOf(seed: number) {
   };
 }
 
-function setup(isWithoutSource: boolean) {
+/**
+ * What the element has at first. With nothing it can play the model knows it
+ * not: only what the listeners hear is looked at, and that no refused play hangs.
+ */
+type Source = 'good' | 'none' | 'bad';
+
+/** `isUnlocked`: no click now, but one has played the element before (WebKit): it is asked itself. */
+function setup(first: Source, isUnlocked: boolean) {
   const waits: { resolve: () => void; reject: (e: Error) => void }[] = [];
   const node = () => ({
     connect() {},
@@ -63,11 +71,12 @@ function setup(isWithoutSource: boolean) {
     resume: () => new Promise<void>((resolve, reject) => waits.push({ resolve, reject })),
   };
   const playout = new MediaElementPlayout();
-  const source = isWithoutSource
-    ? (FakeAudio.withoutSource() as unknown as HTMLAudioElement)
-    : 'a.mp3';
+  const given = first === 'none' ? FakeAudio.withoutSource() : new FakeAudio('bad.mp3');
+  const source = first === 'good' ? 'a.mp3' : (given as unknown as HTMLAudioElement);
   playout.addTrack({ source, audioContext: context as unknown as AudioContext });
-  const element = FakeAudio.last;
+  const element = first === 'good' ? FakeAudio.last : given;
+  element.isUnlocked = isUnlocked;
+  FakeAudio.isRefusing = isUnlocked;
   element.duration = LENGTH;
   const heard = {
     complete: 0,
@@ -77,18 +86,20 @@ function setup(isWithoutSource: boolean) {
     sent: [] as string[],
   };
   let isOfQuestion = false;
-  /** The events of questions that are on their way. */
-  const asked = { left: 0 };
+  /** The events of questions that are on their way, each with the load it was sent after. */
+  let asked: { load: number; isHeard: boolean }[] = [];
+  /** The load that has not said `emptied` yet is the playout's. */
+  const loads = { isOwn: false };
   const inOrder = element._inOrder.bind(element);
   element._inOrder = (name, before, delay) => {
-    const isAsked = isAsking;
-    if (isAsked) asked.left++;
+    const event = isAsking ? { load: element._tasks, isHeard: false } : null;
+    if (event) asked = [...asked, event];
     inOrder(
       name,
       () => {
         before?.();
-        isOfQuestion = isAsked;
-        if (isAsked) asked.left--;
+        isOfQuestion = event !== null && !event.isHeard;
+        asked = asked.filter((other) => other !== event);
       },
       delay
     );
@@ -105,8 +116,13 @@ function setup(isWithoutSource: boolean) {
   // the question's own, as many real ones stay untold, and no more.
   element.addEventListener('emptied', () => {
     const untold = heard.sent.slice(heard.told.length);
-    if (untold.length <= asked.left) heard.sent = heard.sent.slice(0, heard.told.length);
-    asked.left = 0;
+    const removed = asked.filter(({ load }) => load !== element._tasks);
+    if (untold.length <= removed.length) heard.sent = heard.sent.slice(0, heard.told.length);
+    asked = asked.filter((event) => !removed.includes(event));
+    // Those of a question put after a load of the page, and before this event of
+    // it, are heard: it could be a later load, which had removed them.
+    if (!loads.isOwn) for (const event of asked) event.isHeard = true;
+    loads.isOwn = false;
   });
   playout.setOnPlaybackComplete(() => void heard.complete++);
   playout.on('play', () => heard.starts.push(playout.getCurrentTime()));
@@ -117,7 +133,7 @@ function setup(isWithoutSource: boolean) {
       else wait.resolve();
     }
   };
-  return { playout, element, context, heard, answer };
+  return { playout, element, context, heard, answer, loads };
 }
 
 type Mode = 'rest' | 'wait' | 'run';
@@ -212,9 +228,13 @@ const STEPS: Record<string, Step> = {
   playRefused: {
     skip: isRunning,
     real: (r, t) => {
+      const { isRefusing } = FakeAudio;
+      const { isUnlocked } = r.element;
       FakeAudio.isRefusing = true;
+      r.element.isUnlocked = false;
       r.playout.play(0, t);
-      FakeAudio.isRefusing = false;
+      FakeAudio.isRefusing = isRefusing;
+      r.element.isUnlocked = isUnlocked;
     },
     model: (o, t) => o.rest(t, null),
   },
@@ -226,7 +246,10 @@ const STEPS: Record<string, Step> = {
   },
   source: {
     skip: (m) => m.isPageElement,
-    real: (r) => void r.playout.setSource({ source: `own-${sources++}.mp3` }),
+    real: (r) => {
+      r.playout.setSource({ source: `own-${sources++}.mp3` });
+      r.loads.isOwn = true;
+    },
     model: (o) => {
       const { rate } = o.m;
       o.load();
@@ -260,9 +283,18 @@ const STEPS: Record<string, Step> = {
     real: (r, _t, u) => void (r.element.playbackRate = u),
     model: (o, _t, u) => void (o.m.rate = u),
   },
-  outsideLoad: { real: (r) => r.element.load(), model: (o) => o.loadAgain() },
+  outsideLoad: {
+    real: (r) => {
+      r.element.load();
+      r.loads.isOwn = false;
+    },
+    model: (o) => o.loadAgain(),
+  },
   outsideSource: {
-    real: (r) => void (r.element.src = `page-${sources++}.mp3`),
+    real: (r) => {
+      r.element.src = `page-${sources++}.mp3`;
+      r.loads.isOwn = false;
+    },
     model: (o) => o.load(),
   },
   // The browser's.
@@ -327,6 +359,8 @@ const TOGETHER = [
   ['suspend', 'play', 'outsidePlay', 'outsidePause'],
   ['suspend', 'play', 'outsideLoad', 'answer', 'outsidePlay'],
   ['suspend', 'play', 'source', 'play'],
+  ['suspend', 'source', 'play', 'outsideLoad', 'outsidePlay'],
+  ['suspend', 'source', 'play', 'answer', 'outsideLoad', 'outsidePlay'],
   ['suspend', 'outsidePlay', 'playRefused'],
   ['rate', 'outsideSource', 'outsideLoad'],
   ['outsideRate', 'outsideLoad', 'outsideLoad', 'playBounded'],
@@ -342,13 +376,10 @@ const TOGETHER = [
   ['outsideLoad', 'play', 'outsideLoad', 'playBounded'],
 ];
 
-/**
- * What is done to an element before it has a source. The model knows no such
- * element: only what the listeners hear is looked at, and the rest starts from
- * a stop.
- */
+/** What is done to an element before it has a source that it can play. The rest starts from a stop. */
 const BEFORE_SOURCE = [
   'play',
+  'playRefused',
   'pause',
   'stop',
   'seek',
@@ -369,9 +400,13 @@ async function run(seed: number) {
   FakeAudio.seekingDelay = pick([0, 5]);
   FakeAudio.isAnsweringLate = pick([false, true]);
   FakeAudio.isAnsweringTogether = pick([false, true]);
-  FakeAudio.isEmptyAtOnce = pick([false, true]);
-  const isWithoutSource = random() < 0.25;
-  const real = setup(isWithoutSource);
+  const isUnlocked = random() < 0.5;
+  // Firefox asks for a click on the page, never on the element.
+  const isFirefox = !isUnlocked && random() < 0.5;
+  FakeAudio.isEmptyAtOnce = isFirefox;
+  FakeAudio.isFailureFirst = isFirefox;
+  const first = pick<Source>(['good', 'good', 'good', 'none', 'bad']);
+  const real = setup(first, isUnlocked);
   const { playout, heard, element } = real;
   const model = createModel();
   const { m } = model;
@@ -425,18 +460,29 @@ async function run(seed: number) {
     m.isRounded = false;
   };
 
-  if (isWithoutSource) {
+  if (first !== 'good') {
     m.isPageElement = true;
     real.context.state = 'suspended';
     for (let i = 0; i < 10; i++) {
       const name = pick(BEFORE_SOURCE);
-      done.push(`empty: ${name}`);
+      done.push(`${first}: ${name}`);
       STEPS[name].real(real, pick(TIMES), 1);
+      if (random() < 0.1) {
+        done.push('bad source');
+        element.src = `bad-${sources++}.mp3`;
+        real.loads.isOwn = false;
+        STEPS.playRefused.real(real, 1, 0);
+      }
       if (random() < 0.3) {
         done.push('taken');
         element.takeSource();
       }
       await vi.advanceTimersByTimeAsync(pick([0, 0, 1, 100]));
+      if (name === 'playRefused') {
+        await vi.advanceTimersByTimeAsync(1);
+        // It says so, or the page plays the element.
+        expect(playout.isPlaying && element.paused, `seed ${seed}: ${done.join(', ')}`).toBe(false);
+      }
     }
     STEPS.outsideSource.real(real, 0, 0);
     await vi.advanceTimersByTimeAsync(100);
@@ -491,6 +537,8 @@ describe('the element, and what the playout says of it', () => {
     FakeAudio.isAnsweringLate = false;
     FakeAudio.isAnsweringTogether = false;
     FakeAudio.isEmptyAtOnce = false;
+    FakeAudio.isFailureFirst = false;
+    FakeAudio.isRefusing = false;
     FakeAudio.rounded = (time) => time;
     vi.useRealTimers();
     vi.restoreAllMocks();

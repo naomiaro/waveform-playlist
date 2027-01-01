@@ -3,10 +3,12 @@
  * `seeking` and `seeked` arrive as tasks.
  */
 export class FakeAudio extends EventTarget {
-  /** The element made last. */
+  /** The element made last for a source. (The player asks the browser with one that has none.) */
   static last: FakeAudio;
-  /** Every `play()` is refused (autoplay blocked). */
+  /** No click: every `play()` is refused, but of an element that `isUnlocked`. */
   static isRefusing: boolean;
+  /** Audio that has failed is refused as such first, and the autoplay policy after it (Firefox). */
+  static isFailureFirst: boolean;
   /** How far the clock has run when `play` arrives, in seconds (Chromium: about 0.06). */
   static lag: number;
   /** What the element makes of a time it is given (Chromium: whole microseconds). */
@@ -44,12 +46,16 @@ export class FakeAudio extends EventTarget {
   volume: number;
   muted: boolean;
   preload: string;
+  /** Set by audio that cannot be loaded: a source whose name starts with `bad`. */
   error: unknown;
+  /** A click has played it before, so it may play without one (WebKit). */
+  isUnlocked: boolean;
   readyState: number;
   networkState: number;
-  currentSrc: string;
   /** The clock, without a seek. */
   _time: number;
+  /** The loads so far: each removes the events that are still to come. */
+  _tasks: number;
   isStalled: boolean;
   /** Waits for data, or goes on: the clock stands meanwhile. */
   stall(isStalled: boolean): void;
