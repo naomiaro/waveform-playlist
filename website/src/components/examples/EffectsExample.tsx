@@ -738,10 +738,11 @@ export function EffectsExample() {
 
   // Handle delete track
   const handleDeleteTrack = useCallback((trackId: string) => {
-    // Clear effects for this track. The removal is not an undo step: an undo
-    // would bring the track back without the effects cleared here
-    clearTrackEffects(trackId);
+    // The removal is not an undo step: an undo would bring the track back
+    // without the effects cleared here. Removed first: cleared first, a track
+    // that plays can be heard without them for a moment
     arrangement.removeTrack(trackId, { undoable: false });
+    clearTrackEffects(trackId);
   }, [clearTrackEffects, arrangement]);
 
   return (

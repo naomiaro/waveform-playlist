@@ -255,19 +255,34 @@ export class EffectsManager {
   }
 
   disposeTrackChain(trackId: TrackId): void {
+    this.takeTrackChain(trackId)?.(true);
+  }
+
+  /**
+   * Before a track is removed: the editor has no chain for it from here on, and
+   * the function that is returned disposes the one it had, once the track is out
+   * of the adapter. Disconnected before, a playing track is heard without it for
+   * a moment. `isHeld`: the adapter has a track of this id.
+   */
+  takeTrackChain(trackId: TrackId): ((isHeld: boolean) => void) | undefined {
     const chain = this._trackChains.get(trackId);
-    if (!chain) return;
+    if (!chain) return undefined;
     this._trackChains.delete(trackId);
     this._unconnected.delete(trackId);
     for (const entry of chain.entries) {
       this._destroyGui(entry.id);
     }
-    try {
-      this._getAdapter()?.transport?.disconnectTrackEffects(trackId);
-    } catch (err) {
-      console.warn(PREFIX + 'EffectsManager: error disconnecting track output: ' + String(err));
-    }
-    chain.dispose();
+    return (isHeld) => {
+      // Not when a listener of the removal brought the track back with another chain.
+      if (isHeld && !this._trackChains.has(trackId)) {
+        try {
+          this._getAdapter()?.transport?.disconnectTrackEffects(trackId);
+        } catch (err) {
+          console.warn(PREFIX + 'EffectsManager: error disconnecting track output: ' + String(err));
+        }
+      }
+      chain.dispose();
+    };
   }
 
   disposeAll(): void {

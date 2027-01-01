@@ -37,6 +37,7 @@ vi.mock('../TonePlayout', () => {
         heldTrackIds: vi.fn().mockReturnValue([]),
         removeTrack: vi.fn(),
         takeOutTrack: vi.fn(),
+        silenceRemovedTracks: vi.fn(),
         replaceTrackClips: vi.fn().mockReturnValue(false),
         resumeTrackMidPlayback: vi.fn(),
         dispose: vi.fn(),

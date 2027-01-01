@@ -25,7 +25,9 @@ const fakeTrack = vi.hoisted(() => () => {
       calls.push(`${this.id} ${value ? 'muted' : 'sounds'}`);
     }
     setSolo() {}
-    replaceClips() {}
+    replaceClips(clips: unknown[]) {
+      if (clips.length > 0) calls.push(`${this.id} started`);
+    }
     setPanLaw() {}
     stopAllSources() {}
     cancelFades() {}
@@ -221,6 +223,30 @@ describe('a solo of a track that is gone', () => {
     adapter.setTracks([audioTrack('drums')]);
 
     expect(muted.get('drums')!.pop()).toBe(false);
+  });
+});
+
+describe('a track that is new during playback', () => {
+  it.each([
+    ['audio, added', audioTrack, 'addTrack'],
+    ['MIDI, added', midiTrack, 'addTrack'],
+    ['audio, with its first clip', audioTrack, 'updateTrack'],
+    ['MIDI, with its first clip', midiTrack, 'updateTrack'],
+  ] as const)('is muted by a solo before it starts: %s', async (_, make, call) => {
+    const adapter = createToneAdapter();
+    const lead = make('lead');
+    const others = [audioTrack('drums', { soloed: true })];
+    if (call === 'updateTrack') others.push({ ...lead, clips: [] } as ClipTrack);
+    adapter.setTracks(others);
+    await adapter.init();
+    adapter.play(0);
+    calls.length = 0;
+
+    if (call === 'addTrack') adapter.addTrack!(lead);
+    else adapter.updateTrack!('lead', lead);
+
+    const ofLead = calls.filter((entry) => entry.startsWith('lead'));
+    expect(ofLead).toEqual(['lead muted', 'lead started']);
   });
 });
 
