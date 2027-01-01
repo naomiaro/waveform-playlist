@@ -121,6 +121,10 @@ interface MediaElementTrackOptions {
   name?: string;
   volume?: number;
   playbackRate?: number;
+  preservesPitch?: boolean; // default true
+  audioContext?: AudioContext; // routes the element through Web Audio nodes, for fades and effects
+  fadeIn?: FadeConfig; // requires audioContext; seconds of the media, at any rate
+  fadeOut?: FadeConfig; // the same
 }
 ```
 
@@ -145,7 +149,8 @@ playout.on('play', () => updateTransportUI(playout.isPlaying ? 'playing' : 'paus
 playout.on('pause', () => updateTransportUI(playout.isPlaying ? 'playing' : 'paused'));
 playout.on('ended', () => updateTransportUI('paused'));
 playout.on('error', (err) => surfaceError(err));
-// The browser did not start a play() (no user gesture, unplayable source)
+// The browser did not start a play() (no user gesture, also with a suspended
+// AudioContext; unplayable source)
 playout.on('playrejected', (err) => updateTransportUI('paused'));
 playout.off('play', handler); // unsubscribe
 ```
@@ -153,6 +158,32 @@ playout.off('play', handler); // unsubscribe
 `on()` listeners are retained across `setSource()` swaps — register them once.
 The same `on()/off()` and `resume()`/`load()` methods exist on `MediaElementTrack`
 for power users. Event names and payloads are typed via `MediaElementTrackEvents`.
+
+With an `audioContext` that has to be resumed, a `play()` that no click allows is
+refused at once, as without an `audioContext`: `isPlaying` is `false` and
+`on('playrejected')` tells of it. (`AudioContext.resume()` alone would stay pending
+and say nothing.) The player asks the browser first, with a silent `play()` and
+`pause()`. What that means for your app:
+
+- **Listeners on the audio element itself can get extra events** of that question,
+  also on the player's own (`track.element`): `volumechange` when it is muted or at
+  volume 0, and in WebKit a `play` and a `pause` before the real `play`. Use the
+  player's `on('play')` and `on('pause')`, which leave them out.
+- **Start a muted player in a click too, in every browser,** when its context has to be
+  resumed: the player asks with the sound on. (Without an `audioContext` Firefox and
+  WebKit play muted audio with no click, and Chromium does not.)
+- **Resume a new `AudioContext` in a click.** WebKit sometimes lets the audio element
+  play but not the context, so `isPlaying` stays `true` with nothing heard: with a new
+  context and an element of yours that a click has played before, for example, or in a
+  frame from another site, started just after a click in the outer page.
+
+The [package notes](https://github.com/naomiaro/waveform-playlist/blob/dev/packages/media-element-playout/CLAUDE.md)
+have the details and the rarer cases.
+
+`setMuted(true)` silences a player with an `audioContext` at its output too, since
+WebKit goes on sending the sound of a muted element to the context for seconds. An
+element that your page mutes itself (`element.muted = true`) is followed. The gain of
+`outputNode` is 0 meanwhile; `track.volume` keeps its value.
 
 ## Generating Peaks
 

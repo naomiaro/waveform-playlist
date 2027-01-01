@@ -15,6 +15,7 @@ import { MediaElementTrack } from '../src/MediaElementTrack';
 let created: MockAudioElement[] = [];
 
 class MockAudioElement extends EventTarget {
+  ownerDocument = { createElementNS: () => new MockAudioElement() };
   preload = '';
   playbackRate = 1;
   volume = 1;
@@ -410,6 +411,12 @@ describe('a start that waits for a suspended AudioContext', () => {
     };
   }
 
+  /** The plays but those of the question to the browser, each with its `pause()` straight after. */
+  const starts = ({ play, pause }: MockAudioElement) =>
+    play.mock.invocationCallOrder.filter(
+      (order) => !pause.mock.invocationCallOrder.includes(order + 1)
+    ).length;
+
   // WebKit's is `interrupted` before a click.
   it.each(['suspended', 'interrupted'])('starts once a context that is %s runs', async (state) => {
     const { context, resumed } = createSuspendedContext(state);
@@ -417,9 +424,9 @@ describe('a start that waits for a suspended AudioContext', () => {
     playout.addTrack({ source: 'a.mp3', audioContext: context });
 
     playout.play(undefined, 2);
-    expect(created[0].play).not.toHaveBeenCalled();
+    expect(starts(created[0])).toBe(0);
     await resumed();
-    expect(created[0].play).toHaveBeenCalledTimes(1);
+    expect(starts(created[0])).toBe(1);
     expect(created[0].currentTime).toBe(2);
   });
 
@@ -434,7 +441,7 @@ describe('a start that waits for a suspended AudioContext', () => {
       playout[action]();
       await resumed();
 
-      expect(created[0].play).not.toHaveBeenCalled();
+      expect(starts(created[0])).toBe(0);
     }
   );
 
@@ -447,7 +454,7 @@ describe('a start that waits for a suspended AudioContext', () => {
     playout.play(undefined, 5);
     await resumed();
 
-    expect(created[0].play).toHaveBeenCalledTimes(1);
+    expect(starts(created[0])).toBe(1);
     expect(created[0].currentTime).toBe(5);
   });
 
@@ -461,7 +468,7 @@ describe('a start that waits for a suspended AudioContext', () => {
     expect(created[0].load).toHaveBeenCalledTimes(1);
     await resumed();
 
-    expect(created[0].play).not.toHaveBeenCalled();
+    expect(starts(created[0])).toBe(0);
   });
 
   it('does not start after the playout was disposed while it waited', async () => {
@@ -473,7 +480,7 @@ describe('a start that waits for a suspended AudioContext', () => {
     playout.dispose();
     await resumed();
 
-    expect(created[0].play).not.toHaveBeenCalled();
+    expect(starts(created[0])).toBe(0);
   });
 
   it("two plays waiting when resume() rejects: 'playrejected' once, for the newer", async () => {

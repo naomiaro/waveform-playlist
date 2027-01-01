@@ -465,7 +465,6 @@ describe('what the engine reports, in each state of the player', () => {
     const { player, events } = await bring('playing');
     audio().src = 'bad.mp3';
     await tasks();
-    audio().emit('error');
     expect(await events()).toEqual(['stop', 'error:load']);
     expect([player.isPlaying, player.isPaused]).toEqual([false, false]);
   });
