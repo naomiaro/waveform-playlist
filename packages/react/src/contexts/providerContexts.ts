@@ -410,7 +410,7 @@ export interface EditorControlsContextValue {
   reorderTrack: (trackId: TrackId, toIndex: number) => void;
 
   /** INTERNAL wiring: the reorder handle publishes the live track-reorder drag
-   *  preview, and ClipInteractionProvider clears it with the drop. Custom drag
+   *  preview and clears it with the drop. Custom drag
    *  integrations may call it, but most consumers only ever READ trackDragPreview
    *  from useTrackReorderPreview(). */
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
@@ -656,7 +656,7 @@ export const PeaksOptionsContext = slot<DerivePeaksOptions>();
 /**
  * INTERNAL (#848; not exported from the package): the drags in progress,
  * during which undo and redo do nothing. The provider owns it; the clip drag handlers and
- * `ClipInteractionProvider`'s track reorder write it.
+ * a held track (`useTrackReorderDrag`) write it.
  */
 export const DragGuardContext = slot<DragGuard>();
 /**

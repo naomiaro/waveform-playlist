@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 //
 // A reorder handle that leaves the page during its drag cancels it, as a grip
-// of `<daw-editor>` does (#615): under the real ClipInteractionProvider, with a
-// real dnd-kit drag.
+// of `<daw-editor>` does (#615): under the real ClipInteractionProvider and under
+// an app's own provider, with real dnd-kit drags.
 import './jsdom-polyfills'; // must be first
 import React, { Activity, useState } from 'react';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useDragDropManager } from '@dnd-kit/react';
+import { DragDropProvider, useDragDropManager } from '@dnd-kit/react';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { TrackReorderGrip } from '../components/TrackControlPieces';
 import { WaveformTrackControls } from '../components/TrackControlsColumn';
@@ -20,6 +20,11 @@ import { clip, makeFakeAdapter, track } from './helpers/engineHarness';
 import { reorderSources } from './helpers/reorderSources';
 
 const IDS = ['a', 'b', 'c'];
+type Wrapper = React.FC<React.PropsWithChildren>;
+const PROVIDERS: [string, Wrapper][] = [
+  ['ClipInteractionProvider', ClipInteractionProvider as Wrapper],
+  ["an app's DragDropProvider", ({ children }) => <DragDropProvider>{children}</DragDropProvider>],
+];
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
 let manager: Manager;
 let isReady = false;
@@ -52,13 +57,13 @@ const Hideable: React.FC<{ hidden?: boolean; children: React.ReactNode }> = (pro
   );
 };
 
-async function dragA() {
+async function dragA(Provider: Wrapper) {
   const adapter = makeFakeAdapter(48000, 'reorder');
   const arrangement = testArrangement(IDS.map((id) => track(id, [clip(`clip-${id}`, 0, 1)])));
   const page = ({ without, hidden }: Shown) => (
     <TestProvider arrangement={arrangement} createAdapter={() => adapter}>
       <Hideable hidden={hidden}>
-        <ClipInteractionProvider>
+        <Provider>
           <Probe />
           <WaveformRoot>
             <WaveformTrackControls>
@@ -66,7 +71,7 @@ async function dragA() {
             </WaveformTrackControls>
             <WaveformTracks />
           </WaveformRoot>
-        </ClipInteractionProvider>
+        </Provider>
       </Hideable>
     </TestProvider>
   );
@@ -115,13 +120,13 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe('a reorder handle that leaves the page during its drag (#615)', () => {
+describe.each(PROVIDERS)('a handle that leaves during its drag, under %s (#615)', (_, Provider) => {
   it.each([
     ['is taken out', { without: 'a' }],
     ['is hidden by React with its provider', { hidden: true }],
   ])('cancels the drag when it %s', async (_how, shown) => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { arrangement, ends, order, show, release } = await dragA();
+    const { arrangement, ends, order, show, release } = await dragA(Provider);
     await show(shown);
     expect(ends).toEqual([true]);
     await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
@@ -137,7 +142,7 @@ describe('a reorder handle that leaves the page during its drag (#615)', () => {
   // dnd-kit's end waits for a render of its provider, which has none while it is
   // hidden. `act()` removes the provider's handlers first, and nothing waits.
   it('is over at once when React hides the provider, outside act()', async () => {
-    const { ends, order } = await dragA();
+    const { ends, order } = await dragA(Provider);
     const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
     const previous = environment.IS_REACT_ACT_ENVIRONMENT;
     environment.IS_REACT_ACT_ENVIRONMENT = false;
@@ -153,7 +158,7 @@ describe('a reorder handle that leaves the page during its drag (#615)', () => {
   });
 
   it('goes on when the handle of another track leaves', async () => {
-    const { ends, order, show, release } = await dragA();
+    const { ends, order, show, release } = await dragA(Provider);
     await show({ without: 'b' });
     expect(ends).toEqual([]);
     await release();
@@ -162,7 +167,7 @@ describe('a reorder handle that leaves the page during its drag (#615)', () => {
   });
 });
 
-describe('two views under one provider (#615)', () => {
+describe.each(PROVIDERS)('two views under one provider, %s (#615)', (_, Provider) => {
   type Shows = 'visible' | 'hidden' | 'gone';
 
   async function mountViews() {
@@ -181,11 +186,11 @@ describe('two views under one provider (#615)', () => {
       );
     const page = (first: Shows, second: Shows) => (
       <TestProvider arrangement={arrangement} createAdapter={() => adapter}>
-        <ClipInteractionProvider>
+        <Provider>
           <Probe />
           <div>{view(first)}</div>
           <div>{view(second)}</div>
-        </ClipInteractionProvider>
+        </Provider>
       </TestProvider>
     );
     const { rerender } = render(page('visible', 'visible'));

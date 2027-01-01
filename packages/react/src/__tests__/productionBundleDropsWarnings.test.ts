@@ -52,6 +52,8 @@ const WARNINGS = [
   'A waveform root has more than one <WaveformTracks>',
   // TrackControlPieces: an app's text function that throws or gives no string
   'The track control prop',
+  // dragOver: an onDragEnd that comes too late
+  'onDragEnd was called for a drag that is not the last one ',
   // useAnnouncer: the same of announcementText
   'announcementText.',
   // useArrangementEditing

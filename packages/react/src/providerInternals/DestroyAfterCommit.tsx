@@ -7,7 +7,8 @@ type DragManager = NonNullable<ReturnType<typeof useDragDropManager>>;
 /** The managers whose `destroy` waits: the effect runs again in StrictMode and after a hide. */
 const waiting = new WeakSet<DragManager>();
 
-function destroyAfterCommit(manager: DragManager): void {
+/** Also for the provider of an app, from the start of a track's drag (`useTrackReorderHandle`). */
+export function destroyAfterCommit(manager: DragManager): void {
   if (waiting.has(manager)) return;
   waiting.add(manager);
   const { destroy } = manager;

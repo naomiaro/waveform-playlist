@@ -529,7 +529,7 @@ interface EditorControlsContextValue {
   ) => void;
   /** An undo step of the arrangement. `toIndex` is an integer; anything else throws a `TypeError`. */
   reorderTrack: (trackId: TrackId, toIndex: number) => void;
-  /** Internal wiring for ClipInteractionProvider. */
+  /** Internal wiring of the reorder handle. */
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
   setSelectedTrackId: (trackId: TrackId | null) => void;
   setSelectedClipId: (clipId: ClipId | null) => void; // and its track; null leaves the track

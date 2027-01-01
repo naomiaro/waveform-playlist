@@ -430,7 +430,9 @@ function MicMonitor() {
 `useIntegratedRecording` combines microphone access, metering, and recording into one hook that adds the finalized clip to a track of an `Arrangement` — the object `useCreateArrangement` makes and `WebAudioProvider` plays.
 
 ```tsx
+import { useIsPlaying } from '@dawcore/react';
 import { useIntegratedRecording, useRecordingProgress } from '@dawcore/react/recording';
+import { stopUnavailableClicks } from '@dawcore/react/ui';
 import type { RecordingProgressSource, TrackId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 
@@ -440,12 +442,13 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
   return <>{duration.toFixed(1)}s</>;
 }
 
+// Rendered inside <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
 function Recorder({
   arrangement,
   selectedTrackId,
 }: {
   arrangement: Arrangement;
-  // Under WebAudioProvider: `useSelectedTrackId()` of `@dawcore/react/web-audio`, not a copy in your own state
+  // `useSelectedTrackId()` of `@dawcore/react/web-audio`, not a copy in your own state
   selectedTrackId: TrackId | null;
 }) {
   const {
@@ -463,12 +466,17 @@ function Recorder({
     channelCount: 2,
   });
 
+  // A take starts at rest, once the playlist is ready
+  const { isPlaying, isStarting, canPlay } = useIsPlaying();
+  const isUnavailable = !isRecording && (!selectedTrackId || isPlaying || isStarting || !canPlay);
+
   return (
     <div>
       <button onClick={() => requestMicAccess()}>Enable Microphone</button>
       <button
+        ref={stopUnavailableClicks} // stops a press while aria-disabled
+        aria-disabled={isUnavailable || undefined}
         onClick={isRecording ? stopRecording : () => startRecording()}
-        disabled={!selectedTrackId}
       >
         {isRecording ? (
           <>

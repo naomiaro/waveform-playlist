@@ -277,10 +277,10 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     await page.getByRole('spinbutton', { name: /Round.trip/ }).fill('0.5');
     await record(page, 0);
     await stopButton(page).click();
-    await expect.poll(async () => (await offsets()).length).toBeGreaterThan(1);
+    // Both takes begin at 0, and the second replaces what it covers: the whole first
+    // one when it is the longer, so the number of clips does not tell that it is saved.
     // The look-ahead, the round trip, and the time the capture was ahead of the playback.
-    const given = (await offsets()).at(-1)!;
-    expect(given).toBeGreaterThan(0.599);
-    expect(given).toBeLessThan(0.7);
+    await expect.poll(async () => (await offsets()).at(-1)).toBeGreaterThan(0.599);
+    expect((await offsets()).at(-1)).toBeLessThan(0.7);
   });
 });

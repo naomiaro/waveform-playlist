@@ -30,6 +30,7 @@ import {
   useZoomOptional,
 } from '../contexts/providerContexts';
 import { elementOfDrag, isCanceledRelease, useAxisChange } from '../providerInternals/dragOutdated';
+import { createDragEnds, isDragOver } from '../providerInternals/dragOver';
 import { useViewEdgeSnap } from './useSnapFunction';
 
 /**
@@ -84,6 +85,12 @@ interface DragState {
   isWriting: boolean;
   /** A refused write of this drag has warned: the drag warns once, not on every move. */
   warned: boolean;
+}
+
+/** A release that is not stored yet, and the preview that shows it. */
+interface ReleasedEdge {
+  preview: AnnotationPreviewHandle;
+  commit: () => void;
 }
 
 /**
@@ -178,6 +185,8 @@ function storeMove(
  * back every annotation it moved; so does every other end but a release: the app
  * removes the dragged annotation or gives it other times (those stay), the store
  * changes, the component unmounts.
+ * `onDragEnd` may be called later with the same event, until the next drag is released.
+ * Not called, a drag with a `preview` stores nothing; without one its moves are stored.
  * The edge snaps with the view's `snap` (`ClipInteractionOptions`,
  * `ClipInteractionProvider`) above the caller, as in the built-in boxes.
  *
@@ -213,6 +222,14 @@ export function useAnnotationDragHandlers({
 }: UseAnnotationDragHandlersOptions) {
   const edgeSnap = useViewEdgeSnap(axis);
   const dragRef = React.useRef<DragState | null>(null);
+  // An app's own `onDragEnd` may call ours later, or not at all.
+  const [dragEnds] = React.useState(() =>
+    createDragEnds(
+      ({ annotationId }) =>
+        storeRef.current?.getAnnotations().some(({ id }) => id === annotationId) ?? false
+    )
+  );
+  const endOfRef = React.useRef<(event: DragEndEvent) => ReleasedEdge | null>(() => null);
 
   // Read through refs so the handlers keep their identity for the whole drag. The
   // committed ones: a render that is not finished (a transition) is not on the screen.
@@ -355,7 +372,7 @@ export function useAnnotationDragHandlers({
         | undefined;
 
       const owner = storeRef.current;
-      if (!owner || !data) return;
+      if (!owner || !data || isDragOver(event)) return;
       // By id: the store can hold another order than the boxes on the screen.
       const edges = startAnnotationEdgeDrag(owner.getAnnotations(), data.annotationId, data.edge);
       if (!edges) return;
@@ -372,8 +389,18 @@ export function useAnnotationDragHandlers({
         isWriting: false,
         warned: false,
       };
+      dragEnds.watch(event, (end) => {
+        if (!dragRef.current) return null;
+        if (!end) {
+          abandon();
+          return null;
+        }
+        const released = endOfRef.current(end);
+        released?.preview.publish(null);
+        return released?.commit ?? (() => {});
+      });
     },
-    [songTempo, cancel]
+    [songTempo, cancel, abandon, dragEnds]
   );
 
   const onDragMove = React.useCallback(
@@ -425,13 +452,18 @@ export function useAnnotationDragHandlers({
     [axis, duration, linkEndpoints, abandon, cancel, edgeSnap, songTempo, dragGuard, drawnZoom]
   );
 
-  const onDragEnd = React.useCallback(
-    (event: DragEndEvent) => {
+  /**
+   * Ends the drag. Of a release that a preview shows it returns what stores it, by id
+   * and in seconds or beats, and the preview, still to be cleared. Of any other there is
+   * nothing left to do: a drag without a preview has stored its moves as they happened.
+   */
+  const endOf = React.useCallback(
+    (event: DragEndEvent): ReleasedEdge | null => {
       const drag = dragRef.current;
-      if (!drag) return;
+      if (!drag) return null;
       if (drag.store !== storeRef.current) {
         abandon();
-        return;
+        return null;
       }
       dragRef.current = null;
 
@@ -440,32 +472,47 @@ export function useAnnotationDragHandlers({
         isCanceledRelease(event, elementOfDrag(event), dragGuard, drawnZoom);
       const { preview } = drag;
       if (!preview) {
-        // The moves were written as they happened.
         if (isCanceled) writeBack(drag);
-        return;
+        return null;
       }
-
-      if (preview.source.getSnapshot() === null) return;
+      if (preview.source.getSnapshot() === null) return null;
       if (isCanceled) {
         preview.publish(null);
-        return;
+        return null;
       }
+      // Only what the drag moved, onto the list as it is when it is stored (#867).
+      const commit = () =>
+        void writeDrag(
+          drag,
+          (current) => annotationsDuringEdgeDrag(drag.edges, current) ?? current
+        );
+      return { preview, commit };
+    },
+    [abandon, dragGuard, drawnZoom]
+  );
+  React.useLayoutEffect(() => {
+    endOfRef.current = endOf;
+  }, [endOf]);
+
+  const onDragEnd = React.useCallback(
+    (event: DragEndEvent) => {
+      const released = dragEnds.isNow(event) ? endOf(event) : null;
+      if (!released) return;
       // Committed and cleared in one synchronous render. dnd-kit calls this
       // inside `startTransition`, so a row of the app's own that keeps the
       // store's list in state would draw the cleared preview first, over the
       // old positions (#855). The built-in boxes read both with
       // `useSyncExternalStore` and draw them together with or without this.
       flushSync(() => {
-        // Only what the drag moved, onto the list as it is now (#867).
         // The preview is cleared also when the app's rule throws.
         try {
-          writeDrag(drag, (current) => annotationsDuringEdgeDrag(drag.edges, current) ?? current);
+          released.commit();
         } finally {
-          preview.publish(null);
+          released.preview.publish(null);
         }
       });
     },
-    [abandon, dragGuard, drawnZoom]
+    [dragEnds, endOf]
   );
 
   return {

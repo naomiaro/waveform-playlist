@@ -458,8 +458,10 @@ function ClippingIndicator({ stream }: { stream: MediaStream | null }) {
 For multi-track recording with automatic track management, use the `useIntegratedRecording` hook from `@dawcore/react/recording`. It takes the arrangement that owns the tracks and the id of the track to record onto:
 
 ```tsx
+import { useIsPlaying } from '@dawcore/react';
 import { useArrangement, useSelectedTrackId } from '@dawcore/react/web-audio';
 import { useIntegratedRecording } from '@dawcore/react/recording';
+import { stopUnavailableClicks } from '@dawcore/react/ui';
 
 // Under <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
 // (createAdapter from useToneAdapter(), in the component that renders the provider)
@@ -470,6 +472,10 @@ function RecordToPlaylist() {
 
   const { isRecording, startRecording, stopRecording, requestMicAccess, stream, error } =
     useIntegratedRecording(arrangement, selectedTrackId);
+
+  // A take starts at rest, once the playlist is ready
+  const { isPlaying, isStarting, canPlay } = useIsPlaying();
+  const isUnavailable = !isRecording && (isPlaying || isStarting || !canPlay);
 
   const handleRecord = async () => {
     if (!stream) {
@@ -489,7 +495,11 @@ function RecordToPlaylist() {
 
   return (
     <>
-      <button onClick={handleRecord}>
+      <button
+        ref={stopUnavailableClicks}
+        aria-disabled={isUnavailable || undefined}
+        onClick={handleRecord}
+      >
         {isRecording ? 'Stop & Add to Playlist' : 'Start Recording'}
       </button>
       {error && <span>{error.message}</span>}
