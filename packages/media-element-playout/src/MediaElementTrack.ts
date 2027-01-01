@@ -6,6 +6,7 @@ import {
   shownValue,
   createTrackId,
 } from '@waveform-playlist/core';
+import { StartQuestion } from './startQuestion';
 
 /**
  * Package-internal (not exported by the package entry): one listener per
@@ -17,6 +18,11 @@ const startListeners = new WeakMap<MediaElementTrack, () => void>();
 
 export function onTrackStart(track: MediaElementTrack, listener: () => void): void {
   startListeners.set(track, listener);
+}
+
+/** Package-internal: no start waits for the AudioContext any more. The element is left as it is. */
+export function dropWaitingStart(track: MediaElementTrack): void {
+  track['_nextGeneration']();
 }
 
 /**
@@ -71,7 +77,11 @@ export interface MediaElementTrackOptions {
 export interface MediaElementTrackEvents {
   /** Fired when the element's metadata (duration, dimensions) has loaded. */
   loadedmetadata: () => void;
-  /** Fired when native playback starts/resumes. */
+  /**
+   * Fired when native playback starts/resumes. Not for the `play` and the
+   * `pause` of the question before a start that waits for the AudioContext:
+   * only listeners on the element itself get those.
+   */
   play: () => void;
   /** Fired when native playback pauses (including at end-of-media). */
   pause: () => void;
@@ -84,13 +94,12 @@ export interface MediaElementTrackEvents {
   /**
    * Fired when a play() could not start: the browser refused it (autoplay
    * policy: no user gesture), the source is not playable, or resuming the
-   * AudioContext (or the start that follows it) failed. Not fired for a play
-   * that was merely interrupted by a pause() or a newer play() (an
-   * `AbortError`), not fired for a play that was cancelled (pause, stop,
-   * load, dispose, a newer play) before its resume() failed, and not fired
-   * while a resume() stays pending: a browser
-   * may leave it pending, instead of rejecting it, when there was no user
-   * gesture.
+   * AudioContext (or the start that follows it) failed. A play that has to
+   * resume the AudioContext asks the browser first (core's `askToPlay`): with
+   * no user gesture the resume() stays pending instead of failing. Not fired
+   * for a play that was merely interrupted by a pause() or a newer play() (an
+   * `AbortError`), and not fired for a play that was cancelled (pause, stop,
+   * load, dispose, a newer play) before the browser answered.
    */
   playrejected: (err: unknown) => void;
 }
@@ -122,6 +131,8 @@ export class MediaElementTrack {
   private _startGeneration = 0;
   // The start that waits for it.
   private _waitingStart: (() => void) | null = null;
+  // Whether the browser lets such a start play at all.
+  private readonly _question: StartQuestion;
   private _volume: number;
   private onStopCallback?: () => void;
   private onTimeUpdateCallback?: (time: number) => void;
@@ -157,6 +168,8 @@ export class MediaElementTrack {
       this.audioElement = options.source;
       this.ownsElement = false;
     }
+
+    this._question = new StartQuestion(this.audioElement);
 
     // Configure audio element
     this.audioElement.preload = 'auto';
@@ -194,7 +207,7 @@ export class MediaElementTrack {
       }
       this._fadeGain = options.audioContext.createGain();
       this._volumeGain = options.audioContext.createGain();
-      this._volumeGain.gain.value = this._volume;
+      this.applyGain();
 
       this._sourceNode.connect(this._fadeGain);
       this._fadeGain.connect(this._volumeGain);
@@ -217,6 +230,8 @@ export class MediaElementTrack {
     this.audioElement.addEventListener('error', this.handleError);
     this.audioElement.addEventListener('ratechange', this.handleRateChange);
     this.audioElement.addEventListener('emptied', this.handleEmptied);
+    this.audioElement.addEventListener('loadstart', this.handleLoadStart);
+    this.audioElement.addEventListener('volumechange', this.applyGain);
   }
 
   private handleEnded = () => {
@@ -239,15 +254,20 @@ export class MediaElementTrack {
   };
 
   private handlePlay = () => {
+    if (!this._question.takes('play')) this._tellPlay();
+  };
+
+  private _tellPlay(): void {
     // A play from outside (a media key, or the page): the pause before it took
     // the envelope off.
     if (!this.audioElement.paused && !this._fadesScheduled) {
       this._scheduleFades(this.audioElement.currentTime);
     }
     this._emit('play');
-  };
+  }
 
   private handlePause = () => {
+    if (this._question.takes('pause')) return;
     // A pause the page made on an element it gave the track: the media
     // stands still, so the envelope must too. (The event of a pause() that
     // a play() has already followed finds the element playing.)
@@ -255,7 +275,14 @@ export class MediaElementTrack {
     this._emit('pause');
   };
 
+  private handleLoadStart = () => {
+    if (this._question.handleLoadStart()) this._tellPlay();
+    // The load may have removed the `volumechange` of a mute just before it.
+    this.applyGain();
+  };
+
   private handleEmptied = () => {
+    this._question.handleEmptied();
     // A load stops the element with no `pause`. What was played since has its
     // `play` event after this one, which schedules the fades again.
     this._cancelFades();
@@ -340,10 +367,16 @@ export class MediaElementTrack {
    */
   play(offset: number = 0): void {
     this._nextGeneration();
+    const context = this._audioContext;
+    const suspended = context && needsResume(context) ? context : null;
+    if (suspended) {
+      this.audioElement.pause();
+      // Before it is moved: the question moves an element at its end to its start.
+      this._endIfRefused(this._question.ask(), 'play()');
+    }
     this.audioElement.currentTime = offset;
-    let at = () => offset;
-    const startPlayback = () => {
-      this._scheduleFades(at());
+    const startPlayback = (from: number) => {
+      this._scheduleFades(from);
       this.audioElement.play().catch((err) => {
         // A pause() or a newer play() before this one started rejects it with
         // an AbortError. That is not a failure, and reporting it would end
@@ -360,14 +393,12 @@ export class MediaElementTrack {
     // Resume AudioContext if suspended (browser autoplay policy).
     // Must await resume before scheduling fades — audioContext.currentTime
     // is 0 while suspended, which would schedule all fades in the past.
-    if (this._audioContext && needsResume(this._audioContext)) {
+    if (suspended) {
       // The element stands where the play will start, and may be moved there.
-      this.audioElement.pause();
-      at = () => this.audioElement.currentTime;
-      this._waitingStart = startPlayback;
-      this._resumeContext(this._audioContext);
+      this._waitingStart = () => startPlayback(this.audioElement.currentTime);
+      this._resumeContext(suspended);
     } else {
-      startPlayback();
+      startPlayback(offset);
     }
   }
 
@@ -379,23 +410,25 @@ export class MediaElementTrack {
   /** For the start that waits, or the element that plays: a refusal ends either. */
   private _resumeContext(context: AudioContext): void {
     const generation = this._startGeneration;
-    context
-      .resume()
-      .then(() => {
-        // Paused, stopped, reloaded, disposed or played again while waiting.
-        if (generation !== this._startGeneration) return;
-        const start = this._waitingStart;
-        this._waitingStart = null;
-        start?.();
-      })
-      .catch((err) => {
-        if (generation !== this._startGeneration) return;
-        console.warn(
-          '[waveform-playlist] MediaElementTrack: AudioContext.resume() failed: ' + String(err)
-        );
-        this.pause();
-        this._emit('playrejected', err);
-      });
+    const started = context.resume().then(() => {
+      // Paused, stopped, reloaded, disposed or played again while waiting.
+      if (generation !== this._startGeneration) return;
+      const start = this._waitingStart;
+      this._waitingStart = null;
+      start?.();
+    });
+    this._endIfRefused(started, 'AudioContext.resume()');
+  }
+
+  /** Ends the play of now when `asked` rejects, unless another call has come in since. */
+  private _endIfRefused(asked: Promise<void>, call: string): void {
+    const generation = this._startGeneration;
+    asked.catch((err) => {
+      if (generation !== this._startGeneration) return;
+      console.warn('[waveform-playlist] MediaElementTrack: ' + call + ' failed: ' + String(err));
+      this.pause();
+      this._emit('playrejected', err);
+    });
   }
 
   /**
@@ -434,6 +467,7 @@ export class MediaElementTrack {
     this.audioElement.pause();
     this.audioElement.src = source;
     this.audioElement.load();
+    this._question.handleLoad();
     this.audioElement.currentTime = 0;
     this._peaks = opts.peaks ?? null;
     if (opts.name !== undefined) {
@@ -483,12 +517,20 @@ export class MediaElementTrack {
    */
   setVolume(volume: number): void {
     this._volume = Math.max(0, Math.min(1, volume));
-    if (this._volumeGain) {
-      this._volumeGain.gain.value = this._volume;
-    } else {
-      this.audioElement.volume = this._volume;
-    }
+    if (this._volumeGain) this.applyGain();
+    else this.audioElement.volume = this._volume;
   }
+
+  /**
+   * The volume, or 0 while the element is muted: WebKit goes on sending the
+   * sound of a muted element to the AudioContext for seconds. The element is
+   * the one owner of `muted`, so a page that mutes its own is followed. A
+   * question to the browser puts it back before its `volumechange` events come.
+   */
+  private applyGain = () => {
+    if (!this._volumeGain) return;
+    this._volumeGain.gain.value = this.audioElement.muted ? 0 : this._volume;
+  };
 
   /**
    * Set the playback rate. The audio element decides which rates it plays
@@ -545,10 +587,11 @@ export class MediaElementTrack {
   }
 
   /**
-   * Set muted state
+   * Set muted state. The volume keeps its value, and is heard again after.
    */
   setMuted(muted: boolean): void {
     this.audioElement.muted = muted;
+    this.applyGain();
   }
 
   /**
@@ -694,6 +737,8 @@ export class MediaElementTrack {
     this.audioElement.removeEventListener('error', this.handleError);
     this.audioElement.removeEventListener('ratechange', this.handleRateChange);
     this.audioElement.removeEventListener('emptied', this.handleEmptied);
+    this.audioElement.removeEventListener('loadstart', this.handleLoadStart);
+    this.audioElement.removeEventListener('volumechange', this.applyGain);
     this._listeners.clear();
     this._cancelFades();
     this.audioElement.pause();
@@ -777,8 +822,8 @@ export class MediaElementTrack {
   }
 
   /**
-   * Get the volume GainNode output (for connecting effects chains).
-   * Returns null if no AudioContext was provided.
+   * Get the volume GainNode output (for connecting effects chains). Its gain is
+   * the volume, or 0 while muted. Returns null if no AudioContext was provided.
    */
   get outputNode(): GainNode | null {
     return this._volumeGain;

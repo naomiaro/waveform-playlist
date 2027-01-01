@@ -8,6 +8,7 @@ import { MediaElementTrack } from '../src/MediaElementTrack';
  * `offset` seconds in. These read what reaches the fade gain's param.
  */
 class MockAudioElement extends EventTarget {
+  ownerDocument = { createElementNS: () => new MockAudioElement() };
   preload = '';
   playbackRate = 1;
   volume = 1;
