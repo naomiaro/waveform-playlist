@@ -5,6 +5,9 @@ import { Transport } from '../transport';
 import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
 import type { CountInEventData } from '../types';
 
+// How far ahead a play starts is the subject of start-lead.test.ts: here it starts now.
+vi.mock('../core/start-lead', () => ({ startLead: () => 0 }));
+
 function mockAudioContext(currentTime = 0): AudioContext {
   return {
     sampleRate: 48000,

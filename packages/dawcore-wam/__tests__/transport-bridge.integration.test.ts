@@ -62,20 +62,42 @@ describe('createWamTransportBridge against a real Transport', () => {
     vi.useRealTimers();
   });
 
+  const pass = (now: number) => {
+    (ctx as { currentTime: number }).currentTime = now;
+    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+  };
+
+  it('tells the plugins when the bar began once the sound of a play or a seek has', () => {
+    const bridge = createWamTransportBridge(transport, () => [node]);
+    transport.play(0);
+    for (const now of [0.1, 0.2]) pass(now);
+    // The position says when 0 s was heard.
+    const began = 0.2 - transport.getCurrentTime();
+    expect(began).toBeGreaterThan(0);
+    expect(tickData(node).currentBarStarted).toBeCloseTo(began, 9);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
+
+    transport.seek(2);
+    for (const now of [0.3, 0.4]) pass(now);
+    expect(tickData(node).currentBarStarted).toBeCloseTo(0.4 - (transport.getCurrentTime() - 2), 9);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(4);
+    bridge.dispose();
+  });
+
   it('rebroadcasts when playback crosses a tempo-map boundary (no transport event fires)', () => {
     transport.setTempo(90, 1920 as Tick); // 90 bpm from 1 s on
     const bridge = createWamTransportBridge(transport, () => [node]);
     transport.play(0);
     expect(node.scheduleEvents).toHaveBeenCalledTimes(1);
     expect(tickData(node).tempo).toBe(120);
-
-    (ctx as { currentTime: number }).currentTime = 0.5;
-    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
-    expect(node.scheduleEvents).toHaveBeenCalledTimes(1);
-
-    (ctx as { currentTime: number }).currentTime = 1.5;
-    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+    pass(0.1); // the sound has begun: told once more
     expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
+
+    pass(0.5);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
+
+    pass(1.5);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(3);
     expect(tickData(node).tempo).toBe(90);
     expect(tickData(node).playing).toBe(true);
     bridge.dispose();
@@ -87,21 +109,20 @@ describe('createWamTransportBridge against a real Transport', () => {
     transport.play(0.5);
     expect(node.scheduleEvents).toHaveBeenCalledTimes(1);
 
-    (ctx as { currentTime: number }).currentTime = 0.1; // position 0.6 s
-    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
-    expect(node.scheduleEvents).toHaveBeenCalledTimes(1);
-
-    // Position 0.9 s: the 200 ms lookahead crosses loopEnd and the scheduler
-    // wraps, which is not heard yet.
-    (ctx as { currentTime: number }).currentTime = 0.4;
-    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
-    expect(node.scheduleEvents).toHaveBeenCalledTimes(1);
-
-    (ctx as { currentTime: number }).currentTime = 0.525; // heard at 0.5
-    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
-    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
-    expect(transport.getCurrentTime()).toBeLessThan(0.5);
+    pass(0.1); // the sound has begun: told once more
+    expect(transport.getCurrentTime()).toBeGreaterThan(0.5);
     expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
+
+    // The 200 ms lookahead crosses loopEnd and the scheduler wraps, which is
+    // not heard yet.
+    pass(0.4);
+    expect(transport.getCurrentTime()).toBeGreaterThan(0.8);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
+
+    pass(0.55);
+    pass(0.55);
+    expect(transport.getCurrentTime()).toBeLessThan(0.5);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(3);
     expect(tickData(node).currentBar).toBe(transport.tickToBar(transport.timeToTick(0)));
     bridge.dispose();
   });

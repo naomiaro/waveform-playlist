@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import { NativePlayoutAdapter } from '../adapter';
 
+// How far ahead a play starts is the subject of start-lead.test.ts: here it starts now.
+vi.mock('../core/start-lead', () => ({ startLead: () => 0 }));
+
 function createAdapter() {
   const node = () => ({
     gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },

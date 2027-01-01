@@ -993,6 +993,20 @@ grep -rnE --exclude-dir=node_modules "removeTrack|(connect|disconnect)TrackEffec
 
 **Replace with:** nothing in a page with one of the two adapters.
 
+### With a `NativePlayoutAdapter` the sound of a play begins 13 to 25 ms after the call
+
+`play()`, and a seek during playback, start everything that plays at one time a little ahead: 10 ms and the audio context's `baseLatency` after the call (about 13 to 15 ms with the default `latencyHint` in our runs), or 25 ms where it reports none (Firefox). With `@dawcore/transport` 0.0.19 they started "now", and on a busy page one track could begin 128 or 256 samples after another and stay that late until the next play. `editor.engine.getCurrentTime()` and `adapter.transport.getCurrentTime()` rest until the sound begins, so the playhead and recorded takes follow what is heard. A pause before then leaves the position as it was. A seek is silent for that time. With the Tone.js adapter nothing changes.
+
+The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The transport's `countIn` events come when they did.
+
+**Find:** tests that expect the position to have moved by exactly the time since the call, and code that starts a sound of its own together with `play()`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "NativePlayoutAdapter|\.getCurrentTime\(" .
+```
+
+**Replace with:** nothing in a page. A sound of your own that has to begin with the clips gets its time from the position once that moves: `audioContext.currentTime + (at - transport.getCurrentTime())`, for example in the transport's first `tick` whose `seconds` is past the start.
+
 ### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
 
 They took it from the `detail.format` of `daw-time-format-change`. The event now only tells them to read the target again. `<daw-editor>` has `timeFormat`, so a page with an editor changes nothing. An element of your own that a `<daw-transport for>` names needs the property as well as the event: without it both show `hh:mm:ss.sss`.

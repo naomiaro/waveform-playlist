@@ -55,6 +55,22 @@ grep -rnwE "removeTrack|trackEffects" src
 
 **Replace with:** nothing in an app.
 
+## With a `NativePlayoutAdapter` the sound of a play begins 13 to 25 ms after the call
+
+**Packages:** `@dawcore/transport`.
+
+`play()`, and a seek during playback, start everything that plays at one time a little ahead: 10 ms and the audio context's `baseLatency` after the call (about 13 to 15 ms with the default `latencyHint` in our runs), or 25 ms where it reports none (Firefox). In v20.0 they started "now", and on a busy page one track could begin 128 or 256 samples after another and stay that late until the next play. The playback time rests until the sound begins, so the playhead and recorded takes follow what is heard. A pause before then leaves the position as it was. A seek is silent for that time. With `useToneAdapter` nothing changes.
+
+The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The beats are announced (`countIn`) when they were.
+
+**Find:** an app that plays with a `NativePlayoutAdapter`, and its tests that expect the playback time to have moved by exactly the time since the call:
+
+```bash
+grep -rnE "NativePlayoutAdapter|getPlaybackTime|getCurrentTime" src
+```
+
+**Replace with:** nothing in an app. In a test, read the position twice while it plays and compare the difference.
+
 ## From v19 to v20
 
 The breaking changes since v19.0.0, and the changes a page or a test can observe. v20 moves the five React packages into one, `@dawcore/react`. No component, hook, prop or type was renamed and the move changes nothing they do: what changes is the package an app installs, the module each name is imported from, and the things listed after the rename. The last entry is a fix to takes that is in the same release.

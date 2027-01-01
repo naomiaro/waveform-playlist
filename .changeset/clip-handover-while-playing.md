@@ -14,6 +14,4 @@ An edit of a track that plays no longer leaves a gap in it, with the Tone.js ada
 - A track that is added during a play with the Tone.js adapter is heard from the position, as with the native transport. A clip the position was inside of was silent until the next play.
 - A track that is added during a play with the native transport touches no other track. With the wrap of a loop scheduled, every track was started again.
 
-A play of the native transport can begin late on a busy page, by a few milliseconds, for one track or for all of them. This release does not change that. An edited clip is on time, so it can then be a little ahead of the clips that began late.
-
 The rules are in `@waveform-playlist/core`, for an adapter of your own: `isSameClipSound(a, b)` (whether two clips are heard as one) with its type `ClipSound`, `clipHandoverTime(context)`, `playsToHandover(source, trackSources, currentTime)` with `StartedSource`, and `clipJoinTime(join)` with `ClipJoin`.

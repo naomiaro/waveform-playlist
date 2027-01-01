@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { shownValue } from '@waveform-playlist/core';
 import { Clock } from '../core/clock';
 import type { ContextFrame, Sample } from '../types';
 
@@ -307,6 +308,74 @@ describe('Clock frame lattice (#636)', () => {
     const before = clock.toAudioTime(1);
     clock.start();
     expect(clock.toAudioTime(1)).toBe(before);
+  });
+
+  it('start(ahead) holds the position until that frame, and counts from it', () => {
+    const ctx = mockAudioContext(10);
+    const clock = new Clock(ctx);
+    clock.seekTo(1.2345);
+    clock.start(0.02001); // 960.48 frames: the next whole one
+    const begins = 10 + 961 / 48000;
+    expect(clock.toAudioTime(1.2345)).toBeCloseTo(begins, 12);
+    for (const now of [10, 10.016, begins]) {
+      (ctx as any).currentTime = now;
+      expect(clock.getTime()).toBe(1.2345);
+      expect(clock.getFrameExact()).toBe(1.2345 * 48000);
+    }
+    (ctx as any).currentTime = begins + 1;
+    expect(clock.getTime()).toBeCloseTo(2.2345, 12);
+  });
+
+  it('a stop before the frame that start(ahead) waits for keeps the position', () => {
+    const ctx = mockAudioContext(10);
+    const clock = new Clock(ctx);
+    clock.seekTo(1);
+    clock.start(0.02);
+    (ctx as any).currentTime = 10.016;
+    clock.stop();
+    (ctx as any).currentTime = 20;
+    expect(clock.getTime()).toBe(1);
+  });
+
+  it('a seek before that frame ends the wait: the clock runs from the new position', () => {
+    const ctx = mockAudioContext(10);
+    const clock = new Clock(ctx);
+    clock.start(0.5);
+    (ctx as any).currentTime = 10.25;
+    clock.seekTo(3);
+    expect(clock.toAudioTime(3)).toBe(10.25);
+    (ctx as any).currentTime = 11.25;
+    expect(clock.getTime()).toBe(4);
+  });
+
+  it('a second start before that frame changes nothing', () => {
+    const ctx = mockAudioContext(10);
+    const clock = new Clock(ctx);
+    clock.start(0.5);
+    (ctx as any).currentTime = 10.25;
+    clock.start(2);
+    clock.start();
+    expect(clock.toAudioTime(0)).toBe(10.5);
+    (ctx as any).currentTime = 11;
+    expect(clock.getTime()).toBe(0.5);
+  });
+
+  it.each([-0.02, NaN, Infinity, '1'])('refuses start(%s), and does not run', (ahead) => {
+    const clock = new Clock(mockAudioContext(10));
+    expect(() => clock.start(ahead as number)).toThrow(
+      'Clock.start: ahead must be a finite number of 0 or more, got ' + shownValue(ahead)
+    );
+    expect(clock.isRunning()).toBe(false);
+  });
+
+  it('a backward reading before that frame is absorbed: as far ahead as it was', () => {
+    const ctx = mockAudioContext(10);
+    const clock = new Clock(ctx);
+    clock.start(0.02);
+    (ctx as any).currentTime = 9;
+    expect(clock.getTime()).toBe(0);
+    expect(clock.rebaseCount).toBe(1);
+    expect(clock.toAudioTime(0)).toBeCloseTo(9.02, 9);
   });
 
   it('exposes the context sample rate the lattice is measured in', () => {

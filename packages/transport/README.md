@@ -249,11 +249,11 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 
 **Playback:**
 
-- `play(startTime?, endTime?)` — Start or resume playback
+- `play(startTime?, endTime?)` — Start or resume playback. The sound begins a little after the call, everything that plays at one time: 10 ms and the context's `baseLatency` later (about 13 to 15 ms with the default `latencyHint` in our runs), and 25 ms where the context reports no `baseLatency` (Firefox). The position rests until then, and an `endTime`, a loop, the metronome and a count-in count from it
 - `setPlayEnd(endTime?)` — Move the end of the play that runs, or take it away (no argument: it plays on). Nothing starts again: no gap, no count-in. What is scheduled past a nearer end does not sound, what a later end reaches does. An end at or before the position ends the play (`stop`, then `ended`). While a loop is on, an end inside it ends the play in this pass, and one past the loop's end is not reached. Does nothing while nothing plays; throws on an end that is not a finite number
 - `pause()` — Pause, preserving position
 - `stop()` — Stop and reset to beginning
-- `seek(time)` — Jump to a position (works during playback)
+- `seek(time)` — Jump to a position (works during playback: what plays stops, and the new place begins after the same short time as a `play()`)
 - `getCurrentTime()` — Current transport position in seconds
 - `getCurrentFrame(): ContextFrame` — the same position in whole AudioContext frames (elapsed time is counted in whole frames; context readings are snapped to the 128-frame render lattice). `ContextFrame` is branded separately from `Sample` because the SampleTimeline may run at a different `sampleRate` than the context
 - `getCurrentSample(): Sample` — the same position in SampleTimeline samples (the `sampleRate` option's rate), rounded once
@@ -352,6 +352,8 @@ new NativePlayoutAdapter(audioContext: AudioContext, options?: NativePlayoutAdap
 ### Advanced (Low-Level Building Blocks)
 
 For consumers assembling a custom scheduler or embedding transport internals elsewhere, the layers underneath `Transport` are also exported: `Clock`, `Scheduler`, `Timer`, `SampleTimeline`, `MeterMap`, `MasterNode`, `TrackNode`, `ClipPlayer`, `MetronomePlayer`. See [`src/index.ts`](https://github.com/naomiaro/waveform-playlist/blob/main/packages/transport/src/index.ts) for the full export list — most consumers only need `Transport` and `NativePlayoutAdapter`.
+
+`Clock.start(ahead?)` runs the clock from now, or from `ahead` seconds later. Give it some milliseconds when several sources have to begin together: told to start "now", one can reach the audio thread a block later than the next. Until that time `getTime()` rests, and `toAudioTime()` already counts from it. Before it comes, `stop()` leaves the position as it was, `seekTo()` ends the wait (the clock runs from the new position at once), and a second `start()` does nothing. An `ahead` that is negative or not a finite number throws.
 
 ## Examples
 

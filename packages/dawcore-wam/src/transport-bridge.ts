@@ -1,5 +1,10 @@
 const PREFIX = '[waveform-playlist] ';
 
+/** A position this much off the audio clock has moved against it: far more than a rounding. */
+const MOVED_SECONDS = 0.001;
+/** The audio clock moves on while it is read; the next try nearly always agrees. */
+const CLOCK_READINGS = 10;
+
 /** Payload of a `wam-transport` event, per the WAM 2.0 host conventions. */
 export interface WamTransportData {
   playing: boolean;
@@ -36,6 +41,12 @@ export interface WamTransportNode {
   scheduleEvents?(...events: Array<{ type: string; time: number; data: WamTransportData }>): void;
 }
 
+/** In seconds: the transport's position, and the audio clock at it. */
+interface Reading {
+  readonly seconds: number;
+  readonly now: number;
+}
+
 export interface WamTransportBridge {
   /** Push the current transport state to one node (e.g. a plugin added mid-playback). */
   notifyNodeAdded(node: WamTransportNode): void;
@@ -52,8 +63,9 @@ export interface WamTransportBridge {
  * meterchange — plus the transport's `tick` event (one per Worker-driven
  * scheduler tick while playing), on which the bridge rebroadcasts when the
  * playhead crossed a tempo/meter map boundary (variable-tempo sessions emit
- * no event for that) or moved BACKWARDS (a loop wrap: the transport performs
- * it without an event; the position just reads lower once it is heard). Nothing here
+ * no event for that) or moved against the audio clock, which no event tells
+ * either: a loop wrap, heard as the position going back, and the beginning of
+ * a play, whose position rests for the first milliseconds. Nothing here
  * uses requestAnimationFrame: rAF stops in a hidden tab while the transport
  * keeps playing (#645).
  */
@@ -62,15 +74,24 @@ export function createWamTransportBridge(
   getPluginNodes: () => WamTransportNode[]
 ): WamTransportBridge {
   let disposed = false;
-  /** Position at the last broadcast/tick; a lower reading means a wrap. */
-  let lastSeconds = -Infinity;
+  /** The audio-clock time of position 0, as last told to the plugins. */
+  let lastOrigin = NaN;
   let lastTempo: number | null = null;
   let lastNumerator: number | null = null;
   let lastDenominator: number | null = null;
 
-  const computeData = (): WamTransportData => {
-    const seconds = transport.getCurrentTime();
-    lastSeconds = seconds;
+  /** The position and the audio clock of one moment. */
+  const read = (): Reading => {
+    let now = transport.audioContext.currentTime;
+    for (let n = 1; ; n++) {
+      const seconds = transport.getCurrentTime();
+      const after = transport.audioContext.currentTime;
+      if (after === now || n === CLOCK_READINGS) return { seconds, now: after };
+      now = after;
+    }
+  };
+
+  const computeData = ({ seconds, now }: Reading): WamTransportData => {
     const tick = transport.timeToTick(seconds);
     const tempo = transport.getTempo(tick);
     const meter = transport.getMeter(tick);
@@ -82,7 +103,7 @@ export function createWamTransportBridge(
       timeSigNumerator: meter.numerator,
       timeSigDenominator: meter.denominator,
       currentBar,
-      currentBarStarted: transport.audioContext.currentTime - (seconds - barStartSeconds),
+      currentBarStarted: now - (seconds - barStartSeconds),
     };
   };
 
@@ -99,7 +120,9 @@ export function createWamTransportBridge(
   };
 
   const broadcast = (): void => {
-    const data = computeData();
+    const reading = read();
+    lastOrigin = reading.now - reading.seconds;
+    const data = computeData(reading);
     lastTempo = data.tempo;
     lastNumerator = data.timeSigNumerator;
     lastDenominator = data.timeSigDenominator;
@@ -108,19 +131,17 @@ export function createWamTransportBridge(
     }
   };
 
-  // Per scheduler tick: catches tempo/meter map boundary crossings and loop
-  // wraps during playback, neither of which fires a transport event. A tick
-  // can arrive after stop (one was in flight), so the playing check stays.
+  // Per scheduler tick: catches what fires no transport event during playback.
+  // A tick can arrive after stop (one was in flight), so the playing check stays.
   const onTick = (): void => {
     if (disposed || !transport.isPlaying()) return;
-    const seconds = transport.getCurrentTime();
-    const wrapped = seconds < lastSeconds;
-    lastSeconds = seconds;
+    const { seconds, now } = read();
+    const hasMoved = Math.abs(now - seconds - lastOrigin) > MOVED_SECONDS;
     const tick = transport.timeToTick(seconds);
     const tempo = transport.getTempo(tick);
     const meter = transport.getMeter(tick);
     if (
-      wrapped ||
+      hasMoved ||
       tempo !== lastTempo ||
       meter.numerator !== lastNumerator ||
       meter.denominator !== lastDenominator
@@ -156,7 +177,7 @@ export function createWamTransportBridge(
   return {
     notifyNodeAdded(node: WamTransportNode): void {
       if (disposed) return;
-      send(node, computeData());
+      send(node, computeData(read()));
     },
     broadcastNow(): void {
       if (disposed) return;

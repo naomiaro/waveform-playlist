@@ -27,6 +27,7 @@ import type {
   ContextFrame,
 } from './types';
 import { Clock } from './core/clock';
+import { startLead } from './core/start-lead';
 import { Scheduler, ListenerErrorLog } from './core/scheduler';
 import { assertValidLoopRange, assertLoopRangeSpansATick } from './core/loop-range';
 import { Timer, DEFAULT_TIMER_INTERVAL_MS } from './core/timer';
@@ -156,6 +157,9 @@ export class Transport {
   private _countInStartPosition = 0;
   private _countInDuration = 0;
   private _countInPlayer!: CountInPlayer;
+  /** The beats whose clicks play() itself scheduled, until the first tick tells
+   *  the listeners: one that plays again would else do so inside of play(). */
+  private _beatsBegun: CountInEventData[] | null = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private _countInScheduler: Scheduler<any> | null = null;
   private _accentBuffer: AudioBuffer | null = null;
@@ -259,8 +263,14 @@ export class Transport {
       }
       if (this._countingIn) {
         const countIn = this._countInScheduler;
+        const begun = this._beatsBegun;
+        this._beatsBegun = null;
+        for (const beat of begun ?? []) {
+          this._emit('countIn', beat);
+          // A countIn listener may have cancelled this count-in, or begun another.
+          if (this._countInScheduler !== countIn) return;
+        }
         countIn?.advance(time);
-        // A countIn listener may have cancelled this count-in, or begun another.
         if (this._countInScheduler !== countIn) return;
         // Playback is scheduled when the last ticks before the end of the bar
         // come, so that it begins on the bar and not at the tick after it. The
@@ -389,7 +399,7 @@ export class Transport {
     this._setEndTime(endTime);
 
     this._markRebasesHandled();
-    this._clock.start();
+    this._clock.start(startLead(this._audioContext));
 
     // Everything is scheduled anew: a pause silenced all that was.
     this._scheduleFromPosition();
@@ -506,6 +516,7 @@ export class Transport {
 
     if (wasPlaying && !wasCountingIn) {
       this._timer.stop();
+      this._clock.stop();
     }
 
     this._silenceAll();
@@ -518,7 +529,7 @@ export class Transport {
 
     // Resume playback only if was playing normally (not counting in)
     if (wasPlaying && !wasCountingIn) {
-      this._clock.start();
+      this._clock.start(startLead(this._audioContext));
       this._scheduleFromPosition();
       this._timer.start();
     }
@@ -1391,8 +1402,9 @@ export class Transport {
       normalBuffer: this._normalBuffer!,
       meterMap: countInMeterMap,
       tempoMap: countInTempoMap,
-      onBeat: (beat, total) => {
-        this._emit('countIn', { beat, totalBeats: total });
+      onBeat: (beat, totalBeats) => {
+        if (this._beatsBegun) this._beatsBegun.push({ beat, totalBeats });
+        else this._emit('countIn', { beat, totalBeats });
       },
     });
 
@@ -1400,9 +1412,12 @@ export class Transport {
     this._countInScheduler.reset(0);
     this._clock.seekTo(0);
     this._markRebasesHandled();
-    this._clock.start();
+    this._clock.start(startLead(this._audioContext));
     // Use the main timer to drive the count-in scheduler (one Worker tick source, not two)
     this._timer.start();
+    // The first click is due before the first tick comes.
+    this._beatsBegun = [];
+    this._countInScheduler.advance(this._clock.getTime());
   }
 
   /** `inTime`: the bar has not ended yet, so playback can be placed on its end;
@@ -1414,8 +1429,13 @@ export class Transport {
     // The clock goes back before anyone is told: a listener reads the position,
     // and may pause, stop or seek.
     const at = this._countInStartPosition;
-    if (inTime) this._clock.shift(at - this._countInDuration);
-    else this._clock.seekTo(at);
+    if (inTime) {
+      this._clock.shift(at - this._countInDuration);
+    } else {
+      this._clock.stop();
+      this._clock.seekTo(at);
+      this._clock.start(startLead(this._audioContext));
+    }
     this._hold = { at, until: this._clock.toAudioTime(at) };
     this._countingIn = false;
     // Scheduled before the listeners are told, once: what one of them moves or

@@ -11,6 +11,9 @@ import { TrackNode } from '../audio/track-node';
 import type { Transport } from '../transport';
 import { heardAt, mockContext, RATE, setUp, trackWithClip } from './helpers/playing';
 
+// How far ahead a play starts is the subject of start-lead.test.ts: here it starts now.
+vi.mock('../core/start-lead', () => ({ startLead: () => 0 }));
+
 /**
  * An edit of a track that plays (#841), over a clock that goes on during the
  * edit, as the audio thread's does. At 120 bpm a tick is 25 samples, and the

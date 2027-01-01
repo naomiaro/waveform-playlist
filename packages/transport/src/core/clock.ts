@@ -34,9 +34,11 @@ const LATTICE_SNAP_FRAMES = 1e-3;
  *
  * Anchoring events (the full table, including `reset()`, is in
  * packages/transport/CLAUDE.md — keep the two in step):
- * - `start()` anchors the current position to the current context frame. It
- *   reads the context BEFORE setting `_running`, so a context that moved
- *   backwards while stopped re-anchors silently instead of counting a re-base.
+ * - `start(ahead)` anchors the current position to the current context frame, or
+ *   to one that is to come (every play starts a little ahead, `startLead()`): the
+ *   position holds until that frame. It reads the context BEFORE setting
+ *   `_running`, so a context that moved backwards while stopped re-anchors
+ *   silently instead of counting a re-base.
  * - `seekTo()`/`seekToFrame()` while running re-anchor to the current frame.
  * - `stop()` folds the frames elapsed in this run into the accumulator.
  * - A context reading that goes BACKWARDS while running moves the anchor with
@@ -111,11 +113,26 @@ export class Clock {
     return frame / this._sampleRate;
   }
 
-  start(): void {
+  /**
+   * Runs from the context's frame of now, or from the first whole frame that is
+   * `ahead` seconds later. Until that frame `getTime()` stays where it is and
+   * `toAudioTime()` already counts from it. Before it comes, `stop()` leaves the
+   * position as it was, `seekTo()` ends the wait (the clock runs from the new
+   * position at once, as after any seek), and a second `start()` does nothing, as
+   * on any running clock. Throws for an `ahead` that is not a finite number of 0
+   * or more.
+   */
+  start(ahead = 0): void {
+    if (!Number.isFinite(ahead) || ahead < 0) {
+      throw new Error(
+        '[waveform-playlist] Clock.start: ahead must be a finite number of 0 or more, got ' +
+          shownValue(ahead)
+      );
+    }
     if (this._running) return;
     // Read before `_running` is set: a backward reading while stopped is a
     // fresh anchor, not a re-base (nothing was scheduled against the old one).
-    this._contextFrameAtAnchor = this._readContextFrame();
+    this._contextFrameAtAnchor = this._readContextFrame() + Math.ceil(ahead * this._sampleRate);
     this._running = true;
   }
 
@@ -174,8 +191,8 @@ export class Clock {
    * AudioBufferSourceNode.start(when). Anchor-based in both states: while
    * running it never re-reads currentTime, so sub-quantum noise in a reading
    * cannot shift scheduled events; stopped, the anchor is the same snapped
-   * "now" that start() is about to capture, so a `when` computed just before
-   * start() and one computed just after are identical.
+   * "now" that start() is about to capture, so a `when` computed just before a
+   * start() with nothing ahead and one computed just after are identical.
    */
   toAudioTime(transportTime: number): number {
     const positionFrames = transportTime * this._sampleRate;
@@ -206,9 +223,10 @@ export class Clock {
     return this._elapsedBeforeAnchor + (this._running ? this._elapsedFrames() : 0);
   }
 
-  /** Whole frames elapsed since the anchor (running only). */
+  /** Whole frames elapsed since the anchor (running only); none before a start
+   *  that was placed ahead. */
   private _elapsedFrames(): number {
-    return this._readContextFrame() - this._contextFrameAtAnchor;
+    return Math.max(0, this._readContextFrame() - this._contextFrameAtAnchor);
   }
 
   /** currentTime as an integer frame on the render-quantum lattice. Pure. */

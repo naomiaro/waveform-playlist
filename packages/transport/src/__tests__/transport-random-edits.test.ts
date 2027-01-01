@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudioClip } from '@waveform-playlist/core';
+import { startLead } from '../core/start-lead';
 import { RATE, setUp, trackWithClip, type Played } from './helpers/playing';
 
 /**
@@ -10,6 +11,8 @@ import { RATE, setUp, trackWithClip, type Played } from './helpers/playing';
 const LONG = 100000;
 const buffer = { duration: LONG, length: LONG * RATE, sampleRate: RATE, numberOfChannels: 1 };
 const HANDOVER = 0.022;
+/** From a play to its first sound, which begins on the tick nearest to the position. */
+const LEAD = startLead({});
 /** Closer than this to an edge, a rounding decides which side sounds. */
 const EDGE = 0.002;
 const SEEDS = 150;
@@ -103,7 +106,8 @@ function playAndEdit(seed: number, isFresh: boolean): number {
     transport.setLoopSeconds(true, start, end);
     loopEnds = [start, end];
   }
-  transport.play(random() * 3);
+  const from = random() * 3;
+  transport.play(from);
   let now = 0;
   let editedAt = 0;
   let checks = 0;
@@ -119,7 +123,8 @@ function playAndEdit(seed: number, isFresh: boolean): number {
       editedAt = now;
     }
     const edges = [...loopEnds, ...clips.flatMap((c) => [c.start, c.start + c.duration])];
-    if (now - editedAt < HANDOVER) continue;
+    if (now < LEAD - EDGE) expect([position, placesHeard(played, now)]).toEqual([from, []]);
+    if (now < LEAD + EDGE || now - editedAt < HANDOVER) continue;
     if (edges.some((edge) => Math.abs(edge - position) < EDGE)) continue;
     checks++;
     expect(placesHeard(played, now), `seed ${seed}, ${now} s`).toEqual(

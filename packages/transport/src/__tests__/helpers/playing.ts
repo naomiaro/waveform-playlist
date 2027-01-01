@@ -141,11 +141,11 @@ export function setUp(clipStart: number, clipDuration = 8, options?: TransportOp
     now += seconds;
     context.currentTime = now;
   };
-  /** From now on each reading of the context's clock finds it a quantum on. */
-  const creep = () => {
+  /** From now on each reading of the context's clock finds it some frames on. */
+  const creep = (frames = 128) => {
     let reading = context.currentTime;
     Object.defineProperty(context, 'currentTime', {
-      get: () => (reading += 128 / RATE),
+      get: () => (reading += frames / RATE),
       set: (seconds: number) => {
         reading = seconds;
       },
