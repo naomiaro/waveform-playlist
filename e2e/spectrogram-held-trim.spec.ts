@@ -441,11 +441,22 @@ for (const editor of EDITORS) {
       });
       await drawsSettled(page);
 
-      // The clip is at 9720 px now.
+      // The clip is at 9720 px now. <daw-editor> has drawn it, and draws it again
+      // for another look only.
       const scrollArea = page.locator('.scroll-area, [data-scroll-container]').first();
       await scrollArea.evaluate((element) => {
-        (window as unknown as DrawsPage).draws = [];
+        const page = window as unknown as DrawsPage & {
+          arrangement: {
+            getTracks(): Array<{ id: string }>;
+            updateTrack(id: string, change: (track: object) => object): void;
+          };
+        };
+        page.draws = [];
         element.scrollLeft = 9620;
+        page.arrangement.updateTrack(page.arrangement.getTracks()[0].id, (track) => ({
+          ...track,
+          spectrogramColorMap: 'magma',
+        }));
       });
       await drawsSettled(page);
       expect((await draws(page))[0]).toEqual([0, 1]);
