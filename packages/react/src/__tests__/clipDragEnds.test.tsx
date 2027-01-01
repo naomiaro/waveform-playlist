@@ -930,14 +930,12 @@ const Carrier: React.FC<{ data: object }> = ({ data }) => {
   return <div ref={ref} />;
 };
 const carrier = () => [...manager.registry.draggables].find(({ id }) => id === 'carrier');
-function mountCarrier(data: object, onEnd: () => void = () => {}) {
-  const Own = ownProvider((handlers) => ({
-    ...handlers,
-    onDragEnd: (event) => {
-      onEnd();
-      handlers.onDragEnd(event);
-    },
-  }));
+/** `wire`: how the app hands the handlers on. */
+function mountCarrier(
+  data: object,
+  wire: (handlers: Handlers) => Partial<Handlers> = (handlers) => handlers
+) {
+  const Own = ownProvider(wire);
   return mount(({ children }) => (
     <Own>
       <Carrier data={data} />
@@ -958,13 +956,45 @@ it('a clip that is removed while a row of the app holds it: the drop says so', a
   expect(view.calls.move).not.toHaveBeenCalled();
 });
 
-it('an item of the app that its drop makes a clip of: the clip stays where the app put it', async () => {
-  let add = () => {};
-  const view = await mountCarrier({ clipId: 'new', trackId: 'A', trackIndex: 0 }, () => add());
-  add = () => void view.arrangement.addClip('A', clip('new', 20, 1));
+it.each(['at once', 'later'])(
+  'an item of the app that its drop makes a clip of, our handler called %s: the clip stays there',
+  async (when) => {
+    let drop = (handOn: () => void) => handOn();
+    const view = await mountCarrier({ clipId: 'new', trackId: 'A', trackIndex: 0 }, (handlers) => ({
+      ...handlers,
+      onDragEnd: (event) => drop(() => handlers.onDragEnd(event)),
+    }));
+    let late = () => {};
+    drop = (handOn) => {
+      view.arrangement.addClip('A', clip('new', 20, 1));
+      if (when === 'later') late = handOn;
+      else handOn();
+    };
+    await lift(carrier);
+    await moveTo(40);
+    vi.mocked(console.warn).mockClear();
+    await act(async () => manager.actions.stop());
+    await settle();
+    act(late);
+    expect(view.times()[0]).toContainEqual(['new', 20, 1]);
+    expect(view.calls.move).not.toHaveBeenCalled();
+    expect(console.warn).not.toHaveBeenCalledWith(expect.stringContaining('onDragEnd was called'));
+  }
+);
+
+it("a start that is handed on for the app's own item only: the next clip is moved", async () => {
+  const view = await mountCarrier({ poolItem: 1 }, (handlers) => ({
+    ...handlers,
+    onDragStart: (event) => {
+      if (event.operation.source?.id === 'carrier') handlers.onDragStart(event);
+    },
+  }));
   await lift(carrier);
   await moveTo(40);
   await act(async () => manager.actions.stop());
-  expect(view.times()[0]).toContainEqual(['new', 20, 1]);
-  expect(view.calls.move).not.toHaveBeenCalled();
+  await settle();
+  await lift(() => clipSource('a1'));
+  await moveTo(40);
+  await act(async () => manager.actions.stop());
+  expect(view.calls.move).toHaveBeenCalledTimes(1);
 });

@@ -83,6 +83,8 @@ export function createDragEnds(isOwnData: (data: Record<string, unknown>) => boo
   };
   /** The ends of this hook's own drags. One it took now, another hook may still have to hear of. */
   const taken = new WeakSet<object>();
+  /** The ends of other drags: the app can have the thing by the time it calls, made at the drop. */
+  const foreign = new WeakSet<object>();
   /** The last drag that started. Whether it is the hook's own is asked then: what is held can be removed. */
   let started: { signal: AbortSignal; isOwnDrag: boolean } | undefined;
   let held: { operation: object; commit: () => void } | null = null;
@@ -94,6 +96,7 @@ export function createDragEnds(isOwnData: (data: Record<string, unknown>) => boo
       if (signal) started = { signal, isOwnDrag };
       onDragOver(event, (end) => {
         if (!isOwnDrag) {
+          if (end) foreign.add(end.operation);
           onOver(end);
           return;
         }
@@ -122,7 +125,7 @@ export function createDragEnds(isOwnData: (data: Record<string, unknown>) => boo
       const isOwnDrag =
         isAtEnd && started?.signal === signal
           ? started.isOwnDrag
-          : taken.has(operation) || isOwn(event);
+          : !foreign.has(operation) && (taken.has(operation) || isOwn(event));
       if (!isOwnDrag) return false;
       // A hook that heard no start (`onDragEnd` wired alone) takes an end as it comes.
       const isKnown = taken.has(operation) || over.has(operation) || (signal && over.has(signal));
