@@ -18,6 +18,7 @@ import type { PlayableTrack } from './MidiToneTrack';
 import { SoundFontToneTrack, SoundFontToneTrackOptions } from './SoundFontToneTrack';
 import type { SongLoop } from './songPlay';
 import { songTempo } from './songTempo';
+import { setGainNow } from './setGainNow';
 
 export type EffectsFunction = (
   masterGainNode: Volume,
@@ -148,25 +149,61 @@ export class TonePlayout {
    * Removes a track. The others sound again when it was the last one soloed.
    * For what sounds of an audio track that is the same edit as
    * `replaceTrackClips(trackId, [])`: it is heard until the others take over,
-   * some 20 ms, and the track is disposed then. One that has or had effects of
+   * 20 to 35 ms, and the track is disposed then. One that has or had effects of
    * its own is silent at once: its chain can be taken apart before or after this
    * call, and the rest would be heard without it.
    */
   removeTrack(trackId: TrackId): void {
     const wasSoloed = this.soloedTracks.has(trackId);
+    this.retireTrack(trackId)?.();
+    if (wasSoloed) this.updateSoloMuting();
+  }
+
+  /**
+   * Takes all tracks out, for a caller that builds the whole list again, and
+   * returns what ends those that still sound, by track id: to be called once
+   * the track that takes over is there. A MIDI track and one with effects are
+   * silent at once (`removeTrack`). `applyInitialSoloState()` has to follow.
+   * @internal
+   */
+  takeOutTracks(): Map<TrackId, () => void> {
+    const ends = new Map<TrackId, () => void>();
+    for (const trackId of [...this.tracks.keys()]) {
+      const end = this.retireTrack(trackId);
+      if (end) ends.set(trackId, end);
+    }
+    // One that is held for an id without a track, too.
+    this.soloedTracks.clear();
+    return ends;
+  }
+
+  /**
+   * Takes a track out and leaves the muting of the others as it is. Returns
+   * what ends its sound at the handover and disposes it then; undefined for one
+   * that is silent and gone already.
+   */
+  private retireTrack(trackId: TrackId): (() => void) | undefined {
     const removed = this.tracks.get(trackId);
     const track = removed && 'whenSilent' in removed ? (removed as ToneTrack) : undefined;
-    if (track && !track.hadEffects) {
+    if (!track || track.hadEffects) {
+      this.takeOutTrack(trackId);
+      return undefined;
+    }
+    this.forgetTrack(trackId);
+    this.retiredTracks.add(track);
+    return () => {
       track.replaceClips([]);
-      this.tracks.delete(trackId);
-      this.retiredTracks.add(track);
       track.whenSilent(() => {
         this.retiredTracks.delete(track);
         track.dispose();
       });
-    }
-    this.takeOutTrack(trackId);
-    if (wasSoloed) this.updateSoloMuting();
+    };
+  }
+
+  private forgetTrack(trackId: TrackId): void {
+    this.tracks.delete(trackId);
+    this.manualMuteState.delete(trackId);
+    this.soloedTracks.delete(trackId);
   }
 
   /**
@@ -177,26 +214,7 @@ export class TonePlayout {
    */
   takeOutTrack(trackId: TrackId): void {
     this.tracks.get(trackId)?.dispose();
-    this.tracks.delete(trackId);
-    this.manualMuteState.delete(trackId);
-    this.soloedTracks.delete(trackId);
-  }
-
-  /**
-   * Silences the removed tracks that still sound, for a caller that starts all
-   * the others again at once.
-   * @internal
-   */
-  silenceRemovedTracks(): void {
-    this.retiredTracks.forEach((track) => track.stopAllSources());
-  }
-
-  /**
-   * The ids of the tracks, and those a solo is held for without a track.
-   * @internal
-   */
-  heldTrackIds(): TrackId[] {
-    return [...this.tracks.keys(), ...this.soloedTracks];
+    this.forgetTrack(trackId);
   }
 
   getTrack(trackId: TrackId): PlayableTrack | undefined {
@@ -344,7 +362,7 @@ export class TonePlayout {
   stop(): void {
     this.haltTransport('stop');
     // Stop all native sources explicitly
-    this.silenceRemovedTracks();
+    this.retiredTracks.forEach((track) => track.stopAllSources());
     this.tracks.forEach((track) => {
       try {
         track.stopAllSources();
@@ -377,7 +395,7 @@ export class TonePlayout {
   }
 
   setMasterGain(gain: number): void {
-    this.masterVolume.volume.value = gainToDb(gain);
+    setGainNow(this.masterVolume.volume, gainToDb(gain));
   }
 
   /** The master output tap node. In the signal chain: masterVolume → tap → destination.

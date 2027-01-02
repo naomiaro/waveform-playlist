@@ -1,7 +1,6 @@
 import { Volume, Gain, ToneAudioNode, connect, getDestination, getContext } from 'tone';
 import {
   Track,
-  clipHandoverTime,
   clipJoinTime,
   gainToDb,
   isSameClipSound,
@@ -19,6 +18,8 @@ import {
 import { ActiveSources } from './activeSources';
 import type { RunningStretch, SongEvent } from './songPlay';
 import { songTempo } from './songTempo';
+import { handoverTime, keepLeaving, sourcesToHandover } from './handover';
+import { setGainNow } from './setGainNow';
 
 /**
  * Wires a track's effects, PRE-FADER (#660): connect `trackInput` through
@@ -182,7 +183,7 @@ export class ToneTrack {
       return;
     }
 
-    // The event of a timer that was held up comes with a past time.
+    // The clock may have moved on since the time was worked out.
     const startsAt = Math.max(audioContextTime, getContext().currentTime);
     const elapsed = offset - clipInfo.offset;
     sources.add(source, { startsAt, elapsed, stopsAt: startsAt + duration });
@@ -226,22 +227,28 @@ export class ToneTrack {
     });
   }
 
-  /**
-   * Start one clip by hand, inside it or at its start; nothing once it has
-   * ended. One whose time has passed starts as far in as it is late: a source
-   * given a past time starts at its offset all the same, and stays late.
-   */
+  /** Start one clip by hand, inside it or at its start. */
   private startClipAt(
     scheduled: ScheduledClip,
     transportOffset: number,
     audioContextTime: number
   ): void {
-    const { clipInfo } = scheduled;
-    const startsAt = audioContextTime + this.track.startTime + clipInfo.startTime - transportOffset;
-    const time = Math.max(startsAt, audioContextTime, getContext().currentTime);
+    const clipStart = this.track.startTime + scheduled.clipInfo.startTime;
+    this.startClip(scheduled, audioContextTime + clipStart - transportOffset, audioContextTime);
+  }
+
+  /**
+   * Start a clip whose own start is at `startsAt` in context time, not before
+   * `from`; nothing once it has ended. One whose time has passed, as with a
+   * timer that was held up, starts as far in as it is late: a source given a
+   * past time starts at its offset all the same, and stays late.
+   */
+  private startClip(scheduled: ScheduledClip, startsAt: number, from = startsAt): void {
+    const { offset, duration } = scheduled.clipInfo;
+    const time = Math.max(startsAt, from, getContext().currentTime);
     const elapsed = time - startsAt;
-    if (elapsed >= clipInfo.duration) return;
-    this.startClipSource(scheduled, time, clipInfo.offset + elapsed, clipInfo.duration - elapsed);
+    if (elapsed >= duration) return;
+    this.startClipSource(scheduled, time, offset + elapsed, duration - elapsed);
   }
 
   /** A gain node at the clip's own gain, into the track. */
@@ -266,8 +273,7 @@ export class ToneTrack {
       hasFades: false,
       sources: new ActiveSources(),
       event: this.song.schedule(absTransportTime, (audioContextTime) => {
-        if (!scheduled.leftToEvent) return;
-        this.startClipSource(scheduled, audioContextTime, clipInfo.offset, clipInfo.duration);
+        if (scheduled.leftToEvent) this.startClip(scheduled, audioContextTime);
       }),
       leftToEvent: true,
     };
@@ -349,24 +355,25 @@ export class ToneTrack {
       }
     }
 
-    const { currentTime, rawContext } = getContext();
-    const handover = clipHandoverTime(rawContext as AudioContext);
+    const { currentTime } = getContext();
+    const handover = handoverTime();
     const gone = this.scheduledClips.filter((scheduled) => !kept.has(scheduled));
     gone.forEach((scheduled) => this.takeOff(scheduled));
     this.scheduledClips = [...kept];
     // With those of an edit just before: they stop where its new ones begin.
-    const times = [...this.leavingClips].flatMap(({ sources }) => sources.times);
+    const atHandover = sourcesToHandover();
+    const atAnyJoin = [...this.leavingTimes(), ...atHandover];
     // Where no clip of this track takes over, one of another may, at the wrap of
-    // a loop: nothing is carried on past it.
-    const isOnlyRemoved = (scheduled: ScheduledClip) =>
-      toAdd.length === 0 && gone.includes(scheduled);
+    // a loop: nothing is carried on past it, but for what leads to a clip that stays.
+    const isOnlyRemoved = toAdd.length === 0;
     this.leavingClips.forEach((scheduled) => {
-      const carriers = isOnlyRemoved(scheduled) ? [] : times;
+      const leadsOn = !gone.includes(scheduled) && kept.size > 0;
+      const carriers = isOnlyRemoved && !leadsOn ? atHandover : atAnyJoin;
       const playsOn = (source: StartedSource) => playsToHandover(source, carriers, currentTime);
       scheduled.sources.handOver(handover, playsOn, this.id);
       if (scheduled.sources.size === 0) this.dropLeavingClip(scheduled);
     });
-    const leaving = [...this.leavingClips].flatMap(({ sources }) => sources.times);
+    const leaving = this.leavingTimes();
 
     const added = toAdd.map((clipInfo) => this.addClip(clipInfo));
     for (const stretch of stretches) {
@@ -374,6 +381,10 @@ export class ToneTrack {
         this.joinPlay(scheduled, stretch, { currentTime, handover, leaving })
       );
     }
+  }
+
+  private leavingTimes(): readonly StartedSource[] {
+    return [...this.leavingClips].flatMap(({ sources }) => sources.times);
   }
 
   /** What is heard of a clip, at its place on the timeline. */
@@ -391,6 +402,7 @@ export class ToneTrack {
       );
     }
     this.leavingClips.add(scheduled);
+    keepLeaving(scheduled.sources);
   }
 
   /** Silences a clip that was to sound until the handover. */
@@ -541,7 +553,7 @@ export class ToneTrack {
 
   setVolume(gain: number): void {
     this.track.gain = gain;
-    this.volumeNode.volume.value = gainToDb(gain);
+    setGainNow(this.volumeNode.volume, gainToDb(gain));
   }
 
   setPan(pan: number): void {
@@ -551,15 +563,7 @@ export class ToneTrack {
 
   setMute(muted: boolean): void {
     this.track.muted = muted;
-    const value = muted ? 0 : 1;
-    // Use setValueAtTime on the raw AudioParam to ensure the value is applied
-    // even when the AudioContext is suspended. Setting .gain.value on the Tone.js
-    // Signal wrapper doesn't propagate to the underlying AudioParam until the
-    // context resumes, causing a brief audio glitch (e.g., all tracks audible
-    // before solo muting takes effect). `Gain.input` is the native GainNode
-    // (public Tone API), so no private field is involved.
-    this.muteGain.input.gain.setValueAtTime(value, 0);
-    this.muteGain.gain.value = value;
+    setGainNow(this.muteGain.gain, muted ? 0 : 1);
   }
 
   setSolo(soloed: boolean): void {

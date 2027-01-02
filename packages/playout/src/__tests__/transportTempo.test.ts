@@ -369,14 +369,14 @@ describe('an app that sets Tone’s tempo itself', () => {
     expect(heard(page).map((clip) => clip.beat)).toEqual([0, 1, 2, 0, 1]);
   });
 
-  it('and a page that stands still then: no clip is left out', async () => {
-    const { engine } = await newEditor(page, steady(120));
+  it('and a page that stands still then: no clip is left out that is not over', async () => {
+    const { engine } = await newEditor(page, steady(120), { clipSeconds: 0.45 });
     engine.play(0);
     page.advance(0.3);
     page.transport.bpm.value = 5;
-    page.raw.currentTime += 0.8;
+    page.raw.currentTime += 0.6;
     page.context.emit('tick');
-    page.advance(1);
+    page.advance(1.2);
     expect(warnings()).toHaveLength(1);
     expect(heard(page).map((clip) => clip.beat)).toEqual([0, 1, 2, 3, 4]);
   });

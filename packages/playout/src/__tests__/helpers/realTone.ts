@@ -31,16 +31,29 @@ class FakeAudioParam {
   value: number;
   /** The ramps it was given: [value, time]. */
   readonly ramps: [number, number][] = [];
+  /** The values it was given for a time, in the order of their times. */
+  steps: { value: number; time: number }[] = [];
   readonly defaultValue: number;
   readonly minValue = -3.4e38;
   readonly maxValue = 3.4e38;
   readonly automationRate = 'a-rate';
-  constructor(value = 0) {
+  constructor(
+    readonly context: FakeContext,
+    value = 0
+  ) {
     this.value = value;
     this.defaultValue = value;
   }
-  setValueAtTime() {
+  setValueAtTime(value: number, when: number) {
+    // One that is past acts now, as in a browser.
+    const time = Math.max(when, this.context.currentTime);
+    const before = this.steps.filter((step) => step.time <= time);
+    this.steps = [...before, { value, time }, ...this.steps.filter((step) => step.time > time)];
     return this;
+  }
+  /** What it is at `time`, by the values it was given for a time alone. */
+  valueAt(time: number) {
+    return this.steps.filter((step) => step.time <= time).pop()?.value ?? this.value;
   }
   linearRampToValueAtTime(value: number, time: number) {
     this.ramps.push([value, time]);
@@ -55,7 +68,8 @@ class FakeAudioParam {
   setValueCurveAtTime() {
     return this;
   }
-  cancelScheduledValues() {
+  cancelScheduledValues(from: number) {
+    this.steps = this.steps.filter((step) => step.time < from);
     return this;
   }
 }
@@ -93,10 +107,13 @@ export class FakeContext {
       'upX',
       'upY',
       'upZ',
-    ].map((name) => [name, new FakeAudioParam()])
+    ].map((name) => [name, new FakeAudioParam(this)])
   );
   private node(params: Record<string, number> = {}, methods: object = {}): never {
-    const values = Object.entries(params).map(([name, value]) => [name, new FakeAudioParam(value)]);
+    const values = Object.entries(params).map(([name, value]) => [
+      name,
+      new FakeAudioParam(this, value),
+    ]);
     return Object.assign(new FakeAudioNode(this), Object.fromEntries(values), methods) as never;
   }
   addEventListener() {}

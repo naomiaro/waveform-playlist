@@ -222,6 +222,8 @@ Tests that run one of the two adapters on a stand-in for a suspended `AudioConte
 
 With `useToneAdapter`, what sounds of a removed track plays on to one time about 20 ms ahead, so that a track that takes its place follows without a gap. In v20.0 it stopped at once. A track for which `trackEffects` gives a function still does, and so does every track at a pause, a stop and a seek.
 
+The same holds for every track when the whole list is replaced during a play (`arrangement.setTracks()`): each plays on until the new one takes over. A track with effects of its own is silent until then, and all the time when such calls follow each other at every frame: use `arrangement.updateTrack()` for those. Before, all tracks were silent for a few milliseconds, and could be apart after it.
+
 An audio track that loses its last clip keeps its effects: `trackEffects` is not called again when it gets a clip.
 
 **Find:** tests that expect silence in the same step as the removal, or a second call of `trackEffects` for a track that was empty.
@@ -231,6 +233,24 @@ grep -rnwE "removeTrack|trackEffects" src
 ```
 
 **Replace with:** nothing in an app.
+
+## With Tone.js, a volume is heard at once, and a late clip keeps its place
+
+**Packages:** `@waveform-playlist/playout`.
+
+With `useToneAdapter`, a change of a track's volume or of the master volume is heard at once, as a mute and a pan are. It was heard 0.1 s later. A mute or a solo that is lifted within 0.1 s is no longer followed by a second silence of the same length.
+
+When the page is busy for longer than 0.1 s just before a clip begins, the clip starts as far in as it is late, in step with the other tracks. It started from its beginning and stayed late until it ended. A clip that is over by then is not heard.
+
+**Find:** code that waits 0.1 s after a change of volume, or that makes the change that much earlier:
+
+```bash
+grep -rnwE "setTrackVolume|setMasterVolume" src
+```
+
+**Replace with:** the change at the time it is meant for. Without such code there is nothing to change.
+
+---
 
 ## From v19 to v20
 

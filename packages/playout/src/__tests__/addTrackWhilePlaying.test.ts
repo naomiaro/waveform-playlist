@@ -283,7 +283,6 @@ describe('a track while the song plays', () => {
       ['another play', ({ adapter }) => adapter.play(20)],
       ['a seek', ({ adapter }) => adapter.seek(20)],
       ['the end of the adapter', ({ adapter }) => adapter.dispose()],
-      ['another list of tracks', ({ adapter }) => adapter.setTracks([to])],
     ])('%s silences it at once', async (_, silence) => {
       const all = await move();
       const [input] = [...all.moved.gain.outputs];
@@ -340,5 +339,180 @@ describe('a track while the song plays', () => {
     adapter.setTracks([trackAt('there', 2)]);
     const after = sources.filter(({ when, stop }) => when > wrap - 1e-6 && stop > when);
     expect(after).toHaveLength(1);
+  });
+
+  describe('that is given anew with all the others', () => {
+    const list = () => [trackAt('a', 2), trackAt('b', 1), trackAt('c', 0)];
+    /** A play from 3 s that has run for 0.4 s, and the sources of its first tracks. */
+    const playing = async (...tracks: ReturnType<typeof trackAt>[]) => {
+      const all = await setUp(...tracks);
+      all.adapter.play(3);
+      all.page.advance(0.4);
+      return { ...all, before: [...all.sources] };
+    };
+    const placeOf = ({ when, offset }: { when: number; offset: number }) => offset - when;
+
+    it('takes over from the one it was at one time ahead, the same for all', async () => {
+      const { page, adapter, sources, before } = await playing(...list());
+      adapter.setTracks(list());
+      const after = sources.slice(3);
+      expect(after).toHaveLength(3);
+      const [{ when: handover }] = after;
+      expect(handover).toBeGreaterThan(page.raw.currentTime + 0.009);
+      expect(after.map(({ when }) => when)).toEqual([handover, handover, handover]);
+      expect(before.map(({ stop }) => stop)).toEqual([handover, handover, handover]);
+      after.forEach((source, i) => expect(placeOf(source)).toBeCloseTo(placeOf(before[i]), 9));
+    });
+
+    it('sounds on while the others are built, however long that takes', async () => {
+      const page = await newPage();
+      const adapter = createToneAdapter({
+        trackEffects: (id) => {
+          if (id === 'slow') page.raw.currentTime += 0.05;
+          return undefined;
+        },
+      });
+      await adapter.init();
+      adapter.setTracks([...list(), trackAt('slow', 1)]);
+      adapter.play(3);
+      page.advance(0.4);
+      adapter.setTracks([...list(), trackAt('slow', 1)]);
+      const { sources } = page.raw;
+      const [before, after] = [sources.slice(0, 4), sources.slice(4)];
+      expect(after).toHaveLength(4);
+      after.forEach(({ when, startedAt }, i) => {
+        expect(when).toBeGreaterThan(startedAt + 0.009);
+        expect(before[i].stop).toBe(when);
+      });
+    });
+
+    it('each is exchanged without a gap when the exchange itself takes long', async () => {
+      const { page, adapter, sources, before } = await playing(...list());
+      const replaceClips = ToneTrack.prototype.replaceClips;
+      const slow = vi.spyOn(ToneTrack.prototype, 'replaceClips').mockImplementation(function (
+        this: ToneTrack,
+        ...args
+      ) {
+        replaceClips.apply(this, args);
+        if (args[0].length > 0) page.raw.currentTime += 0.03;
+      });
+      adapter.setTracks(list());
+      slow.mockRestore();
+      sources.slice(3).forEach(({ when, startedAt }, i) => {
+        expect(when).toBeGreaterThan(startedAt + 0.009);
+        expect(before[i].stop).toBe(when);
+      });
+    });
+
+    it('has one handover with the one it was, also when the time moves on between the two', async () => {
+      const { page, adapter, sources, before } = await playing(...list());
+      const replaceClips = ToneTrack.prototype.replaceClips;
+      // The old one's clips go, and 12 of the 20 ms are over before the new one's come.
+      const slow = vi.spyOn(ToneTrack.prototype, 'replaceClips').mockImplementation(function (
+        this: ToneTrack,
+        ...args
+      ) {
+        replaceClips.apply(this, args);
+        if (args[0].length === 0) page.raw.currentTime += 0.012;
+      });
+      adapter.setTracks(list());
+      slow.mockRestore();
+      sources.slice(3).forEach(({ when }, i) => expect(before[i].stop).toBe(when));
+      // And an edit after it has a time of its own again.
+      page.advance(0.1);
+      adapter.updateTrack!('a', trackAt('a', 2.1));
+      expect(sources[6].when).toBeGreaterThan(page.raw.currentTime + 0.009);
+    });
+
+    it('is heard to the handover when it is not in the list, and never after', async () => {
+      const { page, adapter, sources, before } = await playing(...list(), trackAt('later', 3.41));
+      const [a] = list();
+      adapter.setTracks([{ ...a, clips: [...a.clips, ...trackAt('b', 1).clips] }]);
+      const after = sources.slice(3);
+      expect(after).toHaveLength(2);
+      expect(after[0].when).toBeGreaterThan(page.raw.currentTime + 0.009);
+      expect(before.map(({ stop }) => stop)).toEqual(Array(3).fill(after[0].when));
+      page.advance(0.3);
+      expect(sources).toHaveLength(5);
+    });
+
+    it('goes on from one that was removed just before', async () => {
+      const { adapter, sources, before } = await playing(...list());
+      adapter.removeTrack!('a');
+      adapter.setTracks(list());
+      expect(before.map(({ stop }) => stop)).toEqual(sources.slice(3).map(({ when }) => when));
+    });
+
+    it('is taken apart once, also when nothing of it sounds', async () => {
+      const { adapter } = await playing(trackAt('a', 20));
+      const dispose = vi.spyOn(ToneTrack.prototype, 'dispose');
+      adapter.setTracks([trackAt('a', 20)]);
+      const times = dispose.mock.calls.length;
+      dispose.mockRestore();
+      expect(times).toBe(1);
+    });
+
+    it('leaves what it was silent at a pause just after', async () => {
+      const { page, adapter, sources } = await playing(...list());
+      adapter.setTracks(list());
+      adapter.pause();
+      sources.forEach(({ stop }) => expect(stop).toBe(page.raw.currentTime));
+    });
+
+    it('sounds with its effects only: the old one is silent, and cleaned up, before it is built', async () => {
+      const page = await newPage();
+      const { sources } = page.raw;
+      const calls: string[] = [];
+      const adapter = createToneAdapter({
+        trackEffects: () => (input, fader) => {
+          calls.push('built');
+          input.connect(fader);
+          return () =>
+            void calls.push(`gone, ${sources.filter((s) => s.stop === Infinity).length}`);
+        },
+      });
+      await adapter.init();
+      adapter.setTracks([trackAt('a', 2)]);
+      adapter.play(3);
+      page.advance(0.4);
+      adapter.setTracks([trackAt('a', 2)]);
+      expect(calls).toEqual(['built', 'gone, 0', 'built']);
+      expect(sources[1].when).toBeGreaterThan(page.raw.currentTime + 0.009);
+    });
+
+    it('is let go when another cannot be built: nothing of the old list sounds on', async () => {
+      const page = await newPage();
+      let isBroken = false;
+      const adapter = createToneAdapter({
+        trackEffects: (id) => {
+          if (isBroken && id === 'b') throw new Error('no effects');
+          return undefined;
+        },
+      });
+      await adapter.init();
+      adapter.setTracks(list());
+      adapter.play(3);
+      page.advance(0.4);
+      isBroken = true;
+      expect(() => adapter.setTracks(list())).toThrow('no effects');
+      page.raw.sources.forEach(({ stop }) => expect(stop).toBeLessThan(page.raw.currentTime + 0.1));
+    });
+
+    it('sounds no more than once at any time around a wrap', async () => {
+      const { page, adapter, sources } = await setUp(trackAt('a', 2));
+      adapter.setLoop(true, 2.5, 3.5);
+      adapter.play(3);
+      const wrap = page.raw.currentTime + 0.1 + 0.5;
+      page.advance(0.45);
+      page.raw.currentTime = wrap - 0.005;
+      adapter.setTracks([trackAt('a', 2)]);
+      for (let time = wrap - 0.004; time < wrap + 0.1; time += 0.0011) {
+        const sounding = sources.filter(({ when, stop }) => when <= time && time < stop);
+        const place = (time < wrap ? 3.5 : 2.5) + time - wrap;
+        expect(sounding.map(({ when, offset }) => offset + time - when)).toEqual([
+          expect.closeTo(place, 6),
+        ]);
+      }
+    });
   });
 });
