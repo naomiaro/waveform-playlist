@@ -172,7 +172,7 @@ const { isPlaying } = useIsPlaying();
 
 With `useToneAdapter`, what sounds of a removed track plays on to one time about 20 ms ahead, so that a track that takes its place follows without a gap. In v20.0 it stopped at once. A track for which `trackEffects` gives a function still does, and so does every track at a pause, a stop and a seek.
 
-The same holds for every track when the whole list is replaced during a play (`arrangement.setTracks()`): each plays on until the new one takes over. They were all silent for a few milliseconds, and could be apart after it.
+The same holds for every track when the whole list is replaced during a play (`arrangement.setTracks()`): each plays on until the new one takes over. A track with effects of its own is silent until then, and all the time when such calls follow each other at every frame: use `arrangement.updateTrack()` for those. They were all silent for a few milliseconds, and could be apart after it.
 
 An audio track that loses its last clip keeps its effects: `trackEffects` is not called again when it gets a clip.
 
