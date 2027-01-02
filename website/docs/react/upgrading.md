@@ -234,6 +234,8 @@ Tests that run one of the two adapters on a stand-in for a suspended `AudioConte
 
 The level meter still waits, and moves once the audio runs.
 
+In v20.0 the audio context ran once `await requestMicAccess()` or `await changeDevice()` had opened the microphone. They no longer wait for it, so it may still be starting then. Where your app needs it running, add `await resumeGlobalAudioContext()` from `@waveform-playlist/playout` after them.
+
 **Find:** a take that is not started in a click or a key press:
 
 ```bash

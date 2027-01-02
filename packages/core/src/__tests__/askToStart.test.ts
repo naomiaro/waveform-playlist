@@ -147,7 +147,7 @@ describe('what it does not ask about', () => {
   });
 });
 
-// Tone.js's default context is a wrapper around the browser's, which it keeps
+// Tone.js's default `rawContext` is a wrapper around the browser's, which it keeps
 // in `_nativeAudioContext`. Firefox answers for the browser's own only.
 describe("a library's wrapper", () => {
   const policyForOwn = (answer: string) => (context: unknown) => {

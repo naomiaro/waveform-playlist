@@ -7402,9 +7402,11 @@ function askToPlay(
  *  NotAllowedError when it may not (mostly no user gesture), where resume() would stay pending and
  *  say nothing. Call it right before resume(), with nothing awaited before it: the `init()` of a
  *  PlayoutAdapter of your own is `askToStart(this.audioContext); await this.audioContext.resume();`.
- *  Returns for a context that runs, is closed or is offline, or (but for Firefox, which is asked)
- *  has run before (currentTime > 0) or is another window's, and while the page captures the
- *  microphone. Takes the browser's own context or Tone.js's wrapper of one. */
+ *  Returns for a context that runs or is closed, for the browser's own offline context, or (but for
+ *  Firefox, which is asked) for one that has run before (currentTime > 0) or is another window's, and
+ *  while the page captures the microphone. Takes the browser's own context or Tone.js's `rawContext`
+ *  (`Tone.getContext().rawContext`), not `Tone.getContext()` itself; of another library's wrapper give
+ *  it the context inside. */
 function askToStart(context: Pick<BaseAudioContext, 'state' | 'currentTime'>): void;
 
 /** Whether a new audio element of this page may play now, with its sound on. */

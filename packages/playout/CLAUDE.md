@@ -172,7 +172,7 @@ AudioBufferSourceNode (native, one-shot, created per play/loop)
 
 Without `Tone.start()`, `Tone.now()` returns null → RangeError in scheduling.
 
-**A start the browser refuses (#783):** `TonePlayout.init()` calls core's `askToStart` right before `start()`, in the task it was called in, and rejects with its `NotAllowedError`: a refused resume stays pending. It gives it Tone's context as it is: core's function unwraps it, for Firefox's `getAutoplayPolicy()` throws for the wrapper.
+**A start the browser refuses (#783):** `TonePlayout.init()` calls core's `askToStart` right before `start()`, in the task it was called in, and rejects with its `NotAllowedError`: a refused resume stays pending. It gives it Tone's `rawContext` as it is, never `getContext()` itself: core's function unwraps the first only, for Firefox's `getAutoplayPolicy()` throws for the wrapper.
 
 **Safari Latency:** `TonePlayout.init()` already calls `await start()`. Do NOT call `await toneStart()` separately in play handlers — the redundant await adds ~2 seconds of latency on Safari.
 

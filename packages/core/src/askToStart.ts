@@ -5,8 +5,9 @@ import { needsResume } from './needsResume';
 type StartableContext = Pick<BaseAudioContext, 'state' | 'currentTime'>;
 
 /**
- * The browser's own context: Tone.js's default one is a wrapper
- * (standardized-audio-context) around it, and keeps it in a private field.
+ * The browser's own context: Tone.js's default `rawContext` is a wrapper
+ * (standardized-audio-context) around it, and keeps it in a private field. Tone.js's
+ * context itself (`Tone.getContext()`) has no such field and is not unwrapped.
  * Firefox answers for no other object, and its `state` can be ahead of the
  * wrapper's. playout's `toneInternals.test.ts` fails when an update no longer has
  * the field.
@@ -93,10 +94,11 @@ function mayStart(context: StartableContext): boolean {
  * ```
  *
  * It returns when the context may start, runs already, is closed, or cannot be
- * asked about (one of another window, an offline one, no document;
- * Firefox is asked about one of another window too). It takes the browser's own
- * context and Tone.js's wrapper of one; of another library's wrapper give it the
- * context inside. It changes nothing on it.
+ * asked about (one of another window, the browser's own offline context, no
+ * document; Firefox is asked about one of another window too). It takes the
+ * browser's own context or Tone.js's `rawContext` (`Tone.getContext().rawContext`),
+ * not `Tone.getContext()` itself; of another library's wrapper give it the context
+ * inside. It changes nothing on it.
  *
  * A context may start without a click while the page captures the microphone,
  * and it returns then. In WebKit it also returns for some that may not start,
