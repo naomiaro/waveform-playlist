@@ -354,6 +354,55 @@ describe('SpectrogramProvider registers each AudioBuffer once (#821)', () => {
     await settle();
     expect(workers.audio().length).toBe(0);
   });
+
+  it('the audio is not sent again when its only clip has another id, or is a new one', async () => {
+    const buffer = makeBuffer();
+    setTracks([makeTrack('t1', 'spectrogram', [makeClip('c1', buffer)])]);
+    const view = render(
+      <SpectrogramProvider>
+        <div />
+      </SpectrogramProvider>
+    );
+    await settle();
+    const asked = () =>
+      workers.all.flatMap(({ messages }) =>
+        messages.map(({ type }) => type).filter((type) => type.endsWith('register-audio-data'))
+      );
+    const before = asked();
+    expect(before).toContain('register-audio-data');
+
+    setTracks([makeTrack('t2', 'spectrogram', [makeClip('c2', buffer)])]);
+    view.rerender(
+      <SpectrogramProvider>
+        <div />
+      </SpectrogramProvider>
+    );
+    await settle();
+    expect(asked()).toEqual(before);
+    expect(workers.audio().length).toBe(1);
+  });
+
+  it('a clip that loses its audio lets it go', async () => {
+    const clip = makeClip('c1', makeBuffer());
+    const other = makeClip('c2', makeBuffer());
+    setTracks([makeTrack('t1', 'spectrogram', [clip, other])]);
+    const view = render(
+      <SpectrogramProvider>
+        <div />
+      </SpectrogramProvider>
+    );
+    await settle();
+    expect(workers.audio().length).toBe(2);
+
+    setTracks([makeTrack('t1', 'spectrogram', [{ ...clip, audioBuffer: undefined }, other])]);
+    view.rerender(
+      <SpectrogramProvider>
+        <div />
+      </SpectrogramProvider>
+    );
+    await settle();
+    expect(workers.audio().length).toBe(1);
+  });
 });
 
 describe('SpectrogramProvider compares config and colorMap by content (#821)', () => {

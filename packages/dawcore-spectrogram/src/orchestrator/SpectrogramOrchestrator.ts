@@ -4,7 +4,7 @@ import {
   isPositiveFinite,
   shownValue,
 } from '@waveform-playlist/core';
-import { FRAMES_PER_YIELD, MAX_CACHED_FFTS } from '../computation/workerLimits';
+import { MAX_CACHED_FFTS } from '../computation/workerLimits';
 import { SpectrogramAbortError } from '../worker';
 import type { ReportingWorkerApi } from '../worker/createSpectrogramWorker';
 import { createReportingWorkerPool } from '../worker/createSpectrogramWorkerPool';
@@ -12,8 +12,8 @@ import { CanvasRegistry, type CanvasEntry } from './canvas-registry';
 import { ClipRegistry, type SharedAudio } from './clip-registry';
 import { ColorLUTCache } from './color-lut-cache';
 import { byKey, firstGroup, holdsUpScreen, isUpToDate, lookAt } from './draw-order';
-import type { Look, Tier } from './draw-order';
-import { drawRequest, fftRequest, framesOf, type GroupSource } from './group-requests';
+import type { Look } from './draw-order';
+import { drawRequest, fftRequest, workOf, WORK_AT_ONCE, type GroupSource } from './group-requests';
 import type {
   CanvasRegistration,
   ClipRegistration,
@@ -23,7 +23,7 @@ import type {
 } from './registrations';
 import { isSameScale } from './registrations';
 import { TrackStyles } from './track-styles';
-import { tierOf } from './viewport-classify';
+import { tierOf, type Tier } from './viewport-tiers';
 
 /** What a canvas is drawn with: once that is something else, it is drawn again. */
 interface Picture {
@@ -91,6 +91,9 @@ export class SpectrogramOrchestrator extends EventTarget {
   // with. A pass leaves them out for as long as that is what they would be drawn
   // with now.
   protected done = new Map<CanvasEntry, Picture>();
+  // The canvases whose draw failed, with what they were to be drawn with: nothing tries
+  // that again but the next pass, and something else is tried at once.
+  protected failed = new Map<CanvasEntry, Picture>();
   // Those of `done` that the browser has: a worker hands a canvas over a while
   // after it has drawn it, and later still when it computes meanwhile.
   protected shown = new Set<CanvasEntry>();
@@ -199,8 +202,10 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected forget(entry: CanvasEntry): void {
     this.canvases.remove(entry);
     this.waiting.delete(entry);
-    const isHandedOver = !this.done.delete(entry) || this.shown.delete(entry);
-    if (!isHandedOver) this.onShown?.();
+    this.failed.delete(entry);
+    const wasDone = this.done.delete(entry);
+    const wasShown = this.shown.delete(entry);
+    if (wasDone && !wasShown) this.onShown?.();
     this.look = null;
   }
 
@@ -323,13 +328,14 @@ export class SpectrogramOrchestrator extends EventTarget {
     );
   }
 
-  /** Those of the canvases that are, or are being, drawn with something else wait again. */
+  /** Those of the canvases drawn, failed or being drawn with something else wait again. */
   protected drawOutdated(canvases: Iterable<CanvasEntry> = this.done.keys()): void {
     let isAnyOutdated = false;
     for (const canvas of canvases) {
-      const picture = this.done.get(canvas);
+      const picture = this.done.get(canvas) ?? this.failed.get(canvas);
       if (!picture || !this.isOutdated(canvas, picture)) continue;
       isAnyOutdated = true;
+      this.failed.delete(canvas);
       this.done.delete(canvas);
       this.shown.delete(canvas);
       this.waiting.add(canvas);
@@ -401,6 +407,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     this.waiting.clear();
     this.drawing = [];
     this.done.clear();
+    this.failed.clear();
     this.shown.clear();
     this.told.clear();
     this.look = null;
@@ -457,8 +464,9 @@ export class SpectrogramOrchestrator extends EventTarget {
     if (this.disposed || !this.viewport) return;
     const isOver = () => this.generation !== generation || this.disposed;
     this.waiting = new Set(this.canvases.all().filter((c) => !this.done.has(c)));
+    this.failed.clear();
     this.look = null;
-    const failed = new Set<string>();
+    const reported = new Set<string>();
     let handingOver: readonly CanvasEntry[] = [];
 
     for (;;) {
@@ -482,7 +490,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       await Promise.all(
         this.drawing.map((drawing) =>
           this.drawGroup(drawing, generation, viewport).catch((err) => {
-            this.reportFailure(err, drawing.group[0], tier, failed);
+            this.reportFailure(err, drawing, tier, reported);
             handingOver = handingOver.filter((c) => !drawing.group.includes(c));
           })
         )
@@ -493,18 +501,18 @@ export class SpectrogramOrchestrator extends EventTarget {
   }
 
   /**
-   * The group to draw next, and small ones that come after it in the same tier: all
-   * together no more than the worker computes before it looks whether to stop, so that
-   * what comes on screen waits no longer for them than for one.
+   * The group to draw next, and small ones that come after it in the same tier. All
+   * together they are little work (`WORK_AT_ONCE`): they are drawn when the last of them
+   * is computed, and what comes on screen meanwhile waits for them.
    */
   protected takeGroups(first: NextGroup, viewport: ViewportState): Drawing[] {
     const drawings: Drawing[] = [];
-    let frames = 0;
+    let work = 0;
     for (let next: NextGroup | null = first; next?.tier === first.tier; next = this.nextGroup()) {
       const { group } = next;
       const source = this.sourceOf(group, viewport);
-      frames += source ? framesOf(fftRequest(group, source)) : 0;
-      if (drawings.length > 0 && frames > FRAMES_PER_YIELD) break;
+      work += source ? workOf(fftRequest(group, source)) : 0;
+      if (drawings.length > 0 && work > WORK_AT_ONCE) break;
       for (const canvas of group) this.waiting.delete(canvas);
       drawings.push({ group, picture: this.pictureOf(group[0]) });
       if (drawings.length === GROUPS_AT_ONCE) break;
@@ -584,12 +592,16 @@ export class SpectrogramOrchestrator extends EventTarget {
    */
   protected reportFailure(
     err: unknown,
-    { clipId, trackId }: CanvasEntry,
+    { group, picture }: Drawing,
     tier: Tier,
     told: Set<string>
   ): void {
     const { version: generation } = this;
-    for (const canvas of this.canvases.ofClip(clipId)) this.waiting.delete(canvas);
+    const [{ clipId, trackId }] = group;
+    for (const canvas of this.canvases.ofClip(clipId)) {
+      if (this.waiting.delete(canvas)) this.failed.set(canvas, this.pictureOf(canvas));
+      else if (group.includes(canvas)) this.failed.set(canvas, picture);
+    }
     const error = err instanceof Error ? err : new Error(String(err));
     const key = `${tier === 'remaining'}-${trackId}`;
     if (told.has(key)) return;
@@ -711,7 +723,12 @@ export class SpectrogramOrchestrator extends EventTarget {
         })
       )
     );
-    if (this.generation === generation) this.markDone(canvases, picture);
+    // Of a pass stopped meanwhile: what is still to look like this is not drawn again.
+    const isLate = this.generation !== generation;
+    this.markDone(
+      isLate ? canvases.filter((c) => !this.isOutdated(c, picture)) : canvases,
+      picture
+    );
   }
 
   /** Calls `onDrawn` of the canvases still registered that have not had it called. */

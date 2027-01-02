@@ -10,62 +10,73 @@ export interface TrackStyle {
   readonly key: string;
 }
 
+/** The settings of a track, and the style they make with the shared ones. */
+interface OwnStyle {
+  readonly settings: SpectrogramTrackSettings;
+  readonly style: TrackStyle;
+}
+
 /**
  * The shared config and colour map, and those a track has of its own. Each setter
- * says whether a track that was asked for looks different now.
+ * says whether a style is another one now.
  */
 export class TrackStyles {
-  private own = new Map<TrackId, SpectrogramTrackSettings>();
-  private known = new Map<TrackId, TrackStyle>();
+  private readonly own = new Map<TrackId, OwnStyle>();
+  /** Of every track without settings of its own. */
+  private shared: TrackStyle;
 
   constructor(
     private config: SpectrogramConfig,
     private colorMap: ColorMapValue
-  ) {}
+  ) {
+    this.shared = this.styleWith({});
+  }
 
   of(trackId: TrackId): TrackStyle {
-    const known = this.known.get(trackId);
-    if (known) return known;
-    const own = this.own.get(trackId);
-    const config = trackSpectrogramConfig(this.config, own?.config);
-    const colorMap = own?.colorMap ?? this.colorMap;
-    const style = { config, colorMap, key: JSON.stringify([config, colorMap]) };
-    this.known.set(trackId, style);
-    return style;
+    return this.own.get(trackId)?.style ?? this.shared;
+  }
+
+  private styleWith(settings: SpectrogramTrackSettings): TrackStyle {
+    const config = trackSpectrogramConfig(this.config, settings.config);
+    const colorMap = settings.colorMap ?? this.colorMap;
+    return { config, colorMap, key: JSON.stringify([config, colorMap]) };
   }
 
   setConfig(config: SpectrogramConfig): boolean {
     this.config = config;
-    return this.hasNewLook();
+    return this.follow();
   }
 
   setColorMap(colorMap: ColorMapValue): boolean {
     this.colorMap = colorMap;
-    return this.hasNewLook();
+    return this.follow();
   }
 
   setOwn(trackId: TrackId, settings: SpectrogramTrackSettings | null): boolean {
-    const old = this.own.get(trackId);
+    const old = this.own.get(trackId)?.settings;
     const { config = null, colorMap = null } = settings ?? {};
     if ((old?.config ?? null) === config && (old?.colorMap ?? null) === colorMap) return false;
+    const before = this.of(trackId);
     if (config === null && colorMap === null) this.own.delete(trackId);
-    else this.own.set(trackId, { config, colorMap });
-    return this.hasNewLook([trackId]);
+    else this.keep(trackId, { config, colorMap });
+    return this.of(trackId).key !== before.key;
   }
 
-  private hasNewLook(tracks: Iterable<TrackId> = [...this.known.keys()]): boolean {
-    let isNew = false;
-    for (const trackId of tracks) {
-      const before = this.known.get(trackId);
-      if (!before) continue;
-      this.known.delete(trackId);
-      if (this.of(trackId).key !== before.key) isNew = true;
-    }
-    return isNew;
+  private keep(trackId: TrackId, settings: SpectrogramTrackSettings): void {
+    this.own.set(trackId, { settings, style: this.styleWith(settings) });
+  }
+
+  /** After a change of the shared ones. */
+  private follow(): boolean {
+    const tracks = [...this.own.keys()];
+    const before = [this.shared, ...tracks.map((id) => this.of(id))];
+    this.shared = this.styleWith({});
+    for (const [trackId, { settings }] of [...this.own]) this.keep(trackId, settings);
+    const now = [this.shared, ...tracks.map((id) => this.of(id))];
+    return now.some(({ key }, i) => key !== before[i].key);
   }
 
   clear(): void {
     this.own.clear();
-    this.known.clear();
   }
 }

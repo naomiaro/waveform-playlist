@@ -7,6 +7,7 @@ import { render, act, cleanup } from '@testing-library/react';
 import type {
   ClipTrack,
   AudioClip,
+  ColorMapValue,
   SpectrogramCanvasRegistration,
   SpectrogramConfig,
 } from '@waveform-playlist/core';
@@ -52,7 +53,7 @@ vi.mock('../../ui/index', () => ({
   useBeatsAndBars: () => ({ musicalTime: { tempos: [{ beat: 0, bpm: 120 }], meters: [] } }),
 }));
 
-import { SpectrogramOrchestrator } from '@dawcore/spectrogram';
+import { getColorMap, SpectrogramOrchestrator } from '@dawcore/spectrogram';
 import { SpectrogramProvider } from '../SpectrogramProvider';
 import { evenTime } from './helpers/evenTime';
 import { installFakeWorkers } from './helpers/fakeWorkers';
@@ -156,6 +157,31 @@ describe("SpectrogramProvider and a track's own config", () => {
     );
     await act(async () => {});
     expect(workers.ffts.map((call) => call.config)).toEqual([{ gainDb: 1, minFrequency: 80 }]);
+  });
+
+  it("draws in the provider's colour map, and again when that changes", async () => {
+    const luts = () =>
+      workers.all.flatMap(({ messages }) =>
+        messages
+          .filter(({ type }) => type === 'render-chunks')
+          .map((message) => (message as unknown as { colorLUT: Uint8Array }).colorLUT)
+      );
+    fake.timeline = { tracks: [makeTrack({})], isReady: true };
+    const ui = (colorMap?: ColorMapValue) => (
+      <SpectrogramProvider colorMap={colorMap}>
+        <div />
+      </SpectrogramProvider>
+    );
+    const view = render(ui('magma'));
+    await act(async () => {});
+    await register(registration());
+    view.rerender(ui('grayscale'));
+    await act(async () => {});
+    view.rerender(ui());
+    await act(async () => {});
+    expect(luts()).toEqual(
+      (['magma', 'grayscale', 'viridis'] as const).map((map) => getColorMap(map))
+    );
   });
 
   it('lets go of the settings of a track that is gone', async () => {

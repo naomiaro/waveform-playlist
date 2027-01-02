@@ -339,7 +339,7 @@ describe('SpectrogramOrchestrator — tier-aware render', () => {
     expect(count).toBe(2);
   });
 
-  it('setConfig clears readyDispatched so the next render re-emits viewport-ready', async () => {
+  it('setConfig with another look: viewport-ready comes again', async () => {
     const readyEvents: string[] = [];
     orch.addEventListener('viewport-ready', (e: Event) => {
       readyEvents.push((e as CustomEvent).detail.trackId);
@@ -361,13 +361,13 @@ describe('SpectrogramOrchestrator — tier-aware render', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(readyEvents).toEqual(['t1']);
 
-    // setConfig bumps generation and clears readyDispatched — should re-fire
+    // Another look: drawn again, and told of again
     orch.setConfig({ fftSize: 4096, frequencyScale: 'mel' });
     await new Promise((r) => setTimeout(r, 20));
     expect(readyEvents).toEqual(['t1', 't1']);
   });
 
-  it('setColorMap clears readyDispatched so the next render re-emits viewport-ready', async () => {
+  it('setColorMap with another look: viewport-ready comes again', async () => {
     const readyEvents: string[] = [];
     orch.addEventListener('viewport-ready', (e: Event) => {
       readyEvents.push((e as CustomEvent).detail.trackId);
@@ -390,7 +390,7 @@ describe('SpectrogramOrchestrator — tier-aware render', () => {
 
   it('dispose() during in-flight render bails before pool.renderChunks runs on terminated pool', async () => {
     // Deferred-resolve mock for computeFFT so we can dispose between
-    // computeFFT and the post-await `this.disposed` check in renderGroup.
+    // computeFFT and the `disposed` check after it in drawOnce.
     let resolveComputeFFT: ((v: { cacheKey: string }) => void) | undefined;
     mockPool.computeFFT.mockImplementationOnce(
       () =>

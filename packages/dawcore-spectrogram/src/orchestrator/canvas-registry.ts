@@ -1,10 +1,13 @@
 import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 import type { ClipId, ClipSegment, TrackId } from '@waveform-playlist/core';
 import type { CanvasRegistration, ClipPart } from './registrations';
-import type { CanvasMeta, ViewportBounds } from './viewport-classify';
+import type { ViewportBounds } from './viewport-tiers';
 
 /** A registered canvas. What its registration can give anew is read at each use. */
-export interface CanvasEntry extends CanvasMeta {
+export interface CanvasEntry {
+  readonly canvasId: string;
+  readonly globalPixelOffset: number;
+  readonly widthPx: number;
   readonly clipId: ClipId;
   readonly trackId: TrackId;
   readonly channelIndex: number;

@@ -5,7 +5,7 @@ import type {
   SpectrogramConfig,
   TrackId,
 } from '@waveform-playlist/core';
-import type { ViewportBounds } from './viewport-classify';
+import type { ViewportBounds } from './viewport-tiers';
 
 export interface SpectrogramOrchestratorOptions {
   readonly workerFactory: () => Worker;
@@ -84,9 +84,10 @@ export interface CanvasRegistration {
   /**
    * The stretches of the clip, each drawn at a zoom of its own: a clip under a
    * tempo that changes inside it. Their positions are seconds from the clip's
-   * start, their pixels the clip's, chunk 0 starting at 0. Read at
-   * registration, the same for every canvas of a channel. Omitted: one zoom,
-   * the viewport's `samplesPerPixel`.
+   * start, their pixels the clip's, chunk 0 starting at 0. Read at each draw:
+   * it can be a getter, for canvases that come before the audio. One list for all
+   * the canvases of a clip: those with another are drawn by themselves. Omitted:
+   * one zoom, the viewport's `samplesPerPixel`.
    */
   readonly segments?: readonly ClipSegment[];
   /** Called once, when the worker has first drawn this canvas. */

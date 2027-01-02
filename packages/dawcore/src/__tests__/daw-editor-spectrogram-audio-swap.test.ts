@@ -185,15 +185,15 @@ describe('<daw-editor>: a clip whose audio is replaced under the same id', () =>
     editor.updateTrack('app-track', { renderMode: 'spectrogram' });
     await settle(editor);
     await tick(5);
-    // Fixture guard: the app's clip was handed over.
-    expect(registered).toEqual(['app-clip']);
-    registered.length = 0;
+    // The app's clip is there, on the audio the workers have from the clip before it.
+    expect([...orchestrator.held.keys()]).toEqual(['app-clip']);
+    expect(registered).toEqual([]);
 
     editor.arrangement = createArrangement({ tracks: first.getTracks() });
     await settle(editor);
     await tick(5);
 
-    // The orchestrator still holds them (daw-editor-spectrogram-release.test.ts).
+    expect([...orchestrator.held.keys()]).toEqual(['app-clip']);
     expect(registered).toEqual([]);
   });
 

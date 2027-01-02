@@ -46,9 +46,6 @@ export function syncTracks(
 
 /** Tells the orchestrator the clips there are; it draws again what looks different. */
 export function syncClips(orchestrator: SpectrogramOrchestrator, { clips }: Places): void {
-  for (const clipId of orchestrator.registeredClipIds()) {
-    if (!clips.get(clipId)?.clip.audioBuffer) orchestrator.unregisterClip(clipId);
-  }
   for (const [clipId, { clip, trackId }] of clips) {
     const { audioBuffer } = clip;
     if (!audioBuffer) continue;
@@ -64,6 +61,10 @@ export function syncClips(orchestrator: SpectrogramOrchestrator, { clips }: Plac
       sampleRate: audioBuffer.sampleRate,
       ...clipSourceSamples(clip, audioBuffer.sampleRate),
     });
+  }
+  // After the others: audio that passes to another clip stays in the workers.
+  for (const clipId of orchestrator.registeredClipIds()) {
+    if (!clips.get(clipId)?.clip.audioBuffer) orchestrator.unregisterClip(clipId);
   }
 }
 

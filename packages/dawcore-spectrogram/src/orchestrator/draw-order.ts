@@ -2,9 +2,7 @@ import type { ClipId, TrackId } from '@waveform-playlist/core';
 import type { CanvasEntry } from './canvas-registry';
 import { groupContiguousChunks } from './chunk-grouping';
 import type { ClipPart } from './registrations';
-import { tierOf, type ClassifiedTiers, type ViewportBounds } from './viewport-classify';
-
-export type Tier = keyof ClassifiedTiers<CanvasEntry>;
+import { tierOf, type Tier, type ViewportBounds } from './viewport-tiers';
 
 type Views = Map<CanvasEntry['viewBounds'], ViewportBounds>;
 

@@ -25,12 +25,7 @@ export type {
 } from './worker';
 
 // Orchestrator
-export {
-  SpectrogramOrchestrator,
-  ColorLUTCache,
-  classifyViewport,
-  groupContiguousChunks,
-} from './orchestrator';
+export { SpectrogramOrchestrator, ColorLUTCache, groupContiguousChunks } from './orchestrator';
 export type {
   SpectrogramOrchestratorOptions,
   SpectrogramTrackSettings,
@@ -38,8 +33,6 @@ export type {
   CanvasRegistration,
   ViewportState,
   ViewportReadyDetail,
-  CanvasMeta,
   ViewportBounds,
-  ClassifiedTiers,
   ChunkLike,
 } from './orchestrator';

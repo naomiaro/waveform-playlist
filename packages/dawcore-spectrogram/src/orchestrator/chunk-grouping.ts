@@ -5,7 +5,7 @@ export interface ChunkLike {
 /**
  * Group a list of chunks into runs of contiguous chunk indices.
  *
- * Sorts input first (input may be non-monotonic from viewport classification).
+ * Sorts input first (the canvases of a clip can register in any order).
  * Returns groups in ascending chunk-index order. Several chunks can have one index:
  * those of the channels of a clip.
  *

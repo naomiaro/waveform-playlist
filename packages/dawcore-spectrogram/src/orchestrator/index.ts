@@ -7,8 +7,7 @@ export type {
   ViewportState,
 } from './registrations';
 export type { ViewportReadyDetail } from './events';
-export { classifyViewport } from './viewport-classify';
-export type { CanvasMeta, ViewportBounds, ClassifiedTiers } from './viewport-classify';
+export type { ViewportBounds } from './viewport-tiers';
 export { groupContiguousChunks } from './chunk-grouping';
 export type { ChunkLike } from './chunk-grouping';
 export { ColorLUTCache } from './color-lut-cache';

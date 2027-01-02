@@ -1,23 +1,24 @@
-// Small groups of one tier go to the worker together, as many frames as it computes
-// before it looks whether to stop.
+// Small groups of one tier go to the worker together, as long as they are little work.
 import { afterEach, expect, it, vi } from 'vitest';
-import { FRAMES_PER_YIELD, MAX_CACHED_FFTS } from '../src/computation/workerLimits';
+import type { SpectrogramConfig } from '@waveform-playlist/core';
+import { MAX_CACHED_FFTS } from '../src/computation/workerLimits';
+import { workOf, WORK_AT_ONCE } from '../src/orchestrator/group-requests';
 import { SpectrogramAbortError } from '../src/worker';
 import { clipOfAudio, makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
 
 const SAMPLES = 9600;
 
 /** One clip of 9600 samples on a track of its own at each place, in px. */
-function setup(lefts: Record<string, number>, hopSize = 96) {
-  const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256, hopSize });
-  const held: Array<{ clipId: string; frames: number; answer(): void; fail(e: Error): void }> = [];
+function setup(lefts: Record<string, number>, config: SpectrogramConfig = {}) {
+  const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256, hopSize: 96, ...config });
+  const held: Array<{ clipId: string; work: number; answer(): void; fail(e: Error): void }> = [];
   mockPool.computeFFT.mockImplementation(
-    ({ clipId, sampleRange: { start, end } }) =>
+    (request) =>
       new Promise((resolve, reject) =>
         held.push({
-          clipId: clipOfAudio(orch, clipId)!,
-          frames: (end - start) / hopSize,
-          answer: () => resolve({ cacheKey: clipId }),
+          clipId: clipOfAudio(orch, request.clipId)!,
+          work: workOf(request),
+          answer: () => resolve({ cacheKey: request.clipId }),
           fail: reject,
         })
       )
@@ -82,14 +83,15 @@ it('go eight at once, half of what the worker keeps', async () => {
   expect(under()).toEqual(['c8', 'c9']);
 });
 
-it('together are no more frames than the worker computes before it looks whether to stop', async () => {
-  const { held, under, answerAll } = setup(places(5, 0), 12);
+it('together are no more work than goes at once', async () => {
+  const { held, under, answerAll } = setup(places(5, 0), { hopSize: 12 });
   await settle();
-  const frames = held.map((fft) => fft.frames);
-  const all = frames.reduce((sum, n) => sum + n, 0);
-  expect(all).toBeLessThanOrEqual(FRAMES_PER_YIELD);
+  const works = held.map((fft) => fft.work);
+  const all = works.reduce((sum, n) => sum + n, 0);
+  expect(works.length).toBeGreaterThan(1);
+  expect(all).toBeLessThanOrEqual(WORK_AT_ONCE);
   // And one more would be.
-  expect(all + frames[0]).toBeGreaterThan(FRAMES_PER_YIELD);
+  expect(all + works[0]).toBeGreaterThan(WORK_AT_ONCE);
   const inOrder: string[] = [];
   while (held.length > 0) {
     inOrder.push(...under());
@@ -98,11 +100,22 @@ it('together are no more frames than the worker computes before it looks whether
   expect(inOrder).toEqual(['c0', 'c1', 'c2', 'c3', 'c4']);
 });
 
-it('a large group goes alone, and no other comes with it', async () => {
-  const { held, under } = setup(places(2, 0), 4);
+it.each<[string, SpectrogramConfig]>([
+  ['many frames', { hopSize: 2 }],
+  ['few frames of large FFTs', { fftSize: 8192, hopSize: 256, zeroPaddingFactor: 4 }],
+])('a group of %s goes alone, and no other comes with it', async (_, config) => {
+  const { held, under } = setup(places(2, 0), config);
   await settle();
   expect(under()).toEqual(['c0']);
-  expect(held[0].frames).toBeGreaterThan(FRAMES_PER_YIELD);
+  expect(held[0].work).toBeGreaterThan(WORK_AT_ONCE);
+});
+
+it('the work is the frames by the steps of an FFT, its zero padding included', () => {
+  const of = (config: SpectrogramConfig) =>
+    workOf({ config, sampleRange: { start: 1000, end: 11_240 } } as Parameters<typeof workOf>[0]);
+  expect(of({ fftSize: 1024, hopSize: 256, zeroPaddingFactor: 1 })).toBe(40 * 1024 * 10);
+  expect(of({ fftSize: 1024, zeroPaddingFactor: 4 })).toBe(40 * 4096 * 12);
+  expect(of({})).toBe(20 * 4096 * 12);
 });
 
 it('what is on screen does not wait for what is not', async () => {

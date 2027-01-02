@@ -198,6 +198,16 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     expect(orchestrator.unknown).toEqual([]);
   });
 
+  it('a clip replaced by one with another id on its audio sends no audio', async () => {
+    const { editor, t1, A } = await twoTracks('A', 'B');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    editor._arrangement.updateTrack(t1.id, (t: any) => ({ ...t, clips: [{ ...A, id: 'C' }] }));
+    await settle(editor);
+    expect(Object.keys(heldParts())).toEqual(['C']);
+    expect(orchestrator.registered).toEqual([]);
+    expect(orchestrator.released).toEqual(['A']);
+  });
+
   it('a trim, a slip and a split give the part the clip plays, without its audio again', async () => {
     const { editor, t1, A } = await twoTracks('A', '');
     orchestrator.registered.length = 0;

@@ -12,7 +12,7 @@ import type { TrackStyle } from './track-styles';
 
 /**
  * What a group of canvases is drawn from. `globalPixelOffset` is TIMELINE-absolute
- * (viewport classification needs scroll-pixel space), and the sample math here needs
+ * (where a canvas is in the view needs scroll-pixel space), and the sample math here needs
  * CLIP-RELATIVE pixels: chunk k starts at clip pixel k * MAX_CANVAS_WIDTH by the
  * chunked-canvas layout contract. Mixing the spaces shifts the FFT range by the
  * clip's timeline position (#554).
@@ -54,10 +54,18 @@ export function fftRequest(
   };
 }
 
-/** How many frames the worker computes for a request. */
-export function framesOf({ config, sampleRange }: SpectrogramWorkerFFTParams): number {
+/**
+ * How much work one wait for the worker may be, in the unit of `workOf`: about what 2000
+ * frames of 512 points are, or 40 of 32,768.
+ */
+export const WORK_AT_ONCE = 10_000_000;
+
+/** What a request costs the worker: its frames, each an FFT of n points with n log2 n steps. */
+export function workOf({ config, sampleRange }: SpectrogramWorkerFFTParams): number {
   const { start, end } = sampleRange!;
-  return (end - start) / (config.hopSize ?? (config.fftSize ?? SPECTROGRAM_DEFAULTS.fftSize) / 4);
+  const fftSize = config.fftSize ?? SPECTROGRAM_DEFAULTS.fftSize;
+  const points = fftSize * (config.zeroPaddingFactor ?? SPECTROGRAM_DEFAULTS.zeroPaddingFactor);
+  return ((end - start) / (config.hopSize ?? fftSize / 4)) * points * Math.log2(points);
 }
 
 /** The draw of the canvases of one channel. */

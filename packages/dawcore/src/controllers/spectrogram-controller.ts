@@ -88,10 +88,11 @@ export class SpectrogramController implements ReactiveController {
    * already costs nothing, so this is called at each change of the tracks.
    */
   syncClips(clips: ReadonlyMap<ClipId, ClipRegistration>): void {
+    clips.forEach((clip) => this.ensureOrchestrator().registerClip(clip));
+    // After the others: audio that passes to another clip stays in the workers.
     for (const clipId of this.orchestrator?.registeredClipIds() ?? []) {
       if (!clips.has(clipId)) this.orchestrator!.unregisterClip(clipId);
     }
-    clips.forEach((clip) => this.ensureOrchestrator().registerClip(clip));
   }
 
   registerCanvas(reg: CanvasRegistration): void {

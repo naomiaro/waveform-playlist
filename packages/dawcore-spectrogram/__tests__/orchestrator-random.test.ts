@@ -1,6 +1,7 @@
 // Random steps of an editor: whatever happens in between, each canvas that is registered
 // at the end shows its clip's audio, its track's look and the scale there are then, each
-// of them was told that it is drawn, and each track that it is ready.
+// of them was told that it is drawn, and each track that it is ready. And nothing is kept
+// of a canvas that is gone.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SpectrogramAbortError } from '../src/worker';
 import type { ColorMapValue } from '@waveform-playlist/core';
@@ -227,6 +228,12 @@ async function play(seed: number): Promise<unknown[]> {
     if (told !== 1) wrong.push({ seed, id, told });
     if (!ready.has(trackId)) wrong.push({ seed, id, notReady: trackId });
   }
+  type Kept = Pick<Set<{ canvasId: string }>, 'keys'>;
+  const { done, shown, waiting, failed } = orch as unknown as Record<string, Kept>;
+  const ids = (from: Kept) => Array.from(from.keys(), (c) => c.canvasId).sort();
+  const kept = String([ids(done), ids(shown), ids(waiting), ids(failed)]);
+  const registered = [...canvases.keys()].sort();
+  if (kept !== String([registered, registered, [], []])) wrong.push({ seed, kept });
   const before = mockPool.computeFFT.mock.calls.length;
   look();
   await tick();
