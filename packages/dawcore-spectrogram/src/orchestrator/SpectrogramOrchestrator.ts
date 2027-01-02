@@ -1,10 +1,4 @@
-import type {
-  ClipSegment,
-  SpectrogramConfig,
-  ColorMapValue,
-  ClipId,
-  TrackId,
-} from '@waveform-playlist/core';
+import type { SpectrogramConfig, ColorMapValue, ClipId, TrackId } from '@waveform-playlist/core';
 import {
   SPECTROGRAM_DEFAULTS,
   DEFAULT_SPECTROGRAM_COLOR_MAP,
@@ -15,85 +9,22 @@ import {
 } from '@waveform-playlist/core';
 import { SpectrogramAbortError } from '../worker';
 import { createReportingWorkerPool } from '../worker/createSpectrogramWorkerPool';
-import { clipErrorAction } from './render-rules';
+import { clipErrorAction, drawHoldsUpScreen } from './render-rules';
 import type { ReportingWorkerApi } from '../worker/createSpectrogramWorker';
 import { computePaddedFftRange } from '../computation/fftSampleRange';
 import { segmentSampleAt } from '../computation/segmentSamples';
 import { ColorLUTCache } from './color-lut-cache';
-import { classifyViewport, type CanvasMeta, type ViewportBounds } from './viewport-classify';
-import { groupRenderableChunks } from './chunk-grouping';
-
-export interface SpectrogramOrchestratorOptions {
-  readonly workerFactory: () => Worker;
-  readonly workerPoolSize?: number;
-  readonly config: SpectrogramConfig;
-  readonly colorMap?: ColorMapValue;
-  readonly devicePixelRatio?: number;
-}
-
-/** How one track is drawn, where it is not as `setConfig` and `setColorMap` say. */
-export interface SpectrogramTrackSettings {
-  /** The fields it gives count for this track; the others come from the shared config. */
-  readonly config?: SpectrogramConfig | null;
-  readonly colorMap?: ColorMapValue | null;
-}
-
-export interface ClipRegistration {
-  readonly clipId: ClipId;
-  readonly trackId: TrackId;
-  readonly channelData: ReadonlyArray<Float32Array>;
-  readonly sampleRate: number;
-  readonly durationSamples: number;
-  readonly offsetSamples: number;
-}
-
-export interface CanvasRegistration {
-  readonly canvasId: string;
-  readonly canvas: OffscreenCanvas;
-  readonly clipId: ClipId;
-  readonly trackId: TrackId;
-  readonly channelIndex: number;
-  readonly chunkIndex: number;
-  /**
-   * TIMELINE-absolute pixel where this chunk starts. Layout contract: every
-   * canvas of a clip must satisfy
-   * `globalPixelOffset === clipOriginPx + chunkIndex * MAX_CANVAS_WIDTH` —
-   * renderGroup's clip-relative sample math depends on it (#554), and
-   * registerCanvas warns when a registration violates it.
-   */
-  readonly globalPixelOffset: number;
-  readonly widthPx: number;
-  readonly heightPx: number;
-  /**
-   * Set when the caller draws the clip with one channel: the FFT is then the
-   * mono mix of every channel of the clip's audio, not this canvas's channel
-   * alone. `<daw-editor>` sets it from core's `drawnChannelCount`. Defaults to
-   * false.
-   */
-  readonly mono?: boolean;
-  /**
-   * The stretches of the clip, each drawn at a zoom of its own: a clip under a
-   * tempo that changes inside it. Their positions are seconds from the clip's
-   * start, their pixels the clip's, chunk 0 starting at 0. Read at
-   * registration, the same for every canvas of a channel. Omitted: one zoom,
-   * the viewport's `samplesPerPixel`.
-   */
-  readonly segments?: readonly ClipSegment[];
-  /** Called once, when the worker has first drawn this canvas. */
-  readonly onDrawn?: () => void;
-}
-
-export interface ViewportState extends ViewportBounds {
-  readonly samplesPerPixel: number;
-  /**
-   * The rate `samplesPerPixel` is expressed in (the editor's adapter
-   * AudioContext rate). Optional: when absent, pixel-derived sample positions
-   * are taken to already be in each clip's buffer rate.
-   */
-  readonly sampleRate?: number;
-}
-
-type ClipPart = Pick<ClipRegistration, 'offsetSamples' | 'durationSamples'>;
+import { firstGroup, isSameBounds, lookAt } from './draw-order';
+import type { CanvasEntry, ClipPart, Look, Tier } from './draw-order';
+import type {
+  CanvasRegistration,
+  ClipRegistration,
+  SpectrogramOrchestratorOptions,
+  SpectrogramTrackSettings,
+  ViewportState,
+} from './registrations';
+import { isSameScale } from './registrations';
+import { classifyViewport } from './viewport-classify';
 
 interface ClipEntry {
   trackId: TrackId;
@@ -103,21 +34,8 @@ interface ClipEntry {
   offsetSamples: number;
 }
 
-interface CanvasEntry extends CanvasMeta {
-  clipId: ClipId;
-  trackId: TrackId;
-  channelIndex: number;
-  chunkIndex: number;
-  heightPx: number;
-  mono: boolean;
-  segments?: readonly ClipSegment[];
-  /** The part the clip had when the canvas registered; none: the clip's own. */
-  part?: ClipPart;
-  /** Its clip was unregistered: the canvas goes too, and nothing is missing. */
-  isClipRemoved?: boolean;
-  /** Set until it has been called. */
-  onDrawn?: () => void;
-}
+/** How long the pass waits for what is on screen to be handed over: a hidden page has no frames. */
+const HANDOVER_LIMIT_MS = 100;
 
 export class SpectrogramOrchestrator extends EventTarget {
   protected pool: ReportingWorkerApi;
@@ -128,22 +46,39 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected clips = new Map<ClipId, ClipEntry>();
   protected canvases = new Map<string, CanvasEntry>();
   protected viewport: ViewportState | null = null;
+  // The values the bounds had in the latest `setViewport`: the object can be the
+  // caller's own, written over before the next call.
+  protected viewportValues: ViewportState | null = null;
   protected generation = 0;
   protected colorLUT = new ColorLUTCache();
   protected disposed = false;
   protected renderInFlight = false;
   protected renderQueued = false;
-  // Timeline origin (globalPixelOffset - chunkIndex * MAX_CANVAS_WIDTH) of each
-  // channel of a clip, with a live canvas count — used to detect
-  // layout-contract violations. Per channel: while a clip is trimmed, one
-  // channel can have its new canvases before the other. The origin resets once
-  // all canvases of the channel unregister, so a moved clip re-registering at
-  // a new position doesn't false-positive.
-  protected clipOrigins = new Map<string, { originPx: number; canvasCount: number }>();
+  // The registered canvases of each channel of a clip: a new one is held
+  // against the first, to detect layout-contract violations. Per channel: while
+  // a clip is trimmed, one channel can have its new canvases before the other.
+  protected channelCanvases = new Map<string, Set<CanvasEntry>>();
+  // The canvases the pass under way has still to begin, and those it draws now.
+  protected waiting = new Set<CanvasEntry>();
+  protected drawing: readonly CanvasEntry[] | null = null;
+  protected onShown: (() => void) | null = null;
+  // Ends the wait for an idle page.
+  protected wake: (() => void) | null = null;
+  // Worked out when first asked for after a change of a place, of what is
+  // registered or of the bounds: for every draw anew it would grow with the
+  // square of the canvases.
+  protected look: Look | null = null;
+  // The canvases drawn with the look and the zoom there are now, and those with
+  // nothing to draw. A pass leaves them out, so that one begun by a move or a
+  // scroll goes on where the last one was.
+  protected done = new Set<CanvasEntry>();
+  // Those of `done` that the browser has: a worker hands a canvas over a while
+  // after it has drawn it, and later still when it computes meanwhile.
+  protected shown = new Set<CanvasEntry>();
   // Tracks which trackIds have already emitted `viewport-ready` for the
-  // current generation. Cleared on every generation bump (setViewport with a
+  // current look and view. Cleared when one of them changes (setViewport with a
   // real change, setConfig, setColorMap, setTrackSettings, setDevicePixelRatio)
-  // AND in dispose().
+  // AND in dispose(), not for a move.
   // Without this, every render — including those triggered by late
   // `registerCanvas` calls during track-by-track loading — would re-fire the
   // event for every track in the canvas map (N×N-ish ascending fan-in:
@@ -173,22 +108,17 @@ export class SpectrogramOrchestrator extends EventTarget {
       offsetSamples: reg.offsetSamples,
     });
     this.pool.registerAudioData(reg.clipId, channelData, reg.sampleRate);
-    for (const canvas of this.canvases.values()) {
-      if (canvas.clipId === reg.clipId) canvas.part = undefined;
+    // Drawn again from this audio, also those that registered BEFORE it came
+    // (race during track-by-track loading), which renderGroup left black.
+    const canvases = [...this.canvases.values()].filter(({ clipId }) => clipId === reg.clipId);
+    for (const canvas of canvases) {
+      canvas.part = undefined;
+      this.done.delete(canvas);
+      this.shown.delete(canvas);
+      this.waiting.add(canvas);
     }
-
-    // If any canvases for this clip were registered BEFORE the clip audio
-    // arrived (race during track-by-track loading), they would have been
-    // left black by renderGroup's missing-clip early-return. Trigger a
-    // render now so they paint.
-    if (this.viewport) {
-      for (const canvas of this.canvases.values()) {
-        if (canvas.clipId === reg.clipId) {
-          this.scheduleRender();
-          break;
-        }
-      }
-    }
+    this.look = null;
+    if (canvases.length > 0) this.scheduleRender();
   }
 
   /**
@@ -251,9 +181,11 @@ export class SpectrogramOrchestrator extends EventTarget {
       );
       return;
     }
-    this.canvases.set(reg.canvasId, {
+    const entry: CanvasEntry = {
       canvasId: reg.canvasId,
-      globalPixelOffset: reg.globalPixelOffset,
+      get globalPixelOffset() {
+        return reg.globalPixelOffset;
+      },
       widthPx: reg.widthPx,
       heightPx: reg.heightPx,
       clipId: reg.clipId,
@@ -263,33 +195,34 @@ export class SpectrogramOrchestrator extends EventTarget {
       mono: reg.mono ?? false,
       segments: reg.segments,
       onDrawn: reg.onDrawn,
-    });
-    const originPx = reg.globalPixelOffset - reg.chunkIndex * MAX_CANVAS_WIDTH;
-    const origin = this.clipOrigins.get(originKey(reg));
-    if (!origin) {
-      this.clipOrigins.set(originKey(reg), { originPx, canvasCount: 1 });
-    } else {
-      origin.canvasCount += 1;
-      if (origin.originPx !== originPx) {
-        console.warn(
-          '[dawcore-spectrogram] registerCanvas: ' +
-            reg.canvasId +
-            ' violates the chunk layout contract (chunk ' +
-            reg.chunkIndex +
-            ' at ' +
-            reg.globalPixelOffset +
-            'px implies clip origin ' +
-            originPx +
-            'px, but other canvases imply ' +
-            origin.originPx +
-            'px) — sample math assumes chunkIndex * ' +
-            MAX_CANVAS_WIDTH +
-            'px and this clip will render shifted audio'
-        );
-      }
+    };
+    this.canvases.set(reg.canvasId, entry);
+    const siblings = this.channelCanvases.get(channelKey(reg)) ?? new Set();
+    this.channelCanvases.set(channelKey(reg), siblings);
+    const [sibling = entry] = siblings;
+    siblings.add(entry);
+    const [originPx, siblingOriginPx] = [originOf(entry), originOf(sibling)];
+    if (siblingOriginPx !== originPx) {
+      console.warn(
+        '[dawcore-spectrogram] registerCanvas: ' +
+          reg.canvasId +
+          ' violates the chunk layout contract (chunk ' +
+          reg.chunkIndex +
+          ' at ' +
+          reg.globalPixelOffset +
+          'px implies clip origin ' +
+          originPx +
+          'px, but other canvases imply ' +
+          siblingOriginPx +
+          'px) — sample math assumes chunkIndex * ' +
+          MAX_CANVAS_WIDTH +
+          'px and this clip will render shifted audio'
+      );
     }
     this.pool.registerCanvas(reg.canvasId, reg.canvas);
-    if (this.viewport) this.scheduleRender();
+    this.waiting.add(entry);
+    this.look = null;
+    this.scheduleRender();
   }
 
   unregisterCanvas(canvasId: string): void {
@@ -300,14 +233,24 @@ export class SpectrogramOrchestrator extends EventTarget {
       return;
     }
     this.canvases.delete(canvasId);
-    const origin = this.clipOrigins.get(originKey(entry));
-    if (origin) {
-      origin.canvasCount -= 1;
-      if (origin.canvasCount <= 0) this.clipOrigins.delete(originKey(entry));
-    }
+    this.waiting.delete(entry);
+    this.done.delete(entry);
+    this.shown.delete(entry);
+    this.look = null;
+    const siblings = this.channelCanvases.get(channelKey(entry));
+    siblings?.delete(entry);
+    if (siblings?.size === 0) this.channelCanvases.delete(channelKey(entry));
     this.pool.unregisterCanvas(canvasId);
   }
 
+  /**
+   * What is on screen. Another zoom or rate draws every canvas again. Another
+   * range draws none again, and tells of each track again when it is ready. Work
+   * that holds up the screen stops, also with the same range: call it after a
+   * clip has moved too, and on each scroll event. With getters the order follows
+   * a scroll by itself, but a computation under way off screen is stopped only by
+   * this call.
+   */
   setViewport(state: ViewportState): void {
     if (this.disposed) return;
     if (
@@ -325,10 +268,30 @@ export class SpectrogramOrchestrator extends EventTarget {
       );
       return;
     }
-    if (this.viewport && viewportsEqual(this.viewport, state)) return;
-    this.bumpGenerationAndAbortStale();
-    this.viewport = state;
-    this.scheduleRender();
+    const { viewport: old, viewportValues: before } = this;
+    const values = { ...state };
+    this.look = null;
+    if (!old || !before || !isSameScale(before, values)) {
+      this.bumpGenerationAndAbortStale();
+      this.viewport = state;
+      this.viewportValues = values;
+      this.scheduleRender();
+      return;
+    }
+    const isSameRange =
+      old.visibleStartPx === state.visibleStartPx &&
+      old.visibleEndPx === state.visibleEndPx &&
+      before.bufferStartPx === values.bufferStartPx &&
+      before.bufferEndPx === values.bufferEndPx;
+    if (!isSameRange) {
+      this.viewport = state;
+      this.viewportValues = values;
+      this.readyDispatched.clear();
+    }
+    const isHeldUp = this.putScreenFirst();
+    if (isHeldUp || !isSameRange) this.scheduleRender();
+    // Elements that follow a move of their own can do so just after this call.
+    this.look = null;
   }
 
   /** The config of every track, for the fields a track does not give itself (`setTrackSettings`). */
@@ -380,6 +343,15 @@ export class SpectrogramOrchestrator extends EventTarget {
     this.scheduleRender();
   }
 
+  /** Starts a new generation for another look or zoom: every canvas is drawn again. */
+  protected bumpGenerationAndAbortStale(): void {
+    this.readyDispatched.clear();
+    this.done.clear();
+    // Another set: what the worker hands over from now on can be of the old look.
+    this.shown = new Set();
+    this.abortPass();
+  }
+
   /**
    * Start a new render generation and cancel in-flight work from older ones.
    *
@@ -387,10 +359,35 @@ export class SpectrogramOrchestrator extends EventTarget {
    * the abort message must carry the NEW generation — passing the previous
    * one leaves its in-flight FFTs running to completion (#555).
    */
-  protected bumpGenerationAndAbortStale(): void {
+  protected abortPass(): void {
+    this.onShown?.();
+    this.wake?.();
     this.generation += 1;
-    this.readyDispatched.clear();
+    this.drawing = null;
     this.pool.abortGeneration(this.generation);
+  }
+
+  /** Whether to stop the draw under way for a canvas on screen (`drawHoldsUpScreen`). */
+  protected isScreenHeldUp(): boolean {
+    if (!this.viewport || !this.drawing) return false;
+    const group = this.drawing.filter((c) => this.canvases.get(c.canvasId) === c);
+    const { viewport, remaining } = classifyViewport(group, { ...this.viewport });
+    return drawHoldsUpScreen({
+      isOnScreen: viewport.length > 0,
+      isBeyondBuffer: remaining.length > 0,
+      isScreenWaiting: this.nextGroup()?.tier === 'viewport',
+    });
+  }
+
+  /**
+   * After a change of what is on screen: stops the draw under way, which is true
+   * then, or the wait for an idle page.
+   */
+  protected putScreenFirst(): boolean {
+    const isHeldUp = this.isScreenHeldUp();
+    if (isHeldUp) this.abortPass();
+    else if (this.wake && this.nextGroup()?.tier !== 'remaining') this.wake();
+    return isHeldUp;
   }
 
   dispose(): void {
@@ -398,9 +395,15 @@ export class SpectrogramOrchestrator extends EventTarget {
     this.disposed = true;
     this.clips.clear();
     this.canvases.clear();
-    this.clipOrigins.clear();
+    this.channelCanvases.clear();
+    this.waiting.clear();
+    this.drawing = null;
+    this.done.clear();
+    this.shown.clear();
+    this.look = null;
     this.trackSettings.clear();
     this.viewport = null;
+    this.viewportValues = null;
     this.colorLUT.clear();
     this.readyDispatched.clear();
     this.pool.terminate();
@@ -416,6 +419,8 @@ export class SpectrogramOrchestrator extends EventTarget {
     if (!this.viewport) return;
     if (this.renderInFlight) {
       this.renderQueued = true;
+      // After all the canvases that register in one task.
+      queueMicrotask(() => this.putScreenFirst());
       return;
     }
     this.renderInFlight = true;
@@ -443,87 +448,159 @@ export class SpectrogramOrchestrator extends EventTarget {
     }
   }
 
+  /**
+   * Draws the canvases that are not drawn yet, over all the clips of all tracks:
+   * those on screen first, then the buffer's, then the rest while the page is
+   * idle. What comes next is looked up before each draw, so a clip that moves
+   * and a canvas that registers meanwhile get their place.
+   */
   protected async runRender(generation: number): Promise<void> {
-    if (this.disposed) return;
-    const viewport = this.viewport;
-    if (!viewport) return;
+    if (this.disposed || !this.viewport) return;
+    const isOver = () => this.generation !== generation || this.disposed;
+    this.waiting = new Set([...this.canvases.values()].filter((c) => !this.done.has(c)));
+    this.look = null;
+    const told = new Set<string>();
+    let handingOver: readonly CanvasEntry[] = [];
 
-    const canvasesByTrack = new Map<TrackId, CanvasEntry[]>();
-    for (const c of this.canvases.values()) {
-      const list = canvasesByTrack.get(c.trackId) ?? [];
-      list.push(c);
-      canvasesByTrack.set(c.trackId, list);
-    }
-
-    for (const [trackId, trackCanvases] of canvasesByTrack) {
-      try {
-        const tiers = classifyViewport(trackCanvases, viewport);
-        // Phase 1a: viewport tier — render synchronously (priority)
-        const viewportDrawn = await this.renderTier(tiers.viewport, generation, viewport);
-        if (this.generation !== generation || this.disposed) return;
-        // A group whose computation was dropped while another pass is queued
-        // is drawn by that pass: the track is ready then (#928).
-        if (viewportDrawn && !this.readyDispatched.has(trackId)) {
-          this.readyDispatched.add(trackId);
-          this.dispatchEvent(
-            new CustomEvent('viewport-ready', { detail: { trackId, generation } })
-          );
-        }
-        // Phase 1b: buffer tier
-        await this.renderTier(tiers.buffer, generation, viewport);
-        if (this.generation !== generation || this.disposed) return;
-        // Phase 2: remaining — yield via requestIdleCallback
-        await this.renderRemainingViaIdle(tiers.remaining, generation, viewport);
-      } catch (err) {
-        if (this.generation !== generation || this.disposed) return;
-        if (err instanceof SpectrogramAbortError) {
-          // Not an error. A changed generation returned above, and renderGroup
-          // skips a group whose computation was dropped (#928), so this is a
-          // fallback: go on with the next track.
-          continue;
-        }
-        const error = err instanceof Error ? err : new Error(String(err));
-        console.warn(
-          '[dawcore-spectrogram] render failed for track ' +
-            trackId +
-            ' (generation ' +
-            generation +
-            '): ' +
-            error.message
-        );
-        this.dispatchEvent(
-          new CustomEvent('viewport-error', {
-            detail: { trackId, generation, error },
-          })
-        );
-        // Continue to next track — one failure doesn't break siblings.
+    for (;;) {
+      this.reportReady();
+      // A listener of the event can change the look, too.
+      if (isOver()) return;
+      let next = this.nextGroup();
+      const isWaitOver = handingOver.every((c) => this.shown.has(c));
+      if (next && next.tier !== 'viewport' && (!isWaitOver || next.tier === 'remaining')) {
+        if (!isWaitOver) await this.untilHandedOver();
+        handingOver = [];
+        if (next.tier === 'remaining') await this.yieldUntilIdle();
+        if (isOver()) return;
+        next = this.nextGroup();
       }
+      if (!next) return;
+      const { tier, group } = next;
+      for (const canvas of group) this.waiting.delete(canvas);
+      this.drawing = group;
+      if (tier === 'viewport') handingOver = group;
+      try {
+        const hasNothing = await this.renderGroup(group, generation, this.viewport);
+        if (hasNothing && !isOver()) {
+          this.markDone(group);
+          this.markShown(group);
+        }
+      } catch (err) {
+        if (isOver()) return;
+        this.reportFailure(err, group[0], tier, told);
+        handingOver = [];
+      }
+      if (isOver()) return;
+      this.drawing = null;
     }
   }
 
-  /** Renders the tier's groups; false when a group waits for a render already scheduled. */
-  protected async renderTier(
-    canvases: CanvasEntry[],
-    generation: number,
-    viewport: ViewportState
-  ): Promise<boolean> {
-    let drawn = true;
-    if (canvases.length === 0) return drawn;
-    const groups = renderGroups(canvases, this.clips);
-    for (const group of groups) {
-      if (this.generation !== generation || this.disposed) return drawn;
-      if (!(await this.renderGroup(group, generation, viewport))) drawn = false;
+  protected markDone(canvases: readonly CanvasEntry[]): void {
+    for (const c of canvases) if (this.canvases.get(c.canvasId) === c) this.done.add(c);
+  }
+
+  /** The browser has these canvases, or there is nothing to draw on them. */
+  protected markShown(canvases: readonly CanvasEntry[]): void {
+    for (const canvas of canvases) {
+      if (this.canvases.get(canvas.canvasId) !== canvas) continue;
+      this.shown.add(canvas);
+      this.look?.awaited.get(canvas.trackId)?.delete(canvas);
     }
-    return drawn;
+    this.onShown?.();
   }
 
   /**
-   * Renders one group. Returns false when its computation was dropped, or its
-   * clip was replaced before the draw found the cache empty, and another pass
-   * is queued (registerClip queues one for a clip registered again meanwhile
-   * that still has canvases, #928): that pass draws it. The same for canvases
-   * replaced while their FFT ran. True otherwise, also when there is nothing
-   * to draw or nothing will draw it.
+   * Until the browser has what the worker drew last. The worker hands it over in a
+   * frame of its own, for which an FFT begun before would make it wait.
+   */
+  protected untilHandedOver(): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => this.onShown?.(), HANDOVER_LIMIT_MS);
+      this.onShown = () => {
+        clearTimeout(timer);
+        this.onShown = null;
+        resolve();
+      };
+    });
+  }
+
+  /** What the places say now. */
+  protected lookAround(viewport: ViewportState): Look {
+    const { visibleStartPx, visibleEndPx, bufferStartPx, bufferEndPx } = viewport;
+    const bounds = { visibleStartPx, visibleEndPx, bufferStartPx, bufferEndPx };
+    if (this.look && isSameBounds(this.look.bounds, bounds)) return this.look;
+    const untold = [...this.canvases.values()].filter((c) => !this.readyDispatched.has(c.trackId));
+    return (this.look = lookAt(bounds, { waiting: this.waiting, untold, shown: this.shown }));
+  }
+
+  /** The neighbouring chunks of one channel to draw next, and where they are. */
+  protected nextGroup(): { tier: Tier; group: CanvasEntry[] } | null {
+    if (!this.viewport) return null;
+    return firstGroup(this.lookAround(this.viewport), this.waiting, this.clips);
+  }
+
+  /**
+   * Tells of each track once per look and view: when its canvases on screen are
+   * shown, or with none there, those of the buffer.
+   */
+  protected reportReady(): void {
+    const { generation, viewport } = this;
+    if (!viewport) return;
+    const look = this.lookAround(viewport);
+    for (const [trackId, awaited] of look.awaited) {
+      if (awaited.size > 0) continue;
+      look.awaited.delete(trackId);
+      this.readyDispatched.add(trackId);
+      this.dispatchEvent(new CustomEvent('viewport-ready', { detail: { trackId, generation } }));
+      // A listener changed the look or the zoom: another pass tells of the tracks.
+      if (this.generation !== generation) return;
+      // Or the range, or what is registered.
+      if (this.look !== look) return this.reportReady();
+    }
+  }
+
+  /**
+   * The rest of the clip is left in this pass; the other clips go on. Told of
+   * once per track and pass (`told`), on screen or in the buffer, and beyond it.
+   */
+  protected reportFailure(
+    err: unknown,
+    { clipId, trackId }: CanvasEntry,
+    tier: Tier,
+    told: Set<string>
+  ): void {
+    const { generation } = this;
+    for (const canvas of this.waiting) if (canvas.clipId === clipId) this.waiting.delete(canvas);
+    const error = err instanceof Error ? err : new Error(String(err));
+    const key = `${tier === 'remaining'}-${trackId}`;
+    if (told.has(key)) return;
+    told.add(key);
+    if (tier === 'remaining') {
+      console.warn(
+        '[dawcore-spectrogram] remaining-tier render failed for canvas group: ' + error.message
+      );
+      return;
+    }
+    console.warn(
+      '[dawcore-spectrogram] render failed for track ' +
+        trackId +
+        ' (generation ' +
+        generation +
+        '): ' +
+        error.message
+    );
+    this.dispatchEvent(
+      new CustomEvent('viewport-error', { detail: { trackId, generation, error } })
+    );
+  }
+
+  /**
+   * Renders one group. Returns true when there is nothing to draw for it, now or
+   * later: its clip has no audio, or the draw was dropped because the audio went
+   * and no other pass is queued. `registerClip` queues one for a clip registered
+   * again meanwhile that still has canvases (#928), and so does the registration
+   * of canvases that replace others while their FFT runs.
    */
   protected async renderGroup(
     group: CanvasEntry[],
@@ -552,7 +629,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     for (let retried = false; ; retried = true) {
       try {
         const isWhole = await this.renderGroupOnce(group, generation, viewport, clip);
-        return isWhole || !this.renderQueued;
+        return !isWhole && !this.renderQueued;
       } catch (err) {
         const action = clipErrorAction(err, this.generation === generation && !this.disposed);
         if (action === 'end-pass') throw err;
@@ -580,7 +657,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     }
   }
 
-  /** False when a canvas of the group was replaced meanwhile, and so not drawn. */
+  /** False when a canvas of the group, or the clip's audio, was replaced meanwhile. */
   protected async renderGroupOnce(
     group: CanvasEntry[],
     generation: number,
@@ -639,6 +716,7 @@ export class SpectrogramOrchestrator extends EventTarget {
         Float64Array.from({ length: widthPx }, (_, x) => sampleAt(pixelOffsets[i] + x))
       );
     const colorLUT = this.colorLUT.get(settings?.colorMap ?? this.colorMap);
+    const { shown } = this;
     await this.pool.renderChunks(
       {
         cacheKey,
@@ -659,8 +737,19 @@ export class SpectrogramOrchestrator extends EventTarget {
         channelIndex: first.channelIndex,
       },
       generation,
-      () => this.reportDrawn(current)
+      () => {
+        // Of another look or other audio by now: these canvases are drawn again.
+        if (this.shown === shown && this.clips.get(first.clipId) === entry) {
+          this.markShown(current);
+          this.reportReady();
+        }
+        this.reportDrawn(current);
+      }
     );
+    if (this.generation !== generation) return false;
+    // Other audio came while they were drawn: they are drawn again.
+    if (this.clips.get(first.clipId) !== entry) return false;
+    this.markDone(current);
     return current.length === group.length;
   }
 
@@ -678,83 +767,19 @@ export class SpectrogramOrchestrator extends EventTarget {
     }
   }
 
-  protected async renderRemainingViaIdle(
-    canvases: CanvasEntry[],
-    generation: number,
-    viewport: ViewportState
-  ): Promise<void> {
-    if (canvases.length === 0) return;
-    const groups = renderGroups(canvases, this.clips);
-    for (const group of groups) {
-      if (this.generation !== generation || this.disposed) return;
-      await this.yieldUntilIdle();
-      if (this.generation !== generation || this.disposed) return;
-      try {
-        await this.renderGroup(group, generation, viewport);
-      } catch (err) {
-        if (this.generation !== generation || this.disposed) return;
-        if (err instanceof SpectrogramAbortError) return;
-        const error = err instanceof Error ? err : new Error(String(err));
-        console.warn(
-          '[dawcore-spectrogram] remaining-tier render failed for canvas group: ' + error.message
-        );
-        // Continue to next group
-      }
-    }
-  }
-
-  protected yieldUntilIdle(): Promise<void> {
-    return new Promise((resolve) => {
-      if (typeof requestIdleCallback === 'function') {
-        requestIdleCallback(() => resolve());
-      } else {
-        setTimeout(resolve, 0);
-      }
+  protected async yieldUntilIdle(): Promise<void> {
+    await new Promise<void>((resolve) => {
+      this.wake = resolve;
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(() => resolve());
+      else setTimeout(resolve, 0);
     });
+    this.wake = null;
   }
 }
 
-/**
- * The groups drawn together: neighbouring chunks of one channel, made for one
- * part. A canvas without a part of its own has the clip's, which its neighbour
- * was perhaps given when `setClipPart` was called between the two registrations.
- */
-function renderGroups(
-  canvases: readonly CanvasEntry[],
-  clips: ReadonlyMap<ClipId, ClipPart>
-): CanvasEntry[][] {
-  const byPart = new Map<string, CanvasEntry[]>();
-  for (const canvas of canvases) {
-    const part = canvas.part ?? clips.get(canvas.clipId);
-    const key = part ? `${part.offsetSamples}-${part.durationSamples}` : '';
-    byPart.set(key, [...(byPart.get(key) ?? []), canvas]);
-  }
-  return [...byPart.values()].flatMap(groupRenderableChunks);
-}
-
-const originKey = ({ clipId, channelIndex }: Pick<CanvasEntry, 'clipId' | 'channelIndex'>) =>
+const channelKey = ({ clipId, channelIndex }: Pick<CanvasEntry, 'clipId' | 'channelIndex'>) =>
   `${channelIndex}-${clipId}`;
 
-function viewportsEqual(a: ViewportState, b: ViewportState): boolean {
-  return (
-    a.visibleStartPx === b.visibleStartPx &&
-    a.visibleEndPx === b.visibleEndPx &&
-    a.bufferStartPx === b.bufferStartPx &&
-    a.bufferEndPx === b.bufferEndPx &&
-    a.samplesPerPixel === b.samplesPerPixel &&
-    a.sampleRate === b.sampleRate
-  );
-}
-
-// Compile-time guard: any future field added to ViewportState must be added
-// to viewportsEqual or this `satisfies` check will fail.
-const _VIEWPORT_STATE_FIELDS_COVERED_BY_EQUAL = {
-  visibleStartPx: true,
-  visibleEndPx: true,
-  bufferStartPx: true,
-  bufferEndPx: true,
-  samplesPerPixel: true,
-  sampleRate: true,
-} satisfies Record<keyof ViewportState, true>;
-// Mark as used so noUnusedLocals doesn't complain
-void _VIEWPORT_STATE_FIELDS_COVERED_BY_EQUAL;
+/** Where a canvas says that its clip begins on the timeline. */
+const originOf = ({ globalPixelOffset, chunkIndex }: CanvasEntry) =>
+  globalPixelOffset - chunkIndex * MAX_CANVAS_WIDTH;

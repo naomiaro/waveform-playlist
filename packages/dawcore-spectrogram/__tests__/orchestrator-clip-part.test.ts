@@ -1,7 +1,7 @@
 // `setClipPart`: another part of a clip's audio is drawn, without the audio
 // going to the workers again.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CanvasRegistration } from '../src/orchestrator/SpectrogramOrchestrator';
+import type { CanvasRegistration } from '../src/orchestrator/registrations';
 import { makeOrchestratorWithMockPool } from './helpers/orchestratorTestUtils';
 
 const channel = new Float32Array(48000);

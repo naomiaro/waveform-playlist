@@ -94,7 +94,7 @@ describe('SpectrogramOrchestrator — canvas registration', () => {
       registerAudioData: vi.fn(),
       unregisterAudioData: vi.fn(),
       computeFFT: vi.fn(() => Promise.resolve({ cacheKey: 'key' })),
-      renderChunks: vi.fn(() => Promise.resolve()),
+      renderChunks: vi.fn(async (_params, _generation, onShown?: () => void) => onShown?.()),
       abortGeneration: vi.fn(),
       terminate: vi.fn(),
     };
@@ -185,11 +185,7 @@ describe('SpectrogramOrchestrator — canvas registration', () => {
       durationSamples: 3,
       offsetSamples: 0,
     });
-    expect(mockPool.registerAudioData).toHaveBeenCalledWith(
-      'c-test',
-      expect.any(Array),
-      48000
-    );
+    expect(mockPool.registerAudioData).toHaveBeenCalledWith('c-test', expect.any(Array), 48000);
   });
 });
 
@@ -205,7 +201,7 @@ describe('SpectrogramOrchestrator — tier-aware render', () => {
       registerAudioData: vi.fn(),
       unregisterAudioData: vi.fn(),
       computeFFT: vi.fn(() => Promise.resolve({ cacheKey: 'k' })),
-      renderChunks: vi.fn(() => Promise.resolve()),
+      renderChunks: vi.fn(async (_params, _generation, onShown?: () => void) => onShown?.()),
       abortGeneration: vi.fn(),
       terminate: vi.fn(),
     };
@@ -318,7 +314,7 @@ describe('SpectrogramOrchestrator — tier-aware render', () => {
     expect(count).toBe(1);
   });
 
-  it('re-emits viewport-ready after setViewport bumps the generation', async () => {
+  it('re-emits viewport-ready after setViewport with another range', async () => {
     let count = 0;
     orch.addEventListener('viewport-ready', () => {
       count += 1;

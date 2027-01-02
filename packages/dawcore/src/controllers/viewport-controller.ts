@@ -33,6 +33,9 @@ export class ViewportController implements ReactiveController {
    *  empty beats grid). False by default: only width changes render. */
   rendersOnHeightChange: () => boolean = () => false;
 
+  /** Called for each scroll that asks the host for no render: one below the threshold. */
+  onSmallScroll: () => void = () => {};
+
   constructor(host: ReactiveControllerHost & HTMLElement) {
     this._host = host;
     host.addController(this);
@@ -43,6 +46,12 @@ export class ViewportController implements ReactiveController {
    *  before. 0 before a container is attached. */
   get scrollLeft(): number {
     return this._lastScrollLeft;
+  }
+
+  /** The scroll container's scrollLeft now, which `scrollLeft` can be up to the
+   *  threshold behind. Reading it can lay out the page. */
+  get liveScrollLeft(): number {
+    return this._scrollContainer?.scrollLeft ?? this._lastScrollLeft;
   }
 
   /** True between attaching a scroll container and `hostDisconnected`:
@@ -117,6 +126,8 @@ export class ViewportController implements ReactiveController {
     if (shouldUpdateViewport(this._lastScrollLeft, scrollLeft)) {
       this._update(scrollLeft, clientWidth);
       this._host.requestUpdate();
+    } else {
+      this.onSmallScroll();
     }
   };
 

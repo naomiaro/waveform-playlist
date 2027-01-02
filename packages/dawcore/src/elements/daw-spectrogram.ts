@@ -28,7 +28,7 @@ interface SpectrogramHost extends HTMLElement {
     trackId: TrackId;
     channelIndex: number;
     chunkIndex: number;
-    globalPixelOffset: number;
+    readonly globalPixelOffset: number;
     widthPx: number;
     heightPx: number;
     mono?: boolean;
@@ -36,6 +36,21 @@ interface SpectrogramHost extends HTMLElement {
     onDrawn?: () => void;
   }) => void;
   _spectrogramUnregisterCanvas?: (canvasId: string) => void;
+}
+
+/**
+ * The elements that wait for a frame to register their canvases. The first frame
+ * that comes registers those of all: with a callback each, the orchestrator began
+ * between two of them, and told that a track was ready by its first clips (#1031).
+ */
+const unregistered = new Set<DawSpectrogramElement>();
+
+function registerAll(): void {
+  for (const element of unregistered) {
+    // First: when one throws, the frame of the next goes on with the rest.
+    unregistered.delete(element);
+    element._registerCanvases();
+  }
 }
 
 @customElement('daw-spectrogram')
@@ -124,6 +139,8 @@ export class DawSpectrogramElement extends LitElement {
   private _laidOut: SpectrogramLayers | null = null;
   /** The canvases shown, by layer and chunk. */
   private _canvases: ReadonlyMap<string, HTMLCanvasElement> = new Map();
+  /** Where each starts, in pixels from the clip's start: read for every draw of the editor. */
+  private _lefts: ReadonlyMap<HTMLCanvasElement, number> = new Map();
   private _registeredCanvasIds: string[] = [];
   /** The layer the registered canvases are of. */
   private _registeredLayer: number | null = null;
@@ -159,16 +176,19 @@ export class DawSpectrogramElement extends LitElement {
     if (!shown.some(({ layer }) => layer.id === this._registeredLayer)) {
       this._unregisterAllCanvases();
     }
+    const lefts = new Map<HTMLCanvasElement, number>();
     this._canvases = new Map(
       shown.flatMap(({ layer, left, chunks }) =>
         chunks.map((chunk) => {
           const key = `${layer.id}-${chunk}`;
           const canvas = this._canvases.get(key) ?? this._makeCanvas(chunk, layer.part.length);
-          canvas.style.left = left + chunk * MAX_CANVAS_WIDTH + 'px';
+          lefts.set(canvas, left + chunk * MAX_CANVAS_WIDTH);
+          canvas.style.left = lefts.get(canvas) + 'px';
           return [key, canvas] as const;
         })
       )
     );
+    this._lefts = lefts;
   }
 
   /** What the clip's picture is of now. The orchestrator reads mono and the segments at registration. */
@@ -207,7 +227,8 @@ export class DawSpectrogramElement extends LitElement {
   protected updated(): void {
     this._watchLimit();
     if (this._layers && this._layers.top.id !== this._registeredLayer) {
-      requestAnimationFrame(() => this._registerCanvases());
+      unregistered.add(this);
+      requestAnimationFrame(registerAll);
     }
   }
 
@@ -236,7 +257,8 @@ export class DawSpectrogramElement extends LitElement {
     this.requestUpdate();
   }
 
-  private _registerCanvases(): void {
+  /** @internal */
+  _registerCanvases(): void {
     // A frame that fires while the element is removed (it registers when put
     // back), or a second frame queued before the first registered the canvases.
     const top = this._layers?.top;
@@ -257,6 +279,10 @@ export class DawSpectrogramElement extends LitElement {
       return;
     }
 
+    // Where a canvas is on the timeline, by the tracks: its clip can move (while
+    // it is held for that, this is still the old place), and its picture lies
+    // beside the clip's start while an edge is held.
+    const placeOf = (canvas: HTMLCanvasElement) => this.originX + (this._lefts.get(canvas) ?? 0);
     this._registeredLayer = top.id;
     for (let i = 0; i * MAX_CANVAS_WIDTH < top.part.length; i++) {
       const canvas = this._canvases.get(`${top.id}-${i}`);
@@ -285,7 +311,9 @@ export class DawSpectrogramElement extends LitElement {
         trackId: this.trackId,
         channelIndex: this.channelIndex,
         chunkIndex: i,
-        globalPixelOffset: this.originX + i * MAX_CANVAS_WIDTH,
+        get globalPixelOffset() {
+          return placeOf(canvas);
+        },
         widthPx: parseFloat(canvas.style.width),
         heightPx: this.waveHeight,
         mono: this.mono,

@@ -10,11 +10,17 @@ export interface ViewCanvases {
   channels: Map<number, ChannelChunkInfo>;
 }
 
+/**
+ * A canvas as it registered: another registration under its id is another
+ * object. `onDrawn` is there until it has been called.
+ */
+export type RegisteredCanvas = SpectrogramCanvasRegistration;
+
 interface Place {
   clipId: ClipId;
   viewKey: number;
   channelIndex: number;
-  canvas: OffscreenCanvas;
+  canvas: RegisteredCanvas;
 }
 
 /**
@@ -31,6 +37,15 @@ export class CanvasRegistry {
     return this.clips.has(clipId);
   }
 
+  /** The canvas registered under an id now. */
+  canvasOf(canvasId: string): RegisteredCanvas | undefined {
+    return this.places.get(canvasId)?.canvas;
+  }
+
+  canvases(): RegisteredCanvas[] {
+    return [...this.places.values()].map(({ canvas }) => canvas);
+  }
+
   viewsOf(clipId: ClipId): ReadonlyMap<number, ViewCanvases> | undefined {
     return this.clips.get(clipId);
   }
@@ -44,7 +59,7 @@ export class CanvasRegistry {
       clipId: reg.clipId,
       viewKey: viewKey(reg.viewNumber),
       channelIndex: reg.channelIndex,
-      canvas: reg.canvas,
+      canvas: { ...reg },
     };
     const previous = this.places.get(reg.canvasId);
     if (previous && !samePlace(previous, place)) this.remove(reg.canvasId);
@@ -66,7 +81,7 @@ export class CanvasRegistry {
       entry.canvasWidths.push(reg.widthPx);
     }
     this.places.set(reg.canvasId, place);
-    return previous !== undefined && previous.canvas !== reg.canvas;
+    return previous !== undefined && previous.canvas.canvas !== reg.canvas;
   }
 
   /** False when no canvas has the id. */

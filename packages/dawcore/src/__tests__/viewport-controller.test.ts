@@ -181,3 +181,27 @@ describe('ViewportController: defaults and the attached flag', () => {
     expect(controller.attached).toBe(false);
   });
 });
+
+describe('ViewportController: a scroll below the step at which the host renders (#1031)', () => {
+  it('is told of by `onSmallScroll`, one of the step by a render', async () => {
+    const host = makeHost();
+    const container = scrollArea(host);
+    const controller = new ViewportController(host);
+    controller.scrollSelector = '.scroll-area';
+    controller.onSmallScroll = vi.fn();
+    controller.hostConnected();
+    await nextFrame();
+    const renders = vi.mocked(host.requestUpdate);
+    renders.mockClear();
+    container.scrollLeft = 90;
+    container.dispatchEvent(new Event('scroll'));
+    expect(controller.onSmallScroll).toHaveBeenCalledTimes(1);
+    expect(renders).not.toHaveBeenCalled();
+    container.scrollLeft = 100;
+    container.dispatchEvent(new Event('scroll'));
+    expect(controller.onSmallScroll).toHaveBeenCalledTimes(1);
+    expect(renders).toHaveBeenCalledTimes(1);
+    controller.hostDisconnected();
+    document.body.innerHTML = '';
+  });
+});

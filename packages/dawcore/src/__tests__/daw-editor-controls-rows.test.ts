@@ -227,10 +227,7 @@ describe('<daw-editor> controls rows (#484)', () => {
     });
     await settle(editor);
     await drawn(editor);
-    // The early return in updated() is taken from here on: the viewport has
-    // been handed to the spectrogram controller and does not change.
     expect(editor._spectrogramController).not.toBeNull();
-    expect(editor._lastSpectrogramViewport).not.toBeNull();
     const p = document.createElement('p');
     editor.appendChild(p);
     await tick(2);

@@ -34,6 +34,8 @@ const fake = vi.hoisted(() => ({
   asked: [] as string[],
   /** The generation of every FFT request: one per pass that asked. */
   askedGenerations: [] as number[],
+  /** The generations that stopped what was computed before. */
+  aborted: [] as number[],
   renders: [] as Array<{ canvasIds: string[]; devicePixelRatio: number }>,
   /** When set, a draw waits until the test settles or fails it. */
   holdRenders: false,
@@ -66,7 +68,9 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
           audio.delete(key);
         },
         registeredAudioClipIds: () => [...audio],
-        abortGeneration() {},
+        abortGeneration(generation: number) {
+          fake.aborted.push(generation);
+        },
         registerCanvas() {},
         unregisterCanvas() {},
         computeFFT(params: { clipId: string }, generation: number) {
@@ -297,7 +301,10 @@ describe('SpectrogramProvider: a replaced pass leaves its unfinished clips to th
     expect(lastRatios(['c1-ch0-chunk0'])).toEqual([['c1-ch0-chunk0', 1]]);
   });
 
-  it("an older pass's failed draw does not mark the clip done for the newer pass", async () => {
+  it.each([
+    ['failed', () => fake.heldRenders.shift()!.reject(new Error('worker error'))],
+    ['late', () => fake.heldRenders.shift()!.resolve()],
+  ])("an older pass's %s draw does not mark the clip done for the newer pass", async (_, end) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const view = await mountTwoTracks();
     await act(async () => {
@@ -316,7 +323,7 @@ describe('SpectrogramProvider: a replaced pass leaves its unfinished clips to th
     fake.ratio = 1.5;
     view.rerender(ui()); // pass B replaces A; B waits on c1's FFT
     await act(async () => {});
-    await act(async () => fake.heldRenders.shift()!.reject(new Error('worker error'))); // A warns
+    await act(async () => end());
     fake.timeline = { tracks: tracks({ t1: 2048, t2: 1024 }), isReady: true };
     view.rerender(ui()); // pass C replaces B before B drew c1
     await act(async () => {});
@@ -342,7 +349,7 @@ describe('SpectrogramProvider: a replaced pass leaves its unfinished clips to th
     view.rerender(ui()); // pass A waits on c1's FFT
     await act(async () => {});
     const replaced = fake.requests[0];
-    fake.timeline = { tracks: tracks({ t1: 2048, t2: 1024 }), isReady: true };
+    fake.timeline = { tracks: tracks({ t1: 1024, t2: 2048 }), isReady: true };
     view.rerender(ui()); // pass B replaces A; B asks for c1's FFT too
     await act(async () => {});
     await act(async () => replaced.fail(new Error('boom'))); // A's error: not logged
@@ -451,6 +458,361 @@ describe('SpectrogramProvider: a replaced pass leaves its unfinished clips to th
       cleanup();
     }
     expect(failures).toEqual([]);
+    // On a busy machine more than the usual 5 s, and one that timed out would run on into the next tests.
+  }, 30_000);
+});
+
+// #1031: what comes next is looked up before each draw, over all the clips.
+describe('SpectrogramProvider: the order over all clips', () => {
+  const PIXELS_A_SECOND = 480;
+  const screen = { scrollLeft: 0, clientWidth: 900 };
+
+  /** The two tracks, with the clip of the second at a pixel. */
+  const withC2At = (left: number) => {
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    return [t1, { ...t2, clips: [{ ...t2.clips[0], start: left / PIXELS_A_SECOND }] }];
+  };
+
+  /** Mounts them and registers chunks, whose FFTs wait for the test. */
+  async function mountChunks(c2Left: number, chunks: Array<[clipId: string, chunk: number]>) {
+    screen.scrollLeft = 0;
+    fake.scrollContainers = [screen as unknown as HTMLElement];
+    fake.timeline = { tracks: withC2At(c2Left), isReady: true };
+    const view = render(ui());
+    await act(async () => {
+      for (const [clipId, chunk] of chunks) {
+        fake.integration!.registerSpectrogramCanvas(registration(clipId, chunk));
+      }
+    });
+    return view;
+  }
+  const answer = () =>
+    act(async () => {
+      fake.pending[0]();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  const drawn = () =>
+    fake.renders.map(({ canvasIds }) => canvasIds.join().replace(/-ch0-chunk/g, ':'));
+  afterEach(() => {
+    fake.scrollContainers = [];
+  });
+
+  it('draws what is on screen of every track, then the overscan of each, then the rest', async () => {
+    await mountChunks(0, [
+      ['c1', 0],
+      ['c1', 1],
+      ['c1', 3],
+      ['c2', 0],
+      ['c2', 1],
+      ['c2', 3],
+    ]);
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:1', 'c2:1', 'c1:3', 'c2:3']);
+  });
+
+  it('a clip that a move brings on screen is next, and an FFT off screen stops for it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const view = await mountChunks(5000, [
+      ['c1', 0],
+      ['c1', 1],
+      ['c1', 3],
+      ['c2', 0],
+    ]);
+    await answer(); // c1:0; the FFT of c1:1 is under way
+    const generation = () => Math.max(...fake.askedGenerations);
+    const begun = generation();
+    fake.timeline = { tracks: withC2At(0), isReady: true };
+    view.rerender(ui());
+    await act(async () => fake.requests[0].abort()); // as the worker answers a newer generation
+    expect(generation()).toBe(begun + 1);
+    expect(fake.aborted[fake.aborted.length - 1]).toBe(begun + 1);
+    await settle();
+    // c1:1 later, and what was drawn is not drawn again.
+    expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:1', 'c1:3']);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('an FFT off screen goes on while nothing on screen waits', async () => {
+    const view = await mountChunks(5000, [
+      ['c1', 0],
+      ['c1', 1],
+      ['c2', 0],
+    ]);
+    await answer();
+    const generation = Math.max(...fake.askedGenerations);
+    fake.timeline = { tracks: withC2At(4000), isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c1:1', 'c2:0']);
+    expect(Math.max(...fake.askedGenerations)).toBe(generation);
+  });
+
+  it('an FFT goes on that is of what is on screen, also when the clip is moved', async () => {
+    const view = await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+    ]);
+    const generation = Math.max(...fake.askedGenerations);
+    fake.timeline = { tracks: withC2At(100), isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c2:0']);
+    expect(Math.max(...fake.askedGenerations)).toBe(generation);
+  });
+
+  it('a scroll that mounts no canvas stops an FFT off screen too, while a pass runs', async () => {
+    const removed = vi.spyOn(document, 'removeEventListener');
+    await mountChunks(950, [
+      ['c1', 0],
+      ['c1', 3],
+      ['c2', 0],
+    ]);
+    await answer(); // c1:0; the FFT of c2:0, just past the screen, is under way
+    screen.scrollLeft = 2200; // c1:3 is on screen, c2:0 is not
+    // At the view's own element: a scroll does not bubble.
+    const element = document.body.appendChild(document.createElement('div'));
+    element.dispatchEvent(new Event('scroll'));
+    element.remove();
+    await act(async () => fake.requests[0].abort());
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c1:3', 'c2:0']);
+    expect(removed.mock.calls.filter(([type]) => type === 'scroll').length).toBeGreaterThan(0);
+    removed.mockRestore();
+  });
+
+  it('so is a chunk that a scroll brings on screen, and none is left out', async () => {
+    await mountChunks(950, [
+      ['c1', 0],
+      ['c1', 1],
+      ['c2', 0],
+    ]);
+    screen.scrollLeft = 60; // c2 is on screen, and c1:1 is 40 px past it
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:1']);
+  });
+
+  it('a draw that has ended is not begun again by a scroll', async () => {
+    const idle: Array<() => void> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+    await mountChunks(5000, [
+      ['c1', 0],
+      ['c1', 3],
+      ['c2', 0],
+    ]);
+    await answer(); // c1:0; the pass waits for an idle page
+    screen.scrollLeft = 5000;
+    document.dispatchEvent(new Event('scroll'));
+    await act(async () => idle.shift()!());
+    await answer();
+    await act(async () => idle.shift()!());
+    await answer();
+    vi.unstubAllGlobals();
+    expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:3']);
+  });
+
+  it('a canvas that registers and a scroll in one task stop an FFT off screen once', async () => {
+    await mountChunks(950, [
+      ['c1', 0],
+      ['c1', 3],
+      ['c2', 0],
+    ]);
+    await answer(); // c1:0; the FFT of c2:0, just past the screen, is under way
+    const aborts = fake.aborted.length;
+    screen.scrollLeft = 2200;
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 4));
+      document.dispatchEvent(new Event('scroll'));
+    });
+    expect(fake.aborted.length).toBe(aborts + 1);
+  });
+
+  it('a canvas that registers during an FFT starts nothing again, and what is drawn stays drawn', async () => {
+    await mountChunks(5000, [
+      ['c1', 0],
+      ['c1', 1],
+    ]);
+    await answer(); // c1:0; the FFT of c1:1 is under way
+    const aborts = fake.aborted.length;
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 2));
+      fake.integration!.registerSpectrogramCanvas(registration('c2', 0));
+    });
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c1:1', 'c1:2', 'c2:0']);
+    expect(fake.asked).toHaveLength(4);
+    expect(fake.aborted).toHaveLength(aborts);
+  });
+
+  it('one that is released on screen no longer keeps its FFT from stopping', async () => {
+    await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+    ]);
+    const aborts = fake.aborted.length;
+    await act(async () => fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0'));
+    expect(fake.aborted).toHaveLength(aborts + 1);
+    await settle();
+    expect(drawn()).toEqual(['c2:0']);
+  });
+
+  it('an unmount ends the drawing', async () => {
+    const view = await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+    ]);
+    const { length } = fake.asked;
+    view.unmount();
+    await settle();
+    expect(drawn()).toEqual([]);
+    expect(fake.asked).toHaveLength(length);
+  });
+
+  it('nor does one that is released', async () => {
+    await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+      ['c2', 1],
+    ]);
+    const aborts = fake.aborted.length;
+    await act(async () => fake.integration!.unregisterSpectrogramCanvas('c2-ch0-chunk0'));
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c2:1']);
+    expect(fake.asked).toHaveLength(2);
+    expect(fake.aborted).toHaveLength(aborts);
+  });
+
+  it("a track's new look leaves the FFT of another track alone", async () => {
+    const view = await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+    ]);
+    const aborts = fake.aborted.length;
+    fake.timeline = { tracks: tracks({ t1: 2048, t2: 1024 }), isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c2:0']);
+    expect(fake.aborted).toHaveLength(aborts);
+  });
+
+  it('a clip that is on a track of another look is drawn again, with the canvases it has', async () => {
+    const view = await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+    ]);
+    await settle();
+    fake.renders = [];
+    const [t1, t2] = tracks({ t1: 2048, t2: 1024 });
+    fake.timeline = { tracks: [t1, t2], isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual(['c2:0']);
+    fake.renders = [];
+    const moved = { ...t2, clips: [...t2.clips, ...t1.clips] };
+    fake.timeline = { tracks: [{ ...t1, clips: [] }, moved], isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual(['c1:0']);
+  });
+
+  it('what comes next is looked up when the page is idle, in the pass still current', async () => {
+    const idle: Array<() => void> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+    const view = await mountChunks(5000, [
+      ['c1', 0],
+      ['c1', 3],
+      ['c2', 0],
+    ]);
+    await answer(); // c1:0; the pass waits for an idle page to go on with c1:3
+    fake.timeline = { tracks: withC2At(0), isReady: true };
+    view.rerender(ui());
+    await act(async () => idle.shift()!());
+    await answer();
+    expect(drawn()).toEqual(['c1:0', 'c2:0']);
+
+    const asked = fake.asked.length; // the pass waits again
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c2', 3));
+      idle.shift()!();
+    });
+    expect(new Set(fake.askedGenerations.slice(asked)).size).toBe(1);
+    vi.unstubAllGlobals();
+  });
+
+  const secondChannel = (clipId: string) => ({
+    ...registration(clipId, 0),
+    channelIndex: 1,
+    canvasId: `${clipId}-ch1-chunk0`,
+  });
+
+  it('in mono, only the canvases of the first channel are drawn', async () => {
+    const stereo = fake.view;
+    fake.view = { ...stereo, mono: true };
+    const [t1] = withC2At(0);
+    const audioBuffer = { ...buffer('c1'), numberOfChannels: 2 };
+    fake.timeline = {
+      tracks: [{ ...t1, clips: [{ ...t1.clips[0], audioBuffer }] }],
+      isReady: true,
+    };
+    render(ui());
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 0));
+      fake.integration!.registerSpectrogramCanvas(secondChannel('c1'));
+    });
+    await settle();
+    fake.view = stereo;
+    expect(new Set(drawn())).toEqual(new Set(['c1:0']));
+  });
+
+  it('a clip with nothing to draw does not have its track drawn again by each pass', async () => {
+    const [t1, t2] = withC2At(0);
+    const both = { ...t1, clips: [...t1.clips, ...t2.clips] };
+    fake.timeline = { tracks: [both, { ...t2, clips: [] }], isReady: true };
+    const view = render(ui());
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(secondChannel('c1')); // its audio has one channel
+      fake.integration!.registerSpectrogramCanvas(registration('c2', 0));
+    });
+    await settle();
+    fake.renders = [];
+    const look = { ...t2, clips: [], spectrogramConfig: { fftSize: 1024 } };
+    fake.timeline = { tracks: [both, look], isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual([]);
+  });
+
+  it('a pass replaced during a draw asks for nothing more', async () => {
+    fake.holdRenders = true;
+    const view = await mountChunks(0, [
+      ['c1', 0],
+      ['c1', 1],
+    ]);
+    await answer(); // the draw of c1:0 is held
+    const replaced = fake.askedGenerations[fake.askedGenerations.length - 1];
+    fake.ratio = 2;
+    view.rerender(ui());
+    await act(async () => {});
+    const asked = fake.askedGenerations.length;
+    fake.holdRenders = false;
+    await act(async () => fake.heldRenders.shift()!.resolve());
+    await settle();
+    expect(fake.askedGenerations.slice(asked)).not.toContain(replaced);
+  });
+
+  it('a clip that fails stops no other, and the rest of it is not tried', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await mountChunks(0, [
+      ['c1', 0],
+      ['c1', 1],
+      ['c2', 0],
+      ['c2', 1],
+    ]);
+    await act(async () => fake.requests[0].fail(new Error('boom')));
+    await settle();
+    expect(drawn()).toEqual(['c2:0', 'c2:1']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });
 
