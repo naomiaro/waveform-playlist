@@ -5,7 +5,7 @@ import type {
   SpectrogramConfig,
   TrackId,
 } from '@waveform-playlist/core';
-import type { ViewportBounds } from './viewport-classify';
+import type { ViewportBounds } from './viewport-tiers';
 
 export interface SpectrogramOrchestratorOptions {
   readonly workerFactory: () => Worker;
@@ -24,12 +24,23 @@ export interface SpectrogramTrackSettings {
 
 export interface ClipRegistration {
   readonly clipId: ClipId;
+  /** Not read: the track of each canvas is that of its own registration. */
   readonly trackId: TrackId;
+  /**
+   * What the audio is known by: an object that is the same one for as long as the
+   * audio is, such as its `AudioBuffer`. Clips with the same one share the audio in
+   * the workers, and a clip registered again with the one it has sends nothing:
+   * only its part is new. Omitted: each registration is new audio.
+   */
+  readonly audio?: object;
+  /** Read only when the workers do not have the audio yet: it can be a getter. */
   readonly channelData: ReadonlyArray<Float32Array>;
   readonly sampleRate: number;
   readonly durationSamples: number;
   readonly offsetSamples: number;
 }
+
+export type ClipPart = Pick<ClipRegistration, 'offsetSamples' | 'durationSamples'>;
 
 export interface CanvasRegistration {
   readonly canvasId: string;
@@ -42,7 +53,7 @@ export interface CanvasRegistration {
    * TIMELINE-absolute pixel where this chunk starts. Layout contract: every
    * canvas of a clip must satisfy
    * `globalPixelOffset === clipOriginPx + chunkIndex * MAX_CANVAS_WIDTH` —
-   * renderGroup's clip-relative sample math depends on it (#554), and
+   * the clip-relative sample math of each draw depends on it (#554), and
    * registerCanvas warns when a registration violates it.
    *
    * The registration is kept, and this is read again before each draw: for a
@@ -55,16 +66,28 @@ export interface CanvasRegistration {
   /**
    * Set when the caller draws the clip with one channel: the FFT is then the
    * mono mix of every channel of the clip's audio, not this canvas's channel
-   * alone. `<daw-editor>` sets it from core's `drawnChannelCount`. Defaults to
-   * false.
+   * alone. Both editors set it from core's `drawnChannelCount`. Read again each time
+   * its clip is registered: it can be a getter. Defaults to false.
    */
   readonly mono?: boolean;
   /**
+   * The part of the audio this canvas is laid out for, in samples of the audio its
+   * clip has now: getters, where that can become audio at another rate. Omitted: the
+   * clip's own at registration.
+   */
+  readonly part?: ClipPart;
+  /**
+   * What the view of this canvas shows: one function for all the canvases of a
+   * view, where a clip is drawn in several. Omitted: the bounds of `setViewport`.
+   */
+  readonly viewBounds?: () => ViewportBounds;
+  /**
    * The stretches of the clip, each drawn at a zoom of its own: a clip under a
    * tempo that changes inside it. Their positions are seconds from the clip's
-   * start, their pixels the clip's, chunk 0 starting at 0. Read at
-   * registration, the same for every canvas of a channel. Omitted: one zoom,
-   * the viewport's `samplesPerPixel`.
+   * start, their pixels the clip's, chunk 0 starting at 0. Read at each draw:
+   * it can be a getter, for canvases that come before the audio. One list for all
+   * the canvases of a clip: those with another are drawn by themselves. Omitted:
+   * one zoom, the viewport's `samplesPerPixel`.
    */
   readonly segments?: readonly ClipSegment[];
   /** Called once, when the worker has first drawn this canvas. */

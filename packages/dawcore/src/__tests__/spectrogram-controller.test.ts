@@ -4,6 +4,7 @@ import { SpectrogramController } from '../controllers/spectrogram-controller';
 const mockOrchestrator = {
   registerClip: vi.fn(),
   unregisterClip: vi.fn(),
+  registeredClipIds: vi.fn((): string[] => []),
   registerCanvas: vi.fn(),
   unregisterCanvas: vi.fn(),
   setConfig: vi.fn(),
@@ -138,50 +139,49 @@ describe('SpectrogramController', () => {
   });
 });
 
-// #1003: a clip can be released by the path that removed it and by the
-// arrangement change that follows; the orchestrator hears of it once, and
-// never of a clip this controller did not register.
-describe('SpectrogramController releases clip audio once', () => {
+describe('SpectrogramController gives the orchestrator the clips there are', () => {
+  let held: string[];
   beforeEach(() => {
     vi.clearAllMocks();
+    held = [];
+    mockOrchestrator.registeredClipIds.mockImplementation(() => held);
   });
+  afterEach(() => mockOrchestrator.registeredClipIds.mockImplementation(() => []));
 
-  function clipReg(clipId: string) {
-    return {
-      clipId,
-      trackId: 't1',
-      channelData: [new Float32Array(4)],
-      sampleRate: 48000,
-      durationSamples: 4,
-      offsetSamples: 0,
-    };
-  }
+  const clipsOf = (...ids: string[]) =>
+    new Map(
+      ids.map((clipId) => [
+        clipId,
+        {
+          clipId,
+          trackId: 't1',
+          channelData: [new Float32Array(4)],
+          sampleRate: 48000,
+          durationSamples: 4,
+          offsetSamples: 0,
+        },
+      ])
+    );
 
-  it('a second release, and the release of a clip never registered, reach nothing', () => {
+  it('registers each, and releases what it holds of the others', () => {
     const controller = new SpectrogramController(makeHost(), () => new Worker(''), noSettings);
-    controller.registerClipAudio(clipReg('c1'));
-    controller.unregisterClipAudio('c1');
-    controller.unregisterClipAudio('c1');
-    controller.unregisterClipAudio('never');
+    const clips = clipsOf('c2', 'c3');
+    controller.syncClips(clipsOf('c1', 'c2'));
+    held = ['c1', 'c2'];
+    mockOrchestrator.registerClip.mockClear();
+    controller.syncClips(clips);
     expect(mockOrchestrator.unregisterClip.mock.calls).toEqual([['c1']]);
+    expect(mockOrchestrator.registerClip.mock.calls).toEqual([
+      [clips.get('c2')],
+      [clips.get('c3')],
+    ]);
   });
 
-  it('a clip registered again after its release is released again', () => {
+  it('without a clip it makes no orchestrator', async () => {
+    const { SpectrogramOrchestrator } = await import('@dawcore/spectrogram');
     const controller = new SpectrogramController(makeHost(), () => new Worker(''), noSettings);
-    controller.registerClipAudio(clipReg('c1'));
-    controller.unregisterClipAudio('c1');
-    controller.registerClipAudio(clipReg('c1'));
-    controller.unregisterClipAudio('c1');
-    expect(mockOrchestrator.unregisterClip.mock.calls).toEqual([['c1'], ['c1']]);
-  });
-
-  it('after dispose, a clip the disposed orchestrator held is not released on a new one', () => {
-    const controller = new SpectrogramController(makeHost(), () => new Worker(''), noSettings);
-    controller.registerClipAudio(clipReg('c1'));
-    controller.dispose();
-    controller.registerCanvas(makeCanvasReg()); // a new orchestrator
-    controller.unregisterClipAudio('c1');
-    expect(mockOrchestrator.unregisterClip).not.toHaveBeenCalled();
+    controller.syncClips(new Map());
+    expect(SpectrogramOrchestrator).not.toHaveBeenCalled();
   });
 });
 

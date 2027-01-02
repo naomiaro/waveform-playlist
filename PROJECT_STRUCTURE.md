@@ -766,19 +766,14 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Structure:**
   ```
   src/spectrogram/
-  ├── SpectrogramProvider.tsx  # Provider (fills SpectrogramIntegrationContext, owns the worker pool)
-  ├── spectrogramPainter.ts    # Draws the registered canvases that are not drawn yet, one FFT at a time
-  ├── paintPlan.ts             # What each waiting canvas is drawn from: audio, part, look, place
-  ├── drawOrder.ts             # Which chunks are next: on screen, overscan, rest, over all clips
-  ├── spectrogram-helpers.ts   # Pure helpers: chunk tiers, sample ranges, config keys, registered ranges
-  ├── audioRegistration.ts     # Which audio the pool holds: one key per AudioBuffer, spectrogram tracks only
-  ├── canvasRegistry.ts        # Each view's canvases of a clip, by channel
+  ├── SpectrogramProvider.tsx  # Provider (fills SpectrogramIntegrationContext, owns a SpectrogramOrchestrator)
+  ├── spectrogramClips.ts      # What the orchestrator is told: tracks' looks, clips, canvases, what a view shows
   ├── useStableByContent.ts    # config/colorMap compared by content
   ├── components/              # UI components (menu items, settings modal)
   └── index.ts
   ```
-- **Companion package:** `@dawcore/spectrogram` (framework-agnostic, full description under "🧱 Web Components" below) ships the FFT computation, Web Worker, `SpectrogramOrchestrator` class, and pure helpers (`classifyViewport`, `groupContiguousChunks`, `ColorLUTCache`, `computePaddedFftRange`). Used by this entry's Provider AND by the dawcore Lit element layer.
-- **Canvas-ID contract:** the `${clipId}-ch${channelIndex}-chunk${chunkIndex}` format is single-sourced in `@waveform-playlist/core` (`buildSpectrogramCanvasId`/`parseSpectrogramCanvasId`, #560/#556) — this entry's `extractChunkNumber`/`parseCanvasId`/`computeChunkSampleRange` are thin adapters over core's parser + `@dawcore/spectrogram`'s `computePaddedFftRange`, not independent implementations.
+- **Companion package:** `@dawcore/spectrogram` (framework-agnostic, full description under "🧱 Web Components" below) ships the FFT computation, Web Worker, `SpectrogramOrchestrator` class, and pure helpers (`groupContiguousChunks`, `ColorLUTCache`, `computePaddedFftRange`). Used by this entry's Provider AND by the dawcore Lit element layer.
+- **Canvas-ID contract:** the `${clipId}-ch${channelIndex}-chunk${chunkIndex}` format is single-sourced in `@waveform-playlist/core` (`buildSpectrogramCanvasId`/`parseSpectrogramCanvasId`, #560/#556): React's `SpectrogramChannel` and `<daw-spectrogram>` build the id, and `@dawcore/spectrogram` reads the channel from it.
 - **Integration Pattern:**
   - The provider code defines `SpectrogramIntegrationContext` (nullable; `src/SpectrogramIntegrationContext.tsx`, exported by `/web-audio`)
   - The spectrogram entry provides `SpectrogramProvider` that fills this context
@@ -875,11 +870,11 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 
 #### `@dawcore/spectrogram`
 
-- **Purpose:** Framework-agnostic spectrogram computation, Web Worker, and viewport-aware rendering orchestrator. A **regular dependency** of `@dawcore/components` (always loaded, unlike the optional `@dawcore/wam`/`@dawcore/faust` peers) and also consumed by `@dawcore/react/spectrogram`'s React Provider for the FFT/worker primitives.
+- **Purpose:** Framework-agnostic spectrogram computation, Web Worker, and viewport-aware rendering orchestrator. A **regular dependency** of `@dawcore/components` (always loaded, unlike the optional `@dawcore/wam`/`@dawcore/faust` peers) and also of `@dawcore/react`, whose `/spectrogram` entry draws with its orchestrator.
 - **Subpath exports:** root (computation + worker + orchestrator class), `./worker/spectrogram.worker` (Worker URL target), `./orchestrator` (ESM-only — orchestrator + pure helpers without the computation/worker graph)
-- **`SpectrogramOrchestrator`:** Owns the worker pool, per-clip/per-canvas registries, the settings per track, viewport state, and a three-tier render dispatch (viewport → buffer/overscan → remaining via `requestIdleCallback`). Extends `EventTarget`, dispatches `viewport-ready` once per track for each look and view. Used by `<daw-spectrogram>` + `SpectrogramController` in `@dawcore/components`; the React `SpectrogramProvider` uses the lower-level worker pool directly and keeps its own tier pipeline (candidate for future consolidation).
+- **`SpectrogramOrchestrator`:** Owns the worker pool, per-clip/per-canvas registries, the settings per track, viewport state, and a three-tier render dispatch (viewport → buffer/overscan → remaining via `requestIdleCallback`). Extends `EventTarget`, dispatches `viewport-ready` once per track for each look and view. Both editors draw with it: `<daw-spectrogram>` + `SpectrogramController` in `@dawcore/components`, and `SpectrogramProvider` in `@dawcore/react/spectrogram`. Each canvas has its clip's part and its view's bounds; clips share their audio in the workers by its `AudioBuffer`. Its parts (`src/orchestrator/`): `clip-registry.ts`, `canvas-registry.ts`, `track-styles.ts`, `draw-order.ts`, `group-requests.ts`.
 - **Worker pool (`createSpectrogramWorkerPool`):** one-channel-per-worker invariant (the FFT cache key is channel-agnostic per worker); grows lazily when audio has more channels than pre-spawned workers. Canvases are routed by channel parsed from the canvas ID (`clipId-ch{N}-chunk{M}`) via `@waveform-playlist/core`'s `parseSpectrogramCanvasId`.
-- **Shared FFT-range math (#560):** `computePaddedFftRange` (`computation/fftSampleRange.ts`) is the padded-by-`fftSize` sample range for a chunk group, single-sourced and shared with the React Provider's `computeChunkSampleRange` so the two spectrogram pipelines can't drift on FFT window sizing. A clip whose buffer is at another rate than the context is read at its own rate (`computation/bufferSamplesPerPixel.ts`, also the worker's pixel-to-frame mapping). A clip under a changing tempo comes with `segments` (core's `ClipSegment`, in seconds): `computation/segmentSamples.ts` gives the sample at each pixel for the range and for the `columnSamples` the orchestrator sends to the worker, which cannot import core.
+- **Shared FFT-range math (#560):** `computePaddedFftRange` (`computation/fftSampleRange.ts`) is the padded-by-`fftSize` sample range for a chunk group. A clip whose buffer is at another rate than the context is read at its own rate (`computation/bufferSamplesPerPixel.ts`, also the worker's pixel-to-frame mapping). A clip under a changing tempo comes with `segments` (core's `ClipSegment`, in seconds): `computation/segmentSamples.ts` gives the sample at each pixel for the range and for the `columnSamples` the orchestrator sends to the worker, which cannot import core.
 - **Dependencies:** `@waveform-playlist/core`, `fft.js`
 - **Location:** `packages/dawcore-spectrogram/`
 

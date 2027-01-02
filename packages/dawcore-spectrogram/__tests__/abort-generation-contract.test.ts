@@ -75,6 +75,7 @@ describe('SpectrogramOrchestrator — abortGeneration passes the new generation 
   it.each(['setConfig', 'setColorMap', 'setDevicePixelRatio'] as const)(
     '%s aborts with a generation greater than the in-flight render generation',
     async (setter) => {
+      mockPool.computeFFT.mockReturnValueOnce(new Promise(() => {})); // in flight
       orch.setViewport(viewportA);
       await new Promise((r) => setTimeout(r, 10));
       const firstRenderGen = mockPool.computeFFT.mock.calls[0][1];

@@ -3,7 +3,7 @@
 // chunks on screen are drawn first.
 //
 // The real WebAudioProvider, view, SpectrogramChannel and SpectrogramProvider;
-// only the worker pool and the audio adapter are fakes. The drag handlers are
+// only the workers and the audio adapter are fakes. The drag handlers are
 // captured from the real DragDropProvider and called as dnd-kit calls them.
 import '../../__tests__/jsdom-polyfills'; // must be first: sets globals the import graph needs
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
@@ -13,8 +13,6 @@ import type { ClipTrack } from '@waveform-playlist/core';
 
 const captured = vi.hoisted(() => ({
   dnd: {} as Record<string, (event: never) => void>,
-  /** The canvases of each draw the worker was asked for. */
-  draws: [] as string[][],
 }));
 
 vi.mock('@dnd-kit/react', async (importOriginal) => {
@@ -29,26 +27,6 @@ vi.mock('@dnd-kit/react', async (importOriginal) => {
   };
 });
 vi.mock('../../hooks/useDragSensors', () => ({ useDragSensors: () => [] }));
-vi.mock('@dawcore/spectrogram', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@dawcore/spectrogram')>()),
-  createSpectrogramWorkerPool: () => {
-    const audio = new Set<string>();
-    return {
-      registerAudioData: (key: string) => void audio.add(key),
-      unregisterAudioData: (key: string) => void audio.delete(key),
-      registeredAudioClipIds: () => [...audio],
-      abortGeneration() {},
-      registerCanvas() {},
-      unregisterCanvas() {},
-      computeFFT: async () => ({ cacheKey: 'k' }),
-      renderChunks: async ({ canvasIds }: { canvasIds: string[] }) => {
-        captured.draws.push(canvasIds.map((id) => id.replace(/@\d+$/, '')));
-      },
-      terminate() {},
-    };
-  },
-}));
-
 import { TestProvider } from '../../__tests__/helpers/arrangementProvider';
 import { giveScrollAreasAWidth } from '../../__tests__/helpers/scrollAreaWidth';
 import { ComposedWaveform } from '../../__tests__/testCompositions';
@@ -63,6 +41,13 @@ import {
 } from '../../__tests__/trimPreviewFixtures';
 import { ClipInteractionProvider } from '../../components/ClipInteractionProvider';
 import { SpectrogramProvider } from '../SpectrogramProvider';
+import { installFakeWorkers } from './helpers/fakeWorkers';
+
+const workers = installFakeWorkers();
+
+/** The canvases of each draw. */
+const draws = () =>
+  workers.draws.map(({ canvasIds }) => canvasIds.map((id) => id.replace(/@\d+$/, '')));
 
 const PIXELS_A_SECOND = SAMPLE_RATE / SPP;
 /** Where clip `b` begins in the tracks, and what the screen shows of the timeline. */
@@ -151,15 +136,15 @@ describe('a spectrogram clip whose left edge is dragged far (#1031)', () => {
       scrollArea.dispatchEvent(new Event('scroll'));
     });
     await settle();
-    captured.draws = [];
+    workers.clear();
 
     dispatch('onDragStart', trimEvent(0));
     dispatch('onDragMove', trimEvent(dx));
     await settle();
 
-    expect(captured.draws[0]).toEqual(['b-ch0-chunk0']);
+    expect(draws()[0]).toEqual(['b-ch0-chunk0']);
     // The others follow: each chunk is drawn once.
-    const rest = captured.draws.slice(1).flat();
+    const rest = draws().slice(1).flat();
     expect(rest.sort()).toEqual(['b-ch0-chunk1', 'b-ch0-chunk2']);
   });
 });

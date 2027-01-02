@@ -34,14 +34,6 @@ export class SpectrogramController implements ReactiveController {
   /** The tracks the orchestrator was given settings for. */
   private toldTracks: ReadonlySet<TrackId> = new Set();
   private unsubscribeRatio: (() => void) | null = null;
-  /**
-   * The clips whose audio this controller gave the orchestrator, so a release
-   * reaches it once: a clip can be released by the path that removed it
-   * (`removeClip`, a track's removal, the page removing the element) and by
-   * the arrangement change that follows, and the orchestrator warns about a
-   * clip it does not hold.
-   */
-  private clipsWithAudio = new Set<string>();
 
   constructor(
     host: SpectrogramControllerHost,
@@ -91,20 +83,16 @@ export class SpectrogramController implements ReactiveController {
     this.toldTracks = new Set(now.keys());
   }
 
-  registerClipAudio(reg: ClipRegistration): void {
-    this.ensureOrchestrator().registerClip(reg);
-    this.clipsWithAudio.add(reg.clipId);
-  }
-
-  /** The part of its audio that a clip's next canvases are drawn from; its audio was registered. */
-  setClipPart(clipId: ClipId, part: Parameters<SpectrogramOrchestrator['setClipPart']>[1]): void {
-    if (this.clipsWithAudio.has(clipId)) this.orchestrator?.setClipPart(clipId, part);
-  }
-
-  /** Release a clip's audio; a clip this controller did not register is left alone. */
-  unregisterClipAudio(clipId: ClipId): void {
-    if (!this.clipsWithAudio.delete(clipId)) return;
-    this.orchestrator?.unregisterClip(clipId);
+  /**
+   * Give the orchestrator the clips there are, and no others. One it has like this
+   * already costs nothing, so this is called at each change of the tracks.
+   */
+  syncClips(clips: ReadonlyMap<ClipId, ClipRegistration>): void {
+    clips.forEach((clip) => this.ensureOrchestrator().registerClip(clip));
+    // After the others: audio that passes to another clip stays in the workers.
+    for (const clipId of this.orchestrator?.registeredClipIds() ?? []) {
+      if (!clips.has(clipId)) this.orchestrator!.unregisterClip(clipId);
+    }
   }
 
   registerCanvas(reg: CanvasRegistration): void {
@@ -120,7 +108,6 @@ export class SpectrogramController implements ReactiveController {
   }
 
   dispose(): void {
-    this.clipsWithAudio.clear();
     if (this.orchestrator) {
       this.orchestrator.dispose();
       this.orchestrator = null;

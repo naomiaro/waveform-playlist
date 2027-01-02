@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ColorMapValue } from '@waveform-playlist/core';
 import type { SpectrogramOrchestrator } from '../src/orchestrator/SpectrogramOrchestrator';
 import { getColorMap } from '../src/computation';
-import { makeOrchestratorWithMockPool, type MockPool } from './helpers/orchestratorTestUtils';
+import {
+  clipOfAudio,
+  makeOrchestratorWithMockPool,
+  type MockPool,
+} from './helpers/orchestratorTestUtils';
 
 const viewport = {
   visibleStartPx: 0,
@@ -19,6 +23,7 @@ describe('SpectrogramOrchestrator.setTrackSettings', () => {
   let orch: SpectrogramOrchestrator;
   let pool: MockPool;
   let ready: string[];
+  let firstComputes: { a: Array<{ sampleRange: { end: number } }> };
 
   function addTrack(trackId: string): void {
     const clipId = `clip-${trackId}`;
@@ -44,12 +49,16 @@ describe('SpectrogramOrchestrator.setTrackSettings', () => {
   }
   /** What each clip was last computed and drawn with, by clip id. */
   const lastOf = (clipId: string) => {
-    const at = pool.computeFFT.mock.calls.map(([p]) => p.clipId).lastIndexOf(clipId);
+    const computed = computesOf(clipId);
     const drawn = pool.renderChunks.mock.calls
       .map(([p]) => p)
       .filter((p) => p.canvasIds[0].startsWith(clipId));
-    return { config: pool.computeFFT.mock.calls[at][0].config, drawn: drawn[drawn.length - 1] };
+    return { config: computed[computed.length - 1]?.config, drawn: drawn[drawn.length - 1] };
   };
+  const computesOf = (clipId: string) =>
+    pool.computeFFT.mock.calls
+      .map(([p]) => p)
+      .filter((p) => clipOfAudio(orch, p.clipId) === clipId);
   const lut = (map: ColorMapValue) => new Uint8Array(getColorMap(map));
 
   beforeEach(async () => {
@@ -62,20 +71,20 @@ describe('SpectrogramOrchestrator.setTrackSettings', () => {
     addTrack('b');
     orch.setViewport(viewport);
     await settle();
+    firstComputes = { a: computesOf('clip-a') };
     pool.computeFFT.mockClear();
-    pool.renderChunks.mockClear();
     pool.abortGeneration.mockClear();
     ready.length = 0;
   });
   afterEach(() => orch.dispose());
 
-  it('draws the track with its own fields and the shared ones, and the others as before', async () => {
+  it('draws that track alone, with its own fields and the shared ones', async () => {
+    const [before] = firstComputes.a;
     const config = { fftSize: 256, minFrequency: 80, maxFrequency: 900, rangeDb: 30 } as const;
     orch.setTrackSettings('b', { config: { ...config, frequencyScale: 'linear' } });
     await settle();
-    expect(lastOf('clip-a').config).toEqual({ fftSize: 2048, gainDb: 5 });
+    expect(computesOf('clip-a')).toEqual([]);
     expect(lastOf('clip-b').config).toEqual({ ...config, frequencyScale: 'linear', gainDb: 5 });
-    expect(lastOf('clip-a').drawn).toMatchObject({ frequencyScale: 'mel', minFrequency: 0 });
     expect(lastOf('clip-b').drawn).toMatchObject({
       frequencyScale: 'linear',
       minFrequency: 80,
@@ -83,11 +92,10 @@ describe('SpectrogramOrchestrator.setTrackSettings', () => {
       gainDb: 5,
       rangeDb: 30,
     });
-    expect(ready.sort()).toEqual(['a', 'b']);
+    expect(ready).toEqual(['b']);
     // The samples asked for reach as far beyond the canvas as this FFT needs.
-    const range = (clipId: string) =>
-      pool.computeFFT.mock.calls.map(([p]) => p).find((p) => p.clipId === clipId).sampleRange;
-    expect(range('clip-a').end - range('clip-b').end).toBe(2048 - 256);
+    const [now] = computesOf('clip-b');
+    expect(before.sampleRange.end - now.sampleRange.end).toBe(2048 - 256);
   });
 
   it('has a colour map per track, and the shared one without', async () => {
@@ -95,6 +103,7 @@ describe('SpectrogramOrchestrator.setTrackSettings', () => {
     await settle();
     expect(lastOf('clip-a').drawn.colorLUT).toEqual(lut('viridis'));
     expect(lastOf('clip-b').drawn.colorLUT).toEqual(lut('magma'));
+    expect(computesOf('clip-a')).toEqual([]);
     expect(lastOf('clip-b').config).toEqual({ fftSize: 2048, gainDb: 5 });
 
     orch.setColorMap('grayscale');
@@ -126,10 +135,14 @@ describe('SpectrogramOrchestrator.setTrackSettings', () => {
     const config = { fftSize: 256 } as const;
     orch.setTrackSettings('b', null);
     orch.setTrackSettings('b', {});
-    expect(pool.abortGeneration).not.toHaveBeenCalled();
+    await settle();
+    expect(pool.computeFFT).not.toHaveBeenCalled();
     orch.setTrackSettings('b', { config, colorMap: 'magma' });
+    await settle();
     orch.setTrackSettings('b', { config, colorMap: 'magma' });
-    expect(pool.abortGeneration).toHaveBeenCalledTimes(1);
+    orch.setTrackSettings('b', { config: { ...config }, colorMap: 'magma' });
+    await settle();
+    expect(pool.computeFFT).toHaveBeenCalledTimes(1);
   });
 
   it('is kept for a track that has no canvas yet, and does not stop the others', async () => {

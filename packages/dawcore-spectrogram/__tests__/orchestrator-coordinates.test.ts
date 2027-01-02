@@ -10,7 +10,7 @@ const defaultConfig: SpectrogramConfig = {
 
 /**
  * Canvas `globalPixelOffset` is TIMELINE-absolute (<daw-spectrogram> registers
- * `originX + chunkIndex * 1000`, and viewport classification uses scroll
+ * `originX + chunkIndex * 1000`, and where a canvas is in the view uses scroll
  * pixels). File-space sample math must therefore use CLIP-RELATIVE pixels —
  * `chunkIndex * MAX_CANVAS_WIDTH` — or a clip placed at timeline position T
  * computes its FFT over audio shifted late by T samples (#554).
@@ -175,6 +175,8 @@ describe('SpectrogramOrchestrator — clip-relative sample ranges (#554)', () =>
     expect(mockPool.renderChunks.mock.calls[0][0]).toMatchObject({
       samplesPerPixel: 480,
       contextSampleRate: 48000,
+      // Without one in the config: as high as this audio goes.
+      maxFrequency: 22050,
     });
 
     // The same viewport at another rate is another mapping: drawn again.

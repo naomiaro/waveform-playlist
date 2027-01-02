@@ -2,7 +2,7 @@
 // draws every registered canvas again when it changes (a late-arriving real
 // AudioContext rate from useEngineLifetime): the pixel-to-sample mapping
 // rescales, so registered canvases are drawn again.
-// The provider with a fake worker pool, the provider hooks it reads and the
+// The provider on fake workers, the provider hooks it reads and the
 // sample rate, faked (the same fakes as registeredRange.test.tsx / devicePixelRatio.test.tsx).
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -16,70 +16,11 @@ const fake = vi.hoisted(() => ({
     registerSpectrogramCanvas: (reg: SpectrogramCanvasRegistration) => void;
     unregisterSpectrogramCanvas: (canvasId: string) => void;
   },
-  computeFFT: [] as Array<{
-    offsetSamples: number;
-    durationSamples: number;
-    sampleRange?: { start: number; end: number };
-  }>,
-  renderChunks: [] as Array<{
-    canvasIds: string[];
-    devicePixelRatio: number;
-    contextSampleRate: number;
-  }>,
-  registerCanvas: [] as string[],
   scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
   ratio: 1.25,
 }));
-
-vi.mock('@dawcore/spectrogram', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@dawcore/spectrogram')>();
-  return {
-    ...actual,
-    createSpectrogramWorkerPool: () => {
-      const audio = new Set<string>();
-      return {
-        registerAudioData(key: string) {
-          audio.add(key);
-        },
-        unregisterAudioData(key: string) {
-          audio.delete(key);
-        },
-        registeredAudioClipIds: () => [...audio],
-        abortGeneration() {},
-        registerCanvas(canvasId: string) {
-          fake.registerCanvas.push(canvasId);
-        },
-        unregisterCanvas() {},
-        async computeFFT(params: {
-          offsetSamples: number;
-          durationSamples: number;
-          sampleRange?: { start: number; end: number };
-        }) {
-          fake.computeFFT.push({
-            offsetSamples: params.offsetSamples,
-            durationSamples: params.durationSamples,
-            sampleRange: params.sampleRange,
-          });
-          return { cacheKey: `key-${fake.computeFFT.length}` };
-        },
-        async renderChunks(params: {
-          canvasIds: string[];
-          devicePixelRatio: number;
-          contextSampleRate: number;
-        }) {
-          fake.renderChunks.push({
-            canvasIds: params.canvasIds,
-            devicePixelRatio: params.devicePixelRatio,
-            contextSampleRate: params.contextSampleRate,
-          });
-        },
-        terminate() {},
-      };
-    },
-  };
-});
 
 vi.mock('../../index', () => ({
   SpectrogramIntegrationContext: ({
@@ -111,6 +52,9 @@ vi.mock('../../ui/index', () => ({
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
 import { evenTime } from './helpers/evenTime';
+import { installFakeWorkers } from './helpers/fakeWorkers';
+
+const workers = installFakeWorkers();
 
 const SAMPLE_RATE = 48000;
 
@@ -175,11 +119,12 @@ async function register(reg: SpectrogramCanvasRegistration) {
   await act(async () => {});
 }
 
-function resetCalls() {
-  fake.computeFFT = [];
-  fake.renderChunks = [];
-  fake.registerCanvas = [];
-}
+const drawn = () =>
+  workers.draws.map(({ canvasIds, devicePixelRatio, contextSampleRate }) => ({
+    canvasIds,
+    devicePixelRatio,
+    contextSampleRate,
+  }));
 
 function rerender(view: ReturnType<typeof render>) {
   view.rerender(
@@ -191,7 +136,6 @@ function rerender(view: ReturnType<typeof render>) {
 
 afterEach(() => {
   cleanup();
-  resetCalls();
   fake.ratio = 1.25;
   fake.zoom = { samplesPerPixel: 100 };
   fake.view = { mono: false, sampleRate: 48000 };
@@ -202,11 +146,11 @@ describe('SpectrogramProvider and the view sample rate (#1263)', () => {
   it("draws at the provider's viewSampleRate, passes it to the worker as contextSampleRate", async () => {
     fake.view = { mono: false, sampleRate: 44100 };
     await mount(makeTrack({}));
-    resetCalls();
+    workers.clear();
 
     await register(registration());
 
-    expect(fake.renderChunks).toEqual([
+    expect(drawn()).toEqual([
       { canvasIds: ['c1-ch0-chunk0'], devicePixelRatio: 1.25, contextSampleRate: 44100 },
     ]);
   });
@@ -221,11 +165,11 @@ describe('SpectrogramProvider and the view sample rate (#1263)', () => {
       getChannelData: () => new Float32Array(1),
     } as unknown as AudioBuffer;
     await mount(makeTrack({ audioBuffer, offset: 0, duration: 60, sourceDuration: 60 }));
-    resetCalls();
+    workers.clear();
 
     await register(registration({ canvasId: 'c1-ch0-chunk1', chunkIndex: 1, widthPx: 1000 }));
 
-    expect(fake.computeFFT.map((call) => call.sampleRange)).toEqual([
+    expect(workers.ffts.map((call) => call.sampleRange)).toEqual([
       { start: 441000 - 2048, end: 882000 + 2048 },
     ]);
   });
@@ -233,18 +177,18 @@ describe('SpectrogramProvider and the view sample rate (#1263)', () => {
   it('draws every registered canvas again at a new sample rate, without re-registering a canvas', async () => {
     const view = await mount(makeTrack({}));
     await register(registration());
-    resetCalls();
+    workers.clear();
 
     fake.view = { mono: false, sampleRate: 44100 };
     rerender(view);
     await act(async () => {});
 
-    expect(fake.renderChunks).toEqual([
+    expect(drawn()).toEqual([
       { canvasIds: ['c1-ch0-chunk0'], devicePixelRatio: 1.25, contextSampleRate: 44100 },
     ]);
     // The audio and the config did not change, and the canvas stays
     // registered: only the render is requested again, at the new rate.
-    expect(fake.registerCanvas).toEqual([]);
+    expect(workers.canvasIds).toEqual([]);
   });
 
   it('a render after a sample rate change has been drawn draws nothing again', async () => {
@@ -253,36 +197,36 @@ describe('SpectrogramProvider and the view sample rate (#1263)', () => {
     fake.view = { mono: false, sampleRate: 44100 };
     rerender(view);
     await act(async () => {});
-    resetCalls();
+    workers.clear();
 
     rerender(view);
     await act(async () => {});
 
-    expect(fake.renderChunks).toEqual([]);
+    expect(drawn()).toEqual([]);
   });
 
   it('a render with the same sample rate draws nothing again', async () => {
     const view = await mount(makeTrack({}));
     await register(registration());
-    resetCalls();
+    workers.clear();
 
     rerender(view);
     await act(async () => {});
 
-    expect(fake.renderChunks).toEqual([]);
+    expect(drawn()).toEqual([]);
   });
 
   it('a sample rate change and a ratio change together draw once at both new values', async () => {
     const view = await mount(makeTrack({}));
     await register(registration());
-    resetCalls();
+    workers.clear();
 
     fake.view = { mono: false, sampleRate: 44100 };
     fake.ratio = 2;
     rerender(view);
     await act(async () => {});
 
-    expect(fake.renderChunks).toEqual([
+    expect(drawn()).toEqual([
       { canvasIds: ['c1-ch0-chunk0'], devicePixelRatio: 2, contextSampleRate: 44100 },
     ]);
   });

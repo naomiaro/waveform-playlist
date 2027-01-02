@@ -14,70 +14,11 @@ const fake = vi.hoisted(() => ({
     registerSpectrogramCanvas: (reg: SpectrogramCanvasRegistration) => void;
     unregisterSpectrogramCanvas: (canvasId: string) => void;
   },
-  computeFFT: [] as Array<{
-    offsetSamples: number;
-    durationSamples: number;
-    mono: boolean;
-  }>,
-  renderChunks: [] as Array<{
-    canvasIds: string[];
-    devicePixelRatio: number;
-    contextSampleRate: number;
-  }>,
-  registerCanvas: [] as string[],
   scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
   ratio: 1.25,
 }));
-
-vi.mock('@dawcore/spectrogram', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@dawcore/spectrogram')>();
-  return {
-    ...actual,
-    createSpectrogramWorkerPool: () => {
-      const audio = new Set<string>();
-      return {
-        registerAudioData(key: string) {
-          audio.add(key);
-        },
-        unregisterAudioData(key: string) {
-          audio.delete(key);
-        },
-        registeredAudioClipIds: () => [...audio],
-        abortGeneration() {},
-        registerCanvas(canvasId: string) {
-          fake.registerCanvas.push(canvasId);
-        },
-        unregisterCanvas() {},
-        async computeFFT(params: {
-          offsetSamples: number;
-          durationSamples: number;
-          mono: boolean;
-        }) {
-          fake.computeFFT.push({
-            offsetSamples: params.offsetSamples,
-            durationSamples: params.durationSamples,
-            mono: params.mono,
-          });
-          return { cacheKey: `key-${fake.computeFFT.length}` };
-        },
-        async renderChunks(params: {
-          canvasIds: string[];
-          devicePixelRatio: number;
-          contextSampleRate: number;
-        }) {
-          fake.renderChunks.push({
-            canvasIds: params.canvasIds,
-            devicePixelRatio: params.devicePixelRatio,
-            contextSampleRate: params.contextSampleRate,
-          });
-        },
-        terminate() {},
-      };
-    },
-  };
-});
 
 vi.mock('../../index', () => ({
   SpectrogramIntegrationContext: ({
@@ -109,6 +50,9 @@ vi.mock('../../ui/index', () => ({
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
 import { evenTime } from './helpers/evenTime';
+import { installFakeWorkers } from './helpers/fakeWorkers';
+
+const workers = installFakeWorkers();
 
 const SAMPLE_RATE = 48000;
 
@@ -173,15 +117,8 @@ async function register(reg: SpectrogramCanvasRegistration) {
   await act(async () => {});
 }
 
-function resetCalls() {
-  fake.computeFFT = [];
-  fake.renderChunks = [];
-  fake.registerCanvas = [];
-}
-
 afterEach(() => {
   cleanup();
-  resetCalls();
   fake.ratio = 1.25;
   fake.zoom = { samplesPerPixel: 100 };
   fake.view = { mono: false, sampleRate: 48000 };
@@ -203,10 +140,26 @@ describe('SpectrogramProvider and the channels of a clip', () => {
     fake.view = { mono: viewMono, sampleRate: 48000 };
     const waveformData = { channels } as AudioClip['waveformData'];
     await mount(makeTrack({ audioBuffer: stereo, waveformData }));
-    resetCalls();
+    workers.clear();
 
     await register(registration());
 
-    expect(fake.computeFFT.map((call) => call.mono)).toEqual([mono]);
+    expect(workers.ffts.map((call) => call.mono)).toEqual([mono]);
+  });
+
+  it('a canvas that stays is drawn again when the view becomes mono, and back', async () => {
+    const view = await mount(makeTrack({ audioBuffer: stereo }));
+    await register(registration());
+    for (const mono of [true, false]) {
+      workers.clear();
+      fake.view = { mono, sampleRate: 48000 };
+      view.rerender(
+        <SpectrogramProvider>
+          <div />
+        </SpectrogramProvider>
+      );
+      await act(async () => {});
+      expect(workers.ffts.map((call) => call.mono)).toEqual([mono]);
+    }
   });
 });

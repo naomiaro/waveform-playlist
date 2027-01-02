@@ -19,6 +19,7 @@ import { fftMagnitudeDb } from '../computation/fft';
 import { getWindowFunction } from '../computation/windowFunctions';
 import { getFrequencyScale, type FrequencyScaleName } from '../computation/frequencyScales';
 import { bufferSamplesPerPixel } from '../computation/bufferSamplesPerPixel';
+import { FRAMES_PER_YIELD, MAX_CACHED_FFTS } from '../computation/workerLimits';
 import { pixelColumnToFrame, pixelRowToBin, sampleToFrame } from '../computation/renderGeometry';
 
 // --- Canvas registry ---
@@ -123,7 +124,7 @@ const audioDataRegistry = new Map<
 // Caches raw dB spectrogram data keyed by FFT computation params.
 // Display-only params (gain, range, colormap) don't affect the cache key.
 // sampleOffset: the sample position where this FFT data starts (for range-limited FFT)
-// Bounded to MAX_CACHE_ENTRIES to prevent OOM on long files with many ranges.
+// Bounded to MAX_CACHED_FFTS to prevent OOM on long files with many ranges.
 interface FFTCacheEntry {
   spectrograms: SpectrogramData[];
   /** File-absolute sample position where the FFT data begins (padded range start). */
@@ -131,11 +132,10 @@ interface FFTCacheEntry {
   /** The clip's start within its audio file — render maps pixel x to file sample clipOffsetSamples + x·spp (#554). */
   clipOffsetSamples: number;
 }
-const MAX_CACHE_ENTRIES = 16;
 const fftCache = new Map<string, FFTCacheEntry>();
 
 function evictLRUCacheEntries(keepKey?: string) {
-  while (fftCache.size >= MAX_CACHE_ENTRIES) {
+  while (fftCache.size >= MAX_CACHED_FFTS) {
     let deleted = false;
     for (const key of fftCache.keys()) {
       if (key !== keepKey) {
@@ -309,7 +309,6 @@ type ComputeResponse =
 // generation starts. The worker tracks the latest generation and aborts
 // stale FFT computations by yielding periodically to process messages.
 let latestGeneration = 0;
-const FRAMES_PER_YIELD = 2000;
 
 function isGenerationStale(generation: number): boolean {
   return generation < latestGeneration;

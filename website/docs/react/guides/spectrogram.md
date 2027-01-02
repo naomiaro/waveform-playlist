@@ -10,7 +10,7 @@ Waveform Playlist can render tracks as FFT spectrograms — color-mapped time-fr
 - **React** — the `@dawcore/react/spectrogram` entry provides `<SpectrogramProvider>` (plus optional menu / modal UI), which goes inside `<WebAudioProvider>`, around the view.
 - **Web Components** — `<daw-track render-mode="spectrogram">` on `<daw-editor>`, backed by `@dawcore/spectrogram`.
 
-Both paths share the same framework-agnostic computation and Web Worker pool. The dawcore elements also use `SpectrogramOrchestrator` (viewport-aware chunked rendering, generation-based abort, color LUT cache); the React Provider keeps its own chunked pipeline.
+Both paths draw with `SpectrogramOrchestrator` of `@dawcore/spectrogram`: the same computation in Web Workers, in the same order.
 
 ## React
 
@@ -155,7 +155,7 @@ track.setAttribute('render-mode', 'spectrogram');
 
 ### `daw-spectrogram-ready` event
 
-Fires (bubbling, composed) for a track when the part of its spectrogram on screen is drawn and visible. When nothing of the track is on screen, it waits for the part up to one and a half screens beside the view; with nothing there either, it fires as soon as the drawing begins. It fires again after a zoom, a change of the settings, or a scroll of 100 px or more. It does not after a shorter scroll or after a clip is moved, so do not wait for it there without a time limit. Useful for E2E tests and screenshot tooling.
+Fires (bubbling, composed) for a track when the part of its spectrogram on screen is drawn and visible. When nothing of the track is on screen, it waits for the part up to one and a half screens beside the view; with nothing there either, it fires as soon as the drawing begins. It fires again after a zoom or a scroll of 100 px or more, and for a track whose settings have changed: after a change of one track, wait for the event with its `trackId` and not for the others. It does not after a shorter scroll or after a clip is moved, so do not wait for it there without a time limit. Useful for E2E tests and screenshot tooling.
 
 ```javascript
 editor.addEventListener('daw-spectrogram-ready', (e) => {
@@ -246,7 +246,7 @@ Spectrograms need the actual `AudioBuffer` (not pre-computed `.dat` peaks). If y
 ## Performance Notes
 
 - **Worker pool**: one worker per audio channel (2 by default, `workerPoolSize`), so the channels of a clip are computed in parallel. Only the audio of tracks that draw a spectrogram is sent to the workers.
-- **Viewport-aware rendering** — only visible chunks compute FFT; off-screen chunks defer until scrolled into view.
-- **Generation-based abort** — zoom or config changes cancel in-flight FFT work for the old generation.
+- **What is on screen first**: the visible parts of every track are drawn before anything off screen, then what lies up to one and a half screens beside the view, then the rest while the page is idle.
+- **Work that is no longer wanted is stopped**: a computation ends when its clip, zoom or settings have changed, or when something on screen waits for it. What is drawn stays drawn: a scroll, a move of a clip or a change of another track draws nothing again.
 - **Color LUT cache** — `[r, g, b]` lookup table built once per color map; reused across all tracks.
 - **Chunked canvases** — 1000px-wide canvas chunks (matches the waveform renderer) so large timelines stay responsive.

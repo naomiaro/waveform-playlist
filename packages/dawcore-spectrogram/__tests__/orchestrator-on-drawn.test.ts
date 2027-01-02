@@ -17,16 +17,19 @@ const canvas = (more: Partial<CanvasRegistration> = {}): CanvasRegistration => (
   ...more,
 });
 
+const clip = {
+  clipId: 'c',
+  trackId: 't',
+  audio: {},
+  channelData: [new Float32Array(48000)],
+  sampleRate: 48000,
+  offsetSamples: 0,
+  durationSamples: 48000,
+};
+
 function setup(visibleEndPx = 500) {
   const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256 });
-  orch.registerClip({
-    clipId: 'c',
-    trackId: 't',
-    channelData: [new Float32Array(48000)],
-    sampleRate: 48000,
-    offsetSamples: 0,
-    durationSamples: 48000,
-  });
+  orch.registerClip(clip);
   orch.setViewport({
     visibleStartPx: 0,
     visibleEndPx,
@@ -72,10 +75,10 @@ describe('SpectrogramOrchestrator: onDrawn', () => {
   });
 
   it('waits until the browser has the drawing; the next draw does not', async () => {
-    const { orch, draws } = setup();
+    const { orch, draws } = setup(3000);
     const onDrawn = vi.fn();
     orch.registerCanvas(canvas({ onDrawn }));
-    orch.registerCanvas(canvas({ canvasId: 'other', channelIndex: 1 }));
+    orch.registerCanvas(canvas({ canvasId: 'other', chunkIndex: 2, globalPixelOffset: 2000 }));
     await settle();
     draws[0].done();
     await settle();
@@ -83,6 +86,25 @@ describe('SpectrogramOrchestrator: onDrawn', () => {
     expect(onDrawn).not.toHaveBeenCalled();
     draws[0].show();
     expect(onDrawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('the channels of a clip are drawn at once, and called when the last is shown', async () => {
+    const { orch, mockPool, draws } = setup();
+    const calls: string[] = [];
+    const stereo = [new Float32Array(48000), new Float32Array(48000)];
+    orch.registerClip({ ...clip, audio: {}, channelData: stereo });
+    for (const channelIndex of [0, 1]) {
+      const canvasId = `ch${channelIndex}`;
+      orch.registerCanvas(canvas({ canvasId, channelIndex, onDrawn: () => calls.push(canvasId) }));
+    }
+    await settle();
+    expect(mockPool.computeFFT).toHaveBeenCalledTimes(1);
+    expect(draws.map(({ ids }) => ids)).toEqual([['ch0'], ['ch1']]);
+    draws[1].finish();
+    await settle();
+    expect(calls).toEqual([]);
+    draws[0].finish();
+    expect(calls).toEqual(['ch0', 'ch1']);
   });
 
   it('is not called for a canvas unregistered before the draw was done', async () => {
@@ -119,7 +141,7 @@ describe('SpectrogramOrchestrator: onDrawn', () => {
     // Replaced while the old one's FFT runs: the worker would draw the new
     // canvas, which has the id now, with the old part.
     orch.unregisterCanvas('one');
-    orch.setClipPart('c', { offsetSamples: 4000, durationSamples: 44000 });
+    orch.registerClip({ ...clip, offsetSamples: 4000, durationSamples: 44000 });
     orch.registerCanvas(canvas({ onDrawn: second }));
     const ready = vi.fn();
     orch.addEventListener('viewport-ready', ready);

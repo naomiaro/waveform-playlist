@@ -1,7 +1,7 @@
 /**
  * Each spectrogram track of a `<daw-editor>` is drawn with its own config and
- * colour map: what the worker is asked for each clip, and the colour on the
- * screen. The clips are silent, so a canvas has the darkest colour of its map:
+ * colour map: the config of the FFT each clip is drawn from, and the colour on
+ * the screen. The clips are silent, so a canvas has the darkest colour of its map:
  * black in 'grayscale', white in 'igray'.
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -10,7 +10,7 @@ const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 const SRC = '/@fs' + process.cwd() + '/packages';
 
 interface FixturePage {
-  /** The last config each clip's FFT was asked with. */
+  /** The config of the FFT each clip was last drawn from. */
   asked: Record<string, { fftSize?: number; hopSize?: number; minFrequency?: number }>;
   /** For each track, top to bottom, the brightness of a pixel of its canvas; null: not drawn. */
   brightness(): (number | null)[];
@@ -26,9 +26,24 @@ interface FixturePage {
 async function open(page: Page) {
   await page.addInitScript(() => {
     const asked: Record<string, object> = {};
+    // An FFT names its audio, which clips can share: the clip is in the names of the
+    // canvases drawn from it.
+    const configs: Record<string, object> = {};
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message, ...rest) {
-      if (message?.type === 'compute-fft') asked[message.clipId] = message.config;
+      if (message?.type === 'compute-fft') {
+        this.addEventListener('message', ({ data }) => {
+          if (data.id === message.id && data.cacheKey) configs[data.cacheKey] = message.config;
+        });
+      }
+      if (message?.type === 'render-chunks') {
+        // A task later: the draw can be asked for before the listener above has run.
+        setTimeout(() => {
+          for (const id of message.canvasIds as string[]) {
+            asked[id.replace(/-ch\d+-chunk\d+$/, '')] = configs[message.cacheKey];
+          }
+        });
+      }
       return (post as (...args: unknown[]) => void).call(this, message, ...rest);
     };
     Object.assign(window, { asked });

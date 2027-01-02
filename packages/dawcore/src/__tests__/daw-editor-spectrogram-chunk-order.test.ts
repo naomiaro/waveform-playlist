@@ -90,6 +90,8 @@ async function mounted(
     before: (e) => {
       stubPeakPipeline(e);
       e.setAttribute('samples-per-pixel', '480');
+      // So many frames that no computation goes to the workers together with another.
+      (e as Editor).spectrogramConfig = { fftSize: 2048, hopSize: 64 };
     },
   });
   // What is on screen, which happy-dom does not lay out.

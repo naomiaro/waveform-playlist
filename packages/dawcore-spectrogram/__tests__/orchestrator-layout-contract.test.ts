@@ -6,7 +6,7 @@ import { makeMockWorker } from './helpers/orchestratorTestUtils';
 const defaultConfig: SpectrogramConfig = { fftSize: 2048, frequencyScale: 'mel' };
 
 /**
- * renderGroup's clip-relative sample math assumes chunk k sits at clip pixel
+ * The clip-relative sample math (`computePaddedFftRange`) assumes chunk k sits at clip pixel
  * k * MAX_CANVAS_WIDTH (1000). A consumer registering a different layout gets
  * silently shifted audio — the orchestrator must at least warn (#559 review,
  * finding on the #554 fix).

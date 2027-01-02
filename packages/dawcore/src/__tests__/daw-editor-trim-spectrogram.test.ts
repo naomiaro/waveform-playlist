@@ -7,7 +7,7 @@ import {
   SPECTROGRAM_DRAW_LIMIT_MS,
 } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
-import type { CanvasRegistration } from '@dawcore/spectrogram';
+import type { CanvasRegistration, ClipRegistration } from '@dawcore/spectrogram';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import type { DawSpectrogramElement } from '../elements/daw-spectrogram';
 import {
@@ -50,18 +50,19 @@ interface Sent {
 async function mounted({ tempo = false, two = false, long = 0 } = {}) {
   const sent: Sent[] = [];
   const live = new Set<string>();
-  let part = { offsetSamples: NaN, durationSamples: NaN };
-  const audio = vi
-    .spyOn(SpectrogramController.prototype, 'registerClipAudio')
-    .mockImplementation((reg) => void (part = reg));
-  vi.spyOn(SpectrogramController.prototype, 'setClipPart').mockImplementation(
-    (_id, next) => void (part = next)
+  const clipsGiven: Array<ReadonlyMap<string, ClipRegistration>> = [];
+  vi.spyOn(SpectrogramController.prototype, 'syncClips').mockImplementation(
+    (given) => void clipsGiven.push(given)
   );
+  const registered: CanvasRegistration[] = [];
   vi.spyOn(SpectrogramController.prototype, 'registerCanvas').mockImplementation(
     (reg: CanvasRegistration) => {
       live.add(reg.canvasId);
+      registered.push(reg);
       if (reg.chunkIndex === 0) {
-        const [offset, duration] = [part.offsetSamples, part.durationSamples].map((n) => n / 48000);
+        const { offsetSamples, durationSamples } =
+          reg.part ?? clipsGiven[clipsGiven.length - 1].get(reg.clipId)!;
+        const [offset, duration] = [offsetSamples, durationSamples].map((n) => n / 48000);
         sent.push({ offset, duration, widths: [], onDrawn: [] });
       }
       const last = sent[sent.length - 1];
@@ -110,7 +111,7 @@ async function mounted({ tempo = false, two = false, long = 0 } = {}) {
   const element = () => editor.shadowRoot.querySelector('daw-spectrogram') as DawSpectrogramElement;
   return {
     editor,
-    audio,
+    registered,
     sent,
     live,
     settled,
@@ -223,14 +224,13 @@ describe('<daw-editor>: the edge of a spectrogram clip is held', () => {
     expect(page.places()).toEqual([90, 60]);
   });
 
-  it('the release sends no audio again, and the picture stays', async () => {
+  it('at the release the picture stays', async () => {
     const page = await mounted();
     await page.drawn();
     await page.hold('left', 30);
     await page.drawn();
     await page.release(30);
     expect(page.editor.arrangement.getTracks()[0].clips[0].offset).toBeCloseTo(1.3, 9);
-    expect(page.audio).toHaveBeenCalledTimes(1);
     expect(page.places()[0]).toBe(130);
     await page.drawn();
     expect(page.places()).toEqual([130]);
@@ -255,7 +255,6 @@ describe('<daw-editor>: the edge of a spectrogram clip is held', () => {
     await page.drawn();
     await page.key('keyup', key);
     expect(page.editor.arrangement.getTracks()[0].clips[0].offset).toBeCloseTo(second[0], 9);
-    expect(page.audio).toHaveBeenCalledTimes(1);
     expect(partOf(page.sent[page.sent.length - 1])).toEqual(second);
     expect(page.places()).toEqual([after[1]]);
   });
@@ -285,23 +284,26 @@ describe('<daw-editor>: the edge of a spectrogram clip is held', () => {
     }
   );
 
-  it('new audio while the edge is held is drawn from the held part', async () => {
-    const page = await mounted();
-    await page.drawn();
-    await page.hold('left', 30);
-    const { arrangement } = page.editor;
-    arrangement.updateTrack(arrangement.getTracks()[0].id, (track: ClipTrack) => ({
-      ...track,
-      clips: track.clips.map((clip) => ({ ...clip, audioBuffer: makeAudioBuffer(5) })),
-    }));
-    await page.settled();
-    expect(page.audio).toHaveBeenCalledTimes(2);
-    // The canvases there are show the held part, which has no place in the arrangement yet.
-    expect(page.audio.mock.calls[1][0]).toMatchObject({
-      offsetSamples: 1.3 * 48000,
-      durationSamples: 1.7 * 48000,
-    });
-  });
+  it.each([48_000, 24_000])(
+    'new audio at %i Hz while the edge is held is drawn from the held part',
+    async (rate) => {
+      const page = await mounted();
+      await page.drawn();
+      await page.hold('left', 30);
+      const { arrangement } = page.editor;
+      const count = page.registered.length;
+      const audioBuffer = makeAudioBuffer(5, rate);
+      arrangement.updateTrack(arrangement.getTracks()[0].id, (track: ClipTrack) => ({
+        ...track,
+        clips: track.clips.map((clip) => ({ ...clip, audioBuffer })),
+      }));
+      await page.settled();
+      // No new canvas: those there are show the held part, which is not in the arrangement yet.
+      expect(page.registered).toHaveLength(count);
+      const { part } = page.registered[count - 1];
+      expect([part?.offsetSamples, part?.durationSamples]).toEqual([1.3 * rate, 1.7 * rate]);
+    }
+  );
 
   it('new canvases of another clip are drawn from its own part', async () => {
     const page = await mounted({ two: true });

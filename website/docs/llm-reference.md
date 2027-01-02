@@ -5920,6 +5920,9 @@ interface SpectrogramData {
 }
 
 // From @dawcore/spectrogram
+// What createSpectrogramWorker(worker) and createSpectrogramWorkerPool(createWorker, poolSize = 2) return.
+// A pool computes the channels of a clip at the same time: poolSize workers at the start (32 at most), and
+// one for each further channel of the audio.
 interface SpectrogramWorkerApi {
   computeFFT(
     params: SpectrogramWorkerFFTParams,
@@ -5932,32 +5935,14 @@ interface SpectrogramWorkerApi {
   // clipId here: any key for the audio (a clip id, or a key per AudioBuffer)
   registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void;
   unregisterAudioData(clipId: string): void;
-  registeredAudioClipIds(): string[]; // the ids audio is registered under now; terminate() empties it; a new array per call
   terminate(): void;
 }
 
 class SpectrogramAbortError extends Error {} // instanceof check for aborted FFT computations
 
-// The two rules both editors' spectrograms follow (the orchestrator, <daw-editor>, SpectrogramProvider)
-type ClipErrorAction = 'end-pass' | 'next-clip' | 'report';
-// 'end-pass': the pass is no longer current; 'next-clip': a SpectrogramAbortError in the current
-// pass (the clip's audio was replaced or removed while it ran), skip that clip only; 'report': any other error
-function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErrorAction;
-interface ClipAudioChanges {
-  readonly added: readonly ClipId[]; // clip ids with audio that were not in the last look (an undo brings one back)
-  readonly replaced: readonly ClipId[]; // clip ids seen before whose audio is now different (or arrived)
-  readonly dropped: readonly ClipId[]; // clip ids seen before with audio that now have none
-  readonly removed: readonly ClipId[]; // clip ids seen before with audio that are gone
-}
-// Each map: every clip id, with its audio or a record standing for it (compared by identity), or null for none
-function clipAudioChanges<A>(
-  previous: ReadonlyMap<ClipId, A | null>,
-  current: ReadonlyMap<ClipId, A | null>
-): ClipAudioChanges;
-
 // Key exports — note the split:
 //   computation/worker/orchestrator → @dawcore/spectrogram (framework-agnostic, used by both layers)
-//   React Provider + UI components  → @dawcore/react/spectrogram (no re-exports of @dawcore/spectrogram symbols)
+//   React Provider + UI components  → @dawcore/react/spectrogram (draws with SpectrogramOrchestrator; no re-exports of @dawcore/spectrogram symbols)
 export {
   computeSpectrogram,
   computeSpectrogramMono,
@@ -5968,16 +5953,75 @@ export {
   createSpectrogramWorker,
   createSpectrogramWorkerPool,
   SpectrogramAbortError,
-  clipErrorAction,
-  clipAudioChanges,
 } from '@dawcore/spectrogram';
 export { SpectrogramOrchestrator } from '@dawcore/spectrogram/orchestrator';
-// orchestrator.setTrackSettings(trackId, { config?, colorMap? } | null) (SpectrogramTrackSettings): a track's
-// own config and colour map; what it leaves out comes from setConfig() and setColorMap(); null takes them away
-// orchestrator.setClipPart(clipId, { offsetSamples, durationSamples }): the part of the clip's audio
-// that canvases registered from now on are drawn from (a trim); the audio is not sent again, and a
-// registered canvas keeps its part. CanvasRegistration has an optional `onDrawn`, called once the
-// canvas is drawn for the first time.
+
+// What both editors draw with. Say what there is, again after each change: what is as it was draws nothing.
+interface SpectrogramOrchestrator extends EventTarget {
+  registerClip(clip: ClipRegistration): void; // again after a trim or with new audio
+  unregisterClip(clipId: ClipId): void;
+  registeredClipIds(): ClipId[];
+  registerCanvas(canvas: CanvasRegistration): void;
+  unregisterCanvas(canvasId: string): void;
+  hasCanvas(canvasId: string): boolean;
+  setViewport(state: ViewportState): void; // the range on screen and around it, and the zoom; again after a move
+  setConfig(config: SpectrogramConfig): void;
+  setColorMap(colorMap: ColorMapValue): void;
+  // A track's own; what it leaves out comes from setConfig() and setColorMap(); null takes them away
+  setTrackSettings(
+    trackId: TrackId,
+    settings: {
+      readonly config?: SpectrogramConfig | null;
+      readonly colorMap?: ColorMapValue | null;
+    } | null
+  ): void;
+  setDevicePixelRatio(ratio: number): void;
+  dispose(): void;
+  // 'viewport-ready' { trackId, generation }: what is on screen of the track is drawn; again after
+  //   setViewport() with another range or zoom, and when the look of this track changed
+  // 'viewport-error' { trackId, generation, error }: once per track and pass
+}
+// In px on the timeline: what is on screen, and the range around it that is drawn next
+interface ViewportBounds {
+  readonly visibleStartPx: number;
+  readonly visibleEndPx: number;
+  readonly bufferStartPx: number;
+  readonly bufferEndPx: number;
+}
+interface ViewportState extends ViewportBounds {
+  readonly samplesPerPixel: number;
+  readonly sampleRate?: number; // the rate samplesPerPixel counts samples at; omitted: that of each clip's audio
+}
+interface ClipRegistration {
+  readonly clipId: ClipId;
+  readonly trackId: TrackId;
+  // The same object for as long as the audio is the same (its AudioBuffer): clips share it in the workers,
+  // and nothing is sent again. Omitted: each registration is new audio.
+  readonly audio?: object;
+  readonly channelData: ReadonlyArray<Float32Array>; // read only for new audio: can be a getter
+  readonly sampleRate: number;
+  readonly durationSamples: number;
+  readonly offsetSamples: number;
+}
+interface CanvasRegistration {
+  readonly canvasId: string;
+  readonly canvas: OffscreenCanvas;
+  readonly clipId: ClipId;
+  readonly trackId: TrackId;
+  readonly channelIndex: number;
+  readonly chunkIndex: number;
+  readonly globalPixelOffset: number; // on the timeline; a getter for a clip that can move
+  readonly widthPx: number;
+  readonly heightPx: number;
+  readonly mono?: boolean;
+  // The part of the audio this canvas shows; omitted: the clip's
+  readonly part?: { readonly offsetSamples: number; readonly durationSamples: number };
+  // What its view shows, one function per view; omitted: the range of setViewport()
+  readonly viewBounds?: () => ViewportBounds;
+  readonly segments?: readonly ClipSegment[]; // in seconds from the clip's start; read at each draw
+  readonly onDrawn?: () => void; // once, when the canvas is drawn for the first time
+}
+
 export {
   SpectrogramProvider,
   spectrogramMenuItems,

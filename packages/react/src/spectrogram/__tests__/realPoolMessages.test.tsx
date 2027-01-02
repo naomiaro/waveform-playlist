@@ -6,67 +6,18 @@
 // request carries it. Adopted from the review of #926: each case fails on the
 // provider from before #821.
 import React, { Activity, StrictMode } from 'react';
-import { describe, it, expect, vi, afterEach, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, afterEach, afterAll } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';
 import type { ClipTrack, AudioClip, SpectrogramCanvasRegistration } from '@waveform-playlist/core';
 
-interface PostedMessage {
-  type: string;
-  id?: string;
-  clipId?: string;
-  offsetSamples?: number;
-  channelDataArrays?: Float32Array[];
-}
-
-interface WorkerRecord {
-  messages: PostedMessage[];
-  terminated: boolean;
-}
-
 const fake = vi.hoisted(() => ({
   arrangement: { updateTrack() {} },
-  workers: [] as WorkerRecord[],
   timeline: { tracks: [] as unknown[], isReady: true },
   values: [] as Array<{
     registerSpectrogramCanvas: (reg: SpectrogramCanvasRegistration) => void;
     unregisterSpectrogramCanvas: (canvasId: string) => void;
   }>,
 }));
-
-/** Answers compute-fft, render-chunks and read-channel the way the worker does. */
-class RecordingWorker {
-  private readonly record: WorkerRecord = { messages: [], terminated: false };
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onerror: unknown = null;
-  onmessageerror: unknown = null;
-
-  constructor() {
-    fake.workers.push(this.record);
-  }
-
-  postMessage(message: PostedMessage) {
-    this.record.messages.push(message);
-    if (this.record.terminated) return;
-    const reply =
-      message.type === 'compute-fft'
-        ? { id: message.id, type: 'cache-key', cacheKey: `k${message.id}` }
-        : message.type === 'render-chunks'
-          ? { id: message.id, type: 'done' }
-          : message.type === 'read-channel'
-            ? {
-                id: message.id,
-                type: 'channel-audio',
-                channelData: new Float32Array(1),
-                sampleRate: 48000,
-              }
-            : null;
-    if (reply) queueMicrotask(() => this.onmessage?.({ data: reply } as MessageEvent));
-  }
-
-  terminate() {
-    this.record.terminated = true;
-  }
-}
 
 vi.mock('../../index', () => ({
   SpectrogramIntegrationContext: ({
@@ -92,6 +43,9 @@ vi.mock('../../web-audio', async () => import('../../index'));
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
 import { evenTime } from './helpers/evenTime';
+import { installFakeWorkers, type FakeWorker } from './helpers/fakeWorkers';
+
+const workers = installFakeWorkers();
 
 const SAMPLE_RATE = 48000;
 
@@ -142,12 +96,11 @@ function canvas(clipId: string, channelIndex: number): SpectrogramCanvasRegistra
 }
 
 const latest = () => fake.values[fake.values.length - 1];
-const liveWorkers = () => fake.workers.filter((w) => !w.terminated);
-const messagesOf = (workers: WorkerRecord[], type: string) =>
-  workers.flatMap((w) => w.messages).filter((m) => m.type === type);
+const messagesOf = (asked: FakeWorker[], type: string) =>
+  asked.flatMap((w) => w.messages).filter((m) => m.type === type);
 /** Bytes of audio carried inside compute-fft requests (0 when pre-registered). */
-const fftAudioBytes = (workers: WorkerRecord[]) =>
-  messagesOf(workers, 'compute-fft').reduce(
+const fftAudioBytes = (asked: FakeWorker[]) =>
+  messagesOf(asked, 'compute-fft').reduce(
     (sum, m) => sum + (m.channelDataArrays ?? []).reduce((n, a) => n + a.byteLength, 0),
     0
   );
@@ -165,11 +118,9 @@ async function registerStereoCanvases(clipId: string) {
   await settle();
 }
 
-beforeAll(() => vi.stubGlobal('Worker', RecordingWorker));
 afterAll(() => vi.unstubAllGlobals());
 afterEach(() => {
   cleanup();
-  fake.workers = [];
   fake.values = [];
 });
 
@@ -198,7 +149,7 @@ describe('SpectrogramProvider on the real worker pool (#821)', () => {
     // The channel's cleanup released its canvases; fresh ones register (#856).
     await registerStereoCanvases('c1');
 
-    const live = liveWorkers();
+    const live = workers.live();
     expect(messagesOf(live, 'register-audio-data')).toHaveLength(2);
     expect(messagesOf(live, 'compute-fft').length).toBeGreaterThan(0);
     expect(fftAudioBytes(live)).toBe(0);
@@ -216,7 +167,7 @@ describe('SpectrogramProvider on the real worker pool (#821)', () => {
     await settle();
     await registerStereoCanvases('c1');
 
-    const live = liveWorkers();
+    const live = workers.live();
     expect(messagesOf(live, 'compute-fft').length).toBeGreaterThan(0);
     expect(fftAudioBytes(live)).toBe(0);
   });
@@ -237,9 +188,9 @@ describe('SpectrogramProvider on the real worker pool (#821)', () => {
     await settle();
     await registerStereoCanvases('c1');
 
-    expect(messagesOf(fake.workers, 'register-audio-data')).toHaveLength(2);
-    expect(messagesOf(fake.workers, 'compute-fft').length).toBeGreaterThan(0);
-    expect(fftAudioBytes(fake.workers)).toBe(0);
+    expect(messagesOf(workers.all, 'register-audio-data')).toHaveLength(2);
+    expect(messagesOf(workers.all, 'compute-fft').length).toBeGreaterThan(0);
+    expect(fftAudioBytes(workers.all)).toBe(0);
   });
 
   it('two clips on one buffer register it once, and each FFT request keeps its own range', async () => {
@@ -258,10 +209,10 @@ describe('SpectrogramProvider on the real worker pool (#821)', () => {
     await registerStereoCanvases('c2');
 
     // One registration per worker (a stereo clip reaches both).
-    expect(messagesOf(fake.workers, 'register-audio-data')).toHaveLength(2);
-    const ffts = messagesOf(fake.workers, 'compute-fft');
+    expect(messagesOf(workers.all, 'register-audio-data')).toHaveLength(2);
+    const ffts = messagesOf(workers.all, 'compute-fft');
     expect(new Set(ffts.map((m) => m.clipId)).size).toBe(1);
     expect(new Set(ffts.map((m) => m.offsetSamples))).toEqual(new Set([0, SAMPLE_RATE / 2]));
-    expect(fftAudioBytes(fake.workers)).toBe(0);
+    expect(fftAudioBytes(workers.all)).toBe(0);
   });
 });

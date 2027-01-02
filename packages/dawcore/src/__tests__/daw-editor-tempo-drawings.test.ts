@@ -38,7 +38,7 @@ type Editor = any;
 /** A track of notes and one drawn as a spectrogram, each with a clip of 2 s, in beats mode. */
 async function mounted({ start = 0, offset = 0 } = {}) {
   const registered: CanvasRegistration[] = [];
-  vi.spyOn(SpectrogramController.prototype, 'registerClipAudio').mockImplementation(() => {});
+  vi.spyOn(SpectrogramController.prototype, 'syncClips').mockImplementation(() => {});
   vi.spyOn(SpectrogramController.prototype, 'registerCanvas').mockImplementation(
     (reg) => void registered.push(reg)
   );

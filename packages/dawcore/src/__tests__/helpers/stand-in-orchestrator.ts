@@ -1,18 +1,22 @@
-// A stand-in for `@dawcore/spectrogram`'s orchestrator, for tests that run
-// the editor's spectrogram registration under happy-dom (which has no
-// Worker for the real one's pool). It keeps the registrations it holds and
-// records a release of a clip it does not hold, as the real one warns about
-// it ("unknown clip"). Use it from a `vi.mock` factory, with a record made by
-// `vi.hoisted(spectrogramRecord)`:
+// `@dawcore/spectrogram`'s orchestrator with a worker that never answers, for tests
+// that run the editor's spectrogram registration under happy-dom (which has no
+// Worker). A record says what it holds, whose audio went to the worker, and each
+// release of a clip it does not hold, which it warns about ("unknown clip"). Use it
+// from a `vi.mock` factory, with a record made by `vi.hoisted`:
 //
 //   const orchestrator = vi.hoisted(...);
 //   vi.mock('@dawcore/spectrogram', async (importActual) =>
 //     (await import('./helpers/stand-in-orchestrator')).withStandInOrchestrator(
 //       await importActual(), orchestrator));
-import type { ClipRegistration, SpectrogramTrackSettings } from '@dawcore/spectrogram';
+import type {
+  ClipRegistration,
+  SpectrogramOrchestratorOptions,
+  SpectrogramTrackSettings,
+} from '@dawcore/spectrogram';
 
 export interface OrchestratorRecord {
   held: Map<string, ClipRegistration>;
+  /** The clips whose audio was sent: not those that another clip's audio served. */
   registered: string[];
   released: string[];
   unknown: string[];
@@ -29,49 +33,50 @@ export function resetOrchestratorRecord(record: OrchestratorRecord): void {
   record.settings?.clear();
 }
 
-/** The module with its `SpectrogramOrchestrator` replaced by the stand-in. */
-export function withStandInOrchestrator<M extends object>(
+/** The module with its `SpectrogramOrchestrator` replaced by one that keeps the record. */
+export function withStandInOrchestrator<M extends typeof import('@dawcore/spectrogram')>(
   actual: M,
   record: OrchestratorRecord
 ): M {
-  class StandInOrchestrator {
-    /** The clips this instance registered: `dispose` drops these, not another editor's. */
-    private readonly own = new Set<string>();
-    registerClip(reg: ClipRegistration) {
-      this.own.add(reg.clipId);
-      record.held.set(reg.clipId, reg);
-      record.registered.push(reg.clipId);
+  const none = () => {};
+  class StandInOrchestrator extends actual.SpectrogramOrchestrator {
+    private readonly sent: { count: number };
+    constructor(options: SpectrogramOrchestratorOptions) {
+      const sent = { count: 0 };
+      const worker = {
+        postMessage: ({ type }: { type: string }) => {
+          if (type === 'register-audio-data') sent.count++;
+        },
+        terminate: none,
+        addEventListener: none,
+        removeEventListener: none,
+      } as unknown as Worker;
+      super({ ...options, workerFactory: () => worker, workerPoolSize: 1 });
+      this.sent = sent;
     }
-    setClipPart(clipId: string, part: Pick<ClipRegistration, 'offsetSamples' | 'durationSamples'>) {
-      const reg = record.held.get(clipId);
-      if (reg) record.held.set(clipId, { ...reg, ...part });
-      else record.unknown.push(clipId);
+    registerClip(reg: ClipRegistration) {
+      const before = this.sent.count;
+      super.registerClip(reg);
+      record.held.set(reg.clipId, reg);
+      if (this.sent.count > before) record.registered.push(reg.clipId);
     }
     unregisterClip(clipId: string) {
-      this.own.delete(clipId);
-      if (!record.held.delete(clipId)) {
-        record.unknown.push(clipId);
-        return;
-      }
-      record.released.push(clipId);
+      if (this.registeredClipIds().includes(clipId)) record.released.push(clipId);
+      else record.unknown.push(clipId);
+      record.held.delete(clipId);
+      super.unregisterClip(clipId);
     }
-    registerCanvas() {}
-    unregisterCanvas() {}
-    setConfig() {}
-    setColorMap() {}
     setTrackSettings(trackId: string, settings: SpectrogramTrackSettings | null) {
       if (settings) record.settings?.set(trackId, settings);
       else record.settings?.delete(trackId);
+      super.setTrackSettings(trackId, settings);
     }
-    setViewport() {}
-    setDevicePixelRatio() {}
     dispose() {
-      for (const clipId of this.own) record.held.delete(clipId);
-      this.own.clear();
+      // The clips of this one, not another editor's.
+      for (const clipId of this.registeredClipIds()) record.held.delete(clipId);
       record.settings?.clear();
+      super.dispose();
     }
-    addEventListener() {}
-    removeEventListener() {}
   }
   return { ...actual, SpectrogramOrchestrator: StandInOrchestrator };
 }

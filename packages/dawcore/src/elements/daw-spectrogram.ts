@@ -1,4 +1,5 @@
 import type { ClipId, ClipSegment, TrackId } from '@waveform-playlist/core';
+import type { CanvasRegistration } from '@dawcore/spectrogram';
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 // The orchestrator's clip-relative sample math assumes chunk k starts at
@@ -21,20 +22,8 @@ import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-co
 import { segmentsChanged } from '../workers/segments';
 
 interface SpectrogramHost extends HTMLElement {
-  _spectrogramRegisterCanvas?: (reg: {
-    canvasId: string;
-    canvas: OffscreenCanvas;
-    clipId: ClipId;
-    trackId: TrackId;
-    channelIndex: number;
-    chunkIndex: number;
-    readonly globalPixelOffset: number;
-    widthPx: number;
-    heightPx: number;
-    mono?: boolean;
-    segments?: readonly ClipSegment[];
-    onDrawn?: () => void;
-  }) => void;
+  _spectrogramRegisterCanvas?: (reg: CanvasRegistration) => void;
+  _heldSpectrogramPart?: (clipId: ClipId) => CanvasRegistration['part'];
   _spectrogramUnregisterCanvas?: (canvasId: string) => void;
 }
 
@@ -282,6 +271,7 @@ export class DawSpectrogramElement extends LitElement {
     // Where a canvas is on the timeline: its clip can move (also while it is held
     // for that), and its picture lies beside the clip's start while an edge is held.
     const placeOf = (canvas: HTMLCanvasElement) => this.originX + (this._lefts.get(canvas) ?? 0);
+    const part = editor._heldSpectrogramPart?.(this.clipId);
     this._registeredLayer = top.id;
     for (let i = 0; i * MAX_CANVAS_WIDTH < top.part.length; i++) {
       const canvas = this._canvases.get(`${top.id}-${i}`);
@@ -316,6 +306,7 @@ export class DawSpectrogramElement extends LitElement {
         widthPx: parseFloat(canvas.style.width),
         heightPx: this.waveHeight,
         mono: this.mono,
+        part,
         segments: top.part.segments,
         onDrawn: () =>
           SpectrogramLayers.onScreen(() => this._setLayers((layers) => layers.drawn(top.id, i))),

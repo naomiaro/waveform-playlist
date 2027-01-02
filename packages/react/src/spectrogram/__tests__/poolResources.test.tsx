@@ -1,13 +1,12 @@
-// #821: what the provider keeps in the worker pool. The pool is the one owner
-// of which audio it holds (`registeredAudioClipIds`); the provider asks it, so
-// a pool made again after a cleanup that keeps the component (an <Activity>
+// #821: what the provider keeps in the workers. The orchestrator is the one owner
+// of which audio they hold, and the provider tells it the clips there are, so
+// one made again after a cleanup that keeps the component (an <Activity>
 // hide and reveal, StrictMode) is given the audio again. Audio is registered
 // once per AudioBuffer, only while a track that uses it draws a spectrogram,
 // and released when no such clip is left.
 //
-// The provider with a fake worker pool that keeps its audio the way the real
-// one does (terminate clears it), and the four provider hooks it reads, faked.
-import React, { Activity, StrictMode } from 'react';
+// The provider on fake workers, and the four provider hooks it reads, faked.
+import React, { Activity, StrictMode, useEffect } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';
 import type {
@@ -18,12 +17,6 @@ import type {
   SpectrogramConfig,
   ColorMapValue,
 } from '@waveform-playlist/core';
-
-interface FakePool {
-  audio: Map<string, number>;
-  terminated: boolean;
-  fftClipIds: string[];
-}
 
 const fake = vi.hoisted(() => ({
   arrangement: { updateTrack() {} },
@@ -36,46 +29,12 @@ const fake = vi.hoisted(() => ({
       colorMap?: ColorMapValue
     ) => void;
     registerSpectrogramCanvas: (reg: SpectrogramCanvasRegistration) => void;
+    unregisterSpectrogramCanvas: (canvasId: string) => void;
   }>,
-  pools: [] as FakePool[],
-  scrollContainers: [] as HTMLElement[],
+  playback: { getScrollContainers: () => [] },
   view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
 }));
-
-vi.mock('@dawcore/spectrogram', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@dawcore/spectrogram')>();
-  return {
-    ...actual,
-    createSpectrogramWorkerPool: () => {
-      const pool: FakePool = { audio: new Map(), terminated: false, fftClipIds: [] };
-      fake.pools.push(pool);
-      return {
-        registerAudioData(clipId: string, channelDataArrays: Float32Array[]) {
-          if (pool.terminated) return;
-          pool.audio.set(clipId, channelDataArrays.length);
-        },
-        unregisterAudioData(clipId: string) {
-          if (pool.terminated) return;
-          pool.audio.delete(clipId);
-        },
-        registeredAudioClipIds: () => [...pool.audio.keys()],
-        abortGeneration() {},
-        registerCanvas() {},
-        unregisterCanvas() {},
-        async computeFFT(params: { clipId: string }) {
-          pool.fftClipIds.push(params.clipId);
-          return { cacheKey: `key-${pool.fftClipIds.length}` };
-        },
-        async renderChunks() {},
-        terminate() {
-          pool.terminated = true;
-          pool.audio.clear();
-        },
-      };
-    },
-  };
-});
 
 vi.mock('../../index', () => ({
   SpectrogramIntegrationContext: ({
@@ -88,7 +47,8 @@ vi.mock('../../index', () => ({
     fake.values.push(value);
     return children;
   },
-  usePlaybackControls: () => ({ getScrollContainers: () => fake.scrollContainers }),
+  // One function, as the real hook returns.
+  usePlaybackControls: () => fake.playback,
   useAudioSettings: () => fake.view,
   useTimelineAxis: () => evenTime(fake.zoom.samplesPerPixel, fake.view.sampleRate),
   useTimeline: () => fake.timeline,
@@ -103,6 +63,9 @@ vi.mock('../../web-audio', async () => import('../../index'));
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
 import { evenTime } from './helpers/evenTime';
+import { installFakeWorkers } from './helpers/fakeWorkers';
+
+const workers = installFakeWorkers();
 
 const SAMPLE_RATE = 48000;
 
@@ -155,20 +118,12 @@ function setTracks(tracks: ClipTrack[]) {
   fake.timeline = { tracks, isReady: true };
 }
 
-/** The pool the provider uses now: the last one made, not terminated. */
-function livePool(): FakePool {
-  const pool = fake.pools[fake.pools.length - 1];
-  expect(pool?.terminated).toBe(false);
-  return pool;
-}
-
 const latestValue = () => fake.values[fake.values.length - 1];
 
 const settle = () => act(async () => {});
 
 afterEach(() => {
   cleanup();
-  fake.pools = [];
   fake.values = [];
 });
 
@@ -184,8 +139,9 @@ describe('SpectrogramProvider keeps the pool it has with the audio it needs (#82
     );
     await settle();
 
-    expect(fake.pools.length).toBeGreaterThan(1);
-    expect(livePool().audio.size).toBe(1);
+    expect(workers.all.length).toBeGreaterThan(workers.live().length);
+    expect(workers.live()).toHaveLength(2);
+    expect(workers.audio().length).toBe(1);
   });
 
   it('after an <Activity> hide and reveal the pool in use holds the audio', async () => {
@@ -201,13 +157,75 @@ describe('SpectrogramProvider keeps the pool it has with the audio it needs (#82
     await settle();
     view.rerender(tree('hidden'));
     await settle();
-    expect(fake.pools.every((p) => p.terminated)).toBe(true);
+    expect(workers.live()).toEqual([]);
 
     view.rerender(tree('visible'));
     await settle();
 
-    expect(livePool().audio.size).toBe(1);
+    expect(workers.audio().length).toBe(1);
   });
+
+  // As `SpectrogramChannel` does: its canvases belong to the worker once given, so an
+  // effect that runs again brings new ones.
+  function TwoViews({ shown }: { shown: () => void }) {
+    useEffect(() => {
+      const { registerSpectrogramCanvas, unregisterSpectrogramCanvas } = latestValue();
+      const ids = ['c1-ch0-chunk0', 'c1~2-ch0-chunk0'];
+      for (const canvasId of ids) {
+        registerSpectrogramCanvas({
+          ...canvas('c1'),
+          canvasId,
+          getScrollContainer: () => null,
+          onDrawn: shown,
+        });
+      }
+      return () => ids.forEach(unregisterSpectrogramCanvas);
+    }, [shown]);
+    return null;
+  }
+
+  it.each([
+    ['an FFT', 'holdsFfts'],
+    ['a draw', 'holdsDraws'],
+  ] as const)(
+    'hidden and shown again during %s, under StrictMode, each view is drawn once more',
+    async (_what, holds) => {
+      setTracks([makeTrack('t1', 'spectrogram', [makeClip('c1', makeBuffer())])]);
+      const shown = vi.fn();
+      const tree = (mode: 'visible' | 'hidden') => (
+        <StrictMode>
+          <Activity mode={mode}>
+            <SpectrogramProvider>
+              <TwoViews shown={shown} />
+            </SpectrogramProvider>
+          </Activity>
+        </StrictMode>
+      );
+      workers[holds] = true;
+      const view = render(tree('visible'));
+      await settle();
+      const asked = holds === 'holdsFfts' ? workers.heldFfts : workers.heldDraws;
+      expect(asked.length).toBeGreaterThan(0);
+
+      view.rerender(tree('hidden'));
+      await settle();
+      expect(workers.live()).toEqual([]);
+      for (const request of [...asked]) request.answer();
+      await settle();
+      expect(shown).not.toHaveBeenCalled();
+
+      workers.clear();
+      workers[holds] = false;
+      view.rerender(tree('visible'));
+      await settle();
+      expect(workers.live()).toHaveLength(2);
+      expect(workers.draws.flatMap(({ canvasIds }) => canvasIds).sort()).toEqual([
+        'c1-ch0-chunk0',
+        'c1~2-ch0-chunk0',
+      ]);
+      expect(shown).toHaveBeenCalledTimes(2);
+    }
+  );
 
   it('removing the last track releases its audio', async () => {
     setTracks([makeTrack('t1', 'spectrogram', [makeClip('c1', makeBuffer())])]);
@@ -217,7 +235,7 @@ describe('SpectrogramProvider keeps the pool it has with the audio it needs (#82
       </SpectrogramProvider>
     );
     await settle();
-    expect(livePool().audio.size).toBe(1);
+    expect(workers.audio().length).toBe(1);
 
     setTracks([]);
     view.rerender(
@@ -227,7 +245,7 @@ describe('SpectrogramProvider keeps the pool it has with the audio it needs (#82
     );
     await settle();
 
-    expect(livePool().audio.size).toBe(0);
+    expect(workers.audio().length).toBe(0);
   });
 });
 
@@ -241,7 +259,7 @@ describe('SpectrogramProvider sends audio only while a track draws a spectrogram
     );
     await settle();
 
-    expect(fake.pools).toEqual([]);
+    expect(workers.all).toEqual([]);
   });
 
   it.each([
@@ -265,7 +283,7 @@ describe('SpectrogramProvider sends audio only while a track draws a spectrogram
       );
       await settle();
 
-      expect(livePool().audio.size).toBe(1);
+      expect(workers.audio().length).toBe(1);
     }
   );
 });
@@ -280,7 +298,7 @@ describe('SpectrogramProvider registers each AudioBuffer once (#821)', () => {
       </SpectrogramProvider>
     );
     await settle();
-    expect(livePool().audio.size).toBe(1);
+    expect(workers.audio().length).toBe(1);
 
     await act(async () => {
       latestValue().registerSpectrogramCanvas(canvas('c1'));
@@ -288,9 +306,8 @@ describe('SpectrogramProvider registers each AudioBuffer once (#821)', () => {
     });
     await settle();
 
-    const [key] = [...livePool().audio.keys()];
-    expect(livePool().fftClipIds.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(livePool().fftClipIds)).toEqual(new Set([key]));
+    expect(workers.ffts).toHaveLength(2);
+    expect(new Set(workers.ffts.map((fft) => fft.clipId))).toEqual(new Set(workers.audio()));
   });
 
   it('clips on different buffers get different registrations', async () => {
@@ -304,7 +321,7 @@ describe('SpectrogramProvider registers each AudioBuffer once (#821)', () => {
     );
     await settle();
 
-    expect(livePool().audio.size).toBe(2);
+    expect(workers.audio().length).toBe(2);
   });
 
   it('the audio stays while one clip on the buffer is left, and goes with the last', async () => {
@@ -326,7 +343,7 @@ describe('SpectrogramProvider registers each AudioBuffer once (#821)', () => {
       </SpectrogramProvider>
     );
     await settle();
-    expect(livePool().audio.size).toBe(1);
+    expect(workers.audio().length).toBe(1);
 
     setTracks([makeTrack('t1', 'spectrogram', [])]);
     view.rerender(
@@ -335,7 +352,56 @@ describe('SpectrogramProvider registers each AudioBuffer once (#821)', () => {
       </SpectrogramProvider>
     );
     await settle();
-    expect(livePool().audio.size).toBe(0);
+    expect(workers.audio().length).toBe(0);
+  });
+
+  it('the audio is not sent again when its only clip has another id, or is a new one', async () => {
+    const buffer = makeBuffer();
+    setTracks([makeTrack('t1', 'spectrogram', [makeClip('c1', buffer)])]);
+    const view = render(
+      <SpectrogramProvider>
+        <div />
+      </SpectrogramProvider>
+    );
+    await settle();
+    const asked = () =>
+      workers.all.flatMap(({ messages }) =>
+        messages.map(({ type }) => type).filter((type) => type.endsWith('register-audio-data'))
+      );
+    const before = asked();
+    expect(before).toContain('register-audio-data');
+
+    setTracks([makeTrack('t2', 'spectrogram', [makeClip('c2', buffer)])]);
+    view.rerender(
+      <SpectrogramProvider>
+        <div />
+      </SpectrogramProvider>
+    );
+    await settle();
+    expect(asked()).toEqual(before);
+    expect(workers.audio().length).toBe(1);
+  });
+
+  it('a clip that loses its audio lets it go', async () => {
+    const clip = makeClip('c1', makeBuffer());
+    const other = makeClip('c2', makeBuffer());
+    setTracks([makeTrack('t1', 'spectrogram', [clip, other])]);
+    const view = render(
+      <SpectrogramProvider>
+        <div />
+      </SpectrogramProvider>
+    );
+    await settle();
+    expect(workers.audio().length).toBe(2);
+
+    setTracks([makeTrack('t1', 'spectrogram', [{ ...clip, audioBuffer: undefined }, other])]);
+    view.rerender(
+      <SpectrogramProvider>
+        <div />
+      </SpectrogramProvider>
+    );
+    await settle();
+    expect(workers.audio().length).toBe(1);
   });
 });
 

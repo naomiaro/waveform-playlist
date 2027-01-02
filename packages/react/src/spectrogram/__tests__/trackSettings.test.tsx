@@ -7,6 +7,7 @@ import { render, act, cleanup } from '@testing-library/react';
 import type {
   ClipTrack,
   AudioClip,
+  ColorMapValue,
   SpectrogramCanvasRegistration,
   SpectrogramConfig,
 } from '@waveform-playlist/core';
@@ -18,73 +19,11 @@ const fake = vi.hoisted(() => ({
     registerSpectrogramCanvas: (reg: SpectrogramCanvasRegistration) => void;
     unregisterSpectrogramCanvas: (canvasId: string) => void;
   },
-  computeFFT: [] as Array<{
-    offsetSamples: number;
-    durationSamples: number;
-    mono: boolean;
-    config: SpectrogramConfig;
-  }>,
-  renderChunks: [] as Array<{
-    canvasIds: string[];
-    devicePixelRatio: number;
-    contextSampleRate: number;
-  }>,
-  registerCanvas: [] as string[],
   scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
   ratio: 1.25,
 }));
-
-vi.mock('@dawcore/spectrogram', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@dawcore/spectrogram')>();
-  return {
-    ...actual,
-    createSpectrogramWorkerPool: () => {
-      const audio = new Set<string>();
-      return {
-        registerAudioData(key: string) {
-          audio.add(key);
-        },
-        unregisterAudioData(key: string) {
-          audio.delete(key);
-        },
-        registeredAudioClipIds: () => [...audio],
-        abortGeneration() {},
-        registerCanvas(canvasId: string) {
-          fake.registerCanvas.push(canvasId);
-        },
-        unregisterCanvas() {},
-        async computeFFT(params: {
-          offsetSamples: number;
-          durationSamples: number;
-          mono: boolean;
-          config: SpectrogramConfig;
-        }) {
-          fake.computeFFT.push({
-            offsetSamples: params.offsetSamples,
-            durationSamples: params.durationSamples,
-            mono: params.mono,
-            config: params.config,
-          });
-          return { cacheKey: `key-${fake.computeFFT.length}` };
-        },
-        async renderChunks(params: {
-          canvasIds: string[];
-          devicePixelRatio: number;
-          contextSampleRate: number;
-        }) {
-          fake.renderChunks.push({
-            canvasIds: params.canvasIds,
-            devicePixelRatio: params.devicePixelRatio,
-            contextSampleRate: params.contextSampleRate,
-          });
-        },
-        terminate() {},
-      };
-    },
-  };
-});
 
 vi.mock('../../index', () => ({
   SpectrogramIntegrationContext: ({
@@ -114,8 +53,12 @@ vi.mock('../../ui/index', () => ({
   useBeatsAndBars: () => ({ musicalTime: { tempos: [{ beat: 0, bpm: 120 }], meters: [] } }),
 }));
 
+import { getColorMap, SpectrogramOrchestrator } from '@dawcore/spectrogram';
 import { SpectrogramProvider } from '../SpectrogramProvider';
 import { evenTime } from './helpers/evenTime';
+import { installFakeWorkers } from './helpers/fakeWorkers';
+
+const workers = installFakeWorkers();
 
 const SAMPLE_RATE = 48000;
 
@@ -180,15 +123,8 @@ async function register(reg: SpectrogramCanvasRegistration) {
   await act(async () => {});
 }
 
-function resetCalls() {
-  fake.computeFFT = [];
-  fake.renderChunks = [];
-  fake.registerCanvas = [];
-}
-
 afterEach(() => {
   cleanup();
-  resetCalls();
   fake.ratio = 1.25;
   fake.zoom = { samplesPerPixel: 100 };
   fake.view = { mono: false, sampleRate: 48000 };
@@ -204,22 +140,62 @@ describe("SpectrogramProvider and a track's own config", () => {
     ['an FFT size without a hop size', { fftSize: 256 }, { fftSize: 256, gainDb: 7 }],
   ])('a track with %s', async (_name, spectrogramConfig, drawn) => {
     await mount({ ...makeTrack({}), spectrogramConfig }, shared);
-    resetCalls();
+    workers.clear();
     await register(registration());
-    expect(fake.computeFFT.map((call) => call.config)).toEqual([drawn]);
+    expect(workers.ffts.map((call) => call.config)).toEqual([drawn]);
   });
 
   it("draws a track with a config of its own again when the provider's changes", async () => {
     const track = { ...makeTrack({}), spectrogramConfig: { minFrequency: 80 } };
     const view = await mount(track, shared);
     await register(registration());
-    resetCalls();
+    workers.clear();
     view.rerender(
       <SpectrogramProvider config={{ gainDb: 1 }}>
         <div />
       </SpectrogramProvider>
     );
     await act(async () => {});
-    expect(fake.computeFFT.map((call) => call.config)).toEqual([{ gainDb: 1, minFrequency: 80 }]);
+    expect(workers.ffts.map((call) => call.config)).toEqual([{ gainDb: 1, minFrequency: 80 }]);
+  });
+
+  it("draws in the provider's colour map, and again when that changes", async () => {
+    const luts = () =>
+      workers.all.flatMap(({ messages }) =>
+        messages
+          .filter(({ type }) => type === 'render-chunks')
+          .map((message) => (message as unknown as { colorLUT: Uint8Array }).colorLUT)
+      );
+    fake.timeline = { tracks: [makeTrack({})], isReady: true };
+    const ui = (colorMap?: ColorMapValue) => (
+      <SpectrogramProvider colorMap={colorMap}>
+        <div />
+      </SpectrogramProvider>
+    );
+    const view = render(ui('magma'));
+    await act(async () => {});
+    await register(registration());
+    view.rerender(ui('grayscale'));
+    await act(async () => {});
+    view.rerender(ui());
+    await act(async () => {});
+    expect(luts()).toEqual(
+      (['magma', 'grayscale', 'viridis'] as const).map((map) => getColorMap(map))
+    );
+  });
+
+  it('lets go of the settings of a track that is gone', async () => {
+    const settings = vi.spyOn(SpectrogramOrchestrator.prototype, 'setTrackSettings');
+    const view = await mount({ ...makeTrack({}), spectrogramConfig: { fftSize: 512 } });
+    fake.timeline = { tracks: [{ ...makeTrack({}), id: 't2' }], isReady: true };
+    view.rerender(
+      <SpectrogramProvider>
+        <div />
+      </SpectrogramProvider>
+    );
+    await act(async () => {});
+    expect(settings).toHaveBeenCalledWith('t1', null);
+    expect(settings).not.toHaveBeenCalledWith('t2', null);
+    settings.mockRestore();
   });
 });

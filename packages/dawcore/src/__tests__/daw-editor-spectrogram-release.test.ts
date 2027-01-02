@@ -3,11 +3,8 @@
 // A clip's audio leaves once, whichever way the clip goes: an `updateTrack` or
 // a `setTracks` without it, a move to a track that draws no spectrogram, an
 // `updateTrack` that takes its buffer away, `editor.removeClip` and
-// `editor.removeTrack` (which release it themselves, before the arrangement
-// change that follows). A move between tracks registers the clip again; a trim
-// and a split only give it its new part. The orchestrator here is a
-// stand-in that keeps the registrations it holds and records a release of a
-// clip it does not hold, as the real one warns about it ("unknown clip").
+// `editor.removeTrack`. A move between tracks, a trim and a split send no audio. The
+// orchestrator keeps a record here (`helpers/stand-in-orchestrator.ts`).
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import type { ClipRegistration, SpectrogramTrackSettings } from '@dawcore/spectrogram';
 import { createTrack } from '@waveform-playlist/core';
@@ -201,6 +198,16 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     expect(orchestrator.unknown).toEqual([]);
   });
 
+  it('a clip replaced by one with another id on its audio sends no audio', async () => {
+    const { editor, t1, A } = await twoTracks('A', 'B');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    editor._arrangement.updateTrack(t1.id, (t: any) => ({ ...t, clips: [{ ...A, id: 'C' }] }));
+    await settle(editor);
+    expect(Object.keys(heldParts())).toEqual(['C']);
+    expect(orchestrator.registered).toEqual([]);
+    expect(orchestrator.released).toEqual(['A']);
+  });
+
   it('a trim, a slip and a split give the part the clip plays, without its audio again', async () => {
     const { editor, t1, A } = await twoTracks('A', '');
     orchestrator.registered.length = 0;
@@ -230,7 +237,8 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     }));
     await settle(editor);
     expect(heldParts()).toEqual({ A: [t1.id, 12000, 12000], A2: [t1.id, 24000, 12000] });
-    expect(orchestrator.registered).toEqual(['A2']);
+    // The half is of audio the worker has.
+    expect(orchestrator.registered).toEqual([]);
     expect(orchestrator.unknown).toEqual([]);
   });
 
@@ -823,15 +831,18 @@ describe('<daw-editor>: the spectrogram audio over a swap and a reconnect', () =
     editor.updateTrack('app-track', { renderMode: 'spectrogram' });
     await settle(editor);
     await tick(5);
-    const before = orchestrator.held.get('app-clip');
     // Fixture guard: the app's clip is held.
-    expect(before).toBeDefined();
+    expect(orchestrator.held.has('app-clip')).toBe(true);
+    orchestrator.registered.length = 0;
+    orchestrator.released.length = 0;
 
     editor.arrangement = createArrangement({ tracks: first.getTracks() });
     await settle(editor);
     await tick(5);
 
-    expect(orchestrator.held.get('app-clip')).toBe(before);
+    expect(orchestrator.held.has('app-clip')).toBe(true);
+    expect(orchestrator.registered).toEqual([]);
+    expect(orchestrator.released).toEqual([]);
     expect(orchestrator.unknown).toEqual([]);
   });
 

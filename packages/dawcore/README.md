@@ -929,7 +929,7 @@ In an editor that is drawn larger or smaller (`zoom`, `transform: scale`) a clip
 
 The parts of the spectrograms on screen, of every track, are drawn before any part off screen. `daw-spectrogram-ready` comes for a track when what is on screen of it is drawn and visible. In 0.0.42 it came when everything up to one and a half screens beside the view was drawn too, one track after the other. A track with nothing on screen still waits for that wider part.
 
-The event comes again after a zoom, a change of the settings, or a scroll of 100 px or more. As in 0.0.42, a shorter scroll brings none.
+The event comes again after a zoom or a scroll of 100 px or more, and after a change of the settings. As in 0.0.42, a shorter scroll brings none.
 
 **Find** listeners that take the event as "the wider part is drawn", for a screenshot after a scroll, for example:
 
@@ -938,6 +938,18 @@ grep -rn --exclude-dir=node_modules "daw-spectrogram-ready" .
 ```
 
 **Replace with:** scroll first, then wait for the event that follows the scroll, with a time limit: when the view moves by less than 100 px, also because it was there already or its end was reached, no event follows.
+
+### A change of one track's spectrogram sends `daw-spectrogram-ready` for that track alone
+
+Setting `spectrogramConfig` or `spectrogramColorMap` of a `<daw-track>` (or through `editor.updateTrack()`) draws that track again, and `daw-spectrogram-ready` comes for it. In 0.0.42 every track was drawn again and sent the event. The same with the editor's own `spectrogramConfig` and `spectrogramColorMap`: only the tracks that look different by it are drawn, and setting what is set already draws nothing and sends nothing.
+
+**Find** code that changes a track's spectrogram and then waits for the event of several tracks, which now waits for ever:
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-spectrogram-ready|spectrogramConfig|spectrogramColorMap" .
+```
+
+**Replace with:** wait for the event whose `detail.trackId` is the track you changed.
 
 ### The warning about a clip with nothing to draw has another text, and is written once
 

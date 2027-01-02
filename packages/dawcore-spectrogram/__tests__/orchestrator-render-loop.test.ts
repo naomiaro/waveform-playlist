@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SpectrogramOrchestrator } from '../src/orchestrator/SpectrogramOrchestrator';
 import type { SpectrogramConfig } from '@waveform-playlist/core';
-import { makeOrchestratorWithMockPool, type MockPool } from './helpers/orchestratorTestUtils';
+import {
+  ONE_BY_ONE,
+  makeOrchestratorWithMockPool,
+  type MockPool,
+} from './helpers/orchestratorTestUtils';
 import { SpectrogramAbortError } from '../src/worker';
 
 const defaultConfig: SpectrogramConfig = { fftSize: 2048, frequencyScale: 'mel' };
@@ -102,13 +106,17 @@ describe('SpectrogramOrchestrator — render loop (#558)', () => {
 
     mockPool.computeFFT
       .mockImplementationOnce(() => Promise.resolve({ cacheKey: 'k' }))
-      // The retry: the clip's audio was removed while this computation ran.
-      .mockImplementationOnce(() => Promise.reject(new SpectrogramAbortError()))
+      // The retry: the clip's audio is removed while this computation runs.
+      .mockImplementationOnce(() => {
+        orch.unregisterClip('c1');
+        return Promise.reject(new SpectrogramAbortError());
+      })
       .mockImplementation(() => Promise.resolve({ cacheKey: 'k' }));
     mockPool.renderChunks.mockImplementationOnce(() =>
       Promise.reject(new Error('cache-miss: key "k" not found (cache has 0 entries)'))
     );
 
+    orch.setConfig(ONE_BY_ONE);
     registerClipAndCanvas(orch, 0);
     orch.registerClip({
       clipId: 'c2',
@@ -156,12 +164,10 @@ describe('SpectrogramOrchestrator — render loop (#558)', () => {
       orch.addEventListener('viewport-ready', () =>
         computesAtReady.push(mockPool.computeFFT.mock.calls.length)
       );
-      const oldAudio = new Float32Array(48000);
-      const newAudio = new Float32Array(24000);
       const clip = {
         clipId: 'c1',
         trackId: 't1',
-        channelData: [oldAudio],
+        channelData: [new Float32Array(48000)],
         sampleRate: 48000,
         durationSamples: 48000,
         offsetSamples: 0,
@@ -176,22 +182,28 @@ describe('SpectrogramOrchestrator — render loop (#558)', () => {
       if (draw === 'second') mockPool.renderChunks.mockImplementationOnce(miss);
       mockPool.renderChunks.mockImplementationOnce(() => {
         if (change === 'removed') orch.unregisterClip('c1');
-        else orch.registerClip({ ...clip, channelData: [newAudio], durationSamples: 24000 });
+        else
+          orch.registerClip({
+            ...clip,
+            channelData: [new Float32Array(24000)],
+            durationSamples: 24000,
+          });
         return miss();
       });
       orch.setViewport(viewport);
       await new Promise((r) => setTimeout(r, 15));
 
       // Per draw once from the old audio; a replaced clip then once from the new, in the queued pass.
-      const computedFrom = mockPool.computeFFT.mock.calls.map(
-        ([params]) => params.channelDataArrays[0]
-      );
+      const computedFrom = mockPool.computeFFT.mock.calls.map(([params]) => params.clipId);
+      const keyOf = (samples: number) =>
+        mockPool.registerAudioData.mock.calls
+          .filter(([, [channel]]) => channel.length === samples)
+          .pop()?.[0];
       const expected = [
-        ...(draw === 'second' ? [oldAudio, oldAudio] : [oldAudio]),
-        ...(change === 'replaced' ? [newAudio] : []),
+        ...(draw === 'second' ? [keyOf(48000), keyOf(48000)] : [keyOf(48000)]),
+        ...(change === 'replaced' ? [keyOf(24000)] : []),
       ];
-      expect(computedFrom).toHaveLength(expected.length);
-      expected.forEach((audio, i) => expect(computedFrom[i]).toBe(audio));
+      expect(computedFrom).toEqual(expected);
       // Ready once, for a replaced clip only when it is drawn from its new audio.
       expect(computesAtReady).toEqual([expected.length]);
       expect(errors).toEqual([]);

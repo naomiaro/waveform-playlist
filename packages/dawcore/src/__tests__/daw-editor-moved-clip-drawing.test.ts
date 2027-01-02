@@ -20,7 +20,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {}); // fabricated pointer capture
-  for (const method of ['registerClipAudio', 'registerCanvas', 'setClipPart'] as const) {
+  for (const method of ['syncClips', 'registerCanvas'] as const) {
     vi.spyOn(SpectrogramController.prototype, method).mockImplementation(() => {});
   }
   vi.spyOn(HTMLCanvasElement.prototype, 'transferControlToOffscreen').mockImplementation(

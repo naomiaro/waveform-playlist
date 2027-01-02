@@ -3,8 +3,8 @@ import type { SpectrogramConfig } from '@waveform-playlist/core';
 import { makeOrchestratorWithMockPool } from './helpers/orchestratorTestUtils';
 
 /**
- * An error from a pass that is no longer current ends that pass, by
- * `clipErrorAction` (#1003): a newer pass replaced it, or the orchestrator was
+ * An error from a pass that is no longer current ends that pass (#1003): a newer
+ * pass replaced it, or the orchestrator was
  * disposed. Nothing more is computed or drawn for it and nothing is reported.
  * A cache miss of a current pass is retried once (#558), so a retry is what a
  * pass that wrongly counts itself current would do.

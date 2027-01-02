@@ -83,7 +83,7 @@ async function drawClip(options: {
   holdPeaks?: boolean;
 }): Promise<Drawn> {
   // The controller's orchestrator needs a Worker, which happy-dom lacks.
-  for (const method of ['registerClipAudio', 'registerCanvas', 'setViewport'] as const) {
+  for (const method of ['syncClips', 'registerCanvas', 'setViewport'] as const) {
     vi.spyOn(SpectrogramController.prototype, method).mockImplementation(() => {});
   }
   const audioBuffer = makeAudioBuffer(SECONDS, RATE, options.audioChannels);

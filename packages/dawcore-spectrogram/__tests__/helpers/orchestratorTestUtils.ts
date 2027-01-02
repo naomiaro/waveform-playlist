@@ -37,6 +37,9 @@ export function makeMockPool(): MockPool {
   };
 }
 
+/** So many frames that no group goes to the workers together with another. */
+export const ONE_BY_ONE: SpectrogramConfig = { fftSize: 256, hopSize: 2 };
+
 /** Orchestrator wired to a mock pool via the test-only `pool` seam. */
 export function makeOrchestratorWithMockPool(
   config: SpectrogramConfig,
@@ -52,6 +55,13 @@ export function makeOrchestratorWithMockPool(
   (orch as any).pool = mockPool;
   return { orch, mockPool };
 }
+
+/** The clip whose registration sent the audio that a request to the workers names. */
+export const clipOfAudio = (orch: SpectrogramOrchestrator, key: string) =>
+  orch
+    .registeredClipIds()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .find((id) => (orch as any).clips.get(id).audio.key === key);
 
 /**
  * Lets a pass go on until it waits for something the test holds. In rounds, not
