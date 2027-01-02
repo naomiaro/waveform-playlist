@@ -104,12 +104,23 @@ test.describe('a clip dragged while the timeline scrolls', { tag: '@react' }, ()
     await expect
       .poll(async () => (await clipAt(page, HIHAT)).scrolled, { timeout: 10_000 })
       .toBeGreaterThan(600);
+    // dnd-kit scrolls on for a step or two after it.
+    const atRelease = page.evaluate(
+      (query) =>
+        new Promise<number>((resolve) =>
+          window.addEventListener(
+            'pointerup',
+            () => resolve(document.querySelector(query)!.scrollLeft),
+            { capture: true, once: true }
+          )
+        ),
+      VIEW
+    );
     await page.mouse.up();
+    const way = view.x + view.width - 5 - x + (await atRelease);
     await page.waitForTimeout(300);
     const dropped = await clipAt(page, HIHAT);
-    const way = view.x + view.width - 5 - x + dropped.scrolled;
-    // dnd-kit's own scroll goes on for a step or two after the release (24 px each).
-    expect(Math.abs(dropped.left - left - way)).toBeLessThanOrEqual(75);
+    expect(Math.abs(dropped.left - left - way)).toBeLessThanOrEqual(1.5);
   });
 
   test('at the left edge lands where it is drawn, and never before zero', async ({ page }) => {
@@ -160,9 +171,10 @@ test.describe('a clip dragged while the timeline scrolls', { tag: '@react' }, ()
       .toBeGreaterThan(view.width * 3);
     await page.mouse.move(view.x + view.width / 2, y, { steps: 4 });
     await page.waitForTimeout(300);
-    const held = await expectDroppedWhereDrawn(page, HIHAT);
+    const held = await clipAt(page, HIHAT);
     expect(held.shown).toBeGreaterThan(100);
     expect(held.drawn).toBeGreaterThan(held.shown - 2);
+    await expectDroppedWhereDrawn(page, HIHAT);
     const dropped = await clipAt(page, HIHAT);
     expect(dropped.drawn).toBeGreaterThan(dropped.shown - 2);
   });
