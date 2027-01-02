@@ -772,7 +772,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   ├── components/              # UI components (menu items, settings modal)
   └── index.ts
   ```
-- **Companion package:** `@dawcore/spectrogram` (framework-agnostic, full description under "🧱 Web Components" below) ships the FFT computation, Web Worker, `SpectrogramOrchestrator` class, and pure helpers (`classifyViewport`, `groupContiguousChunks`, `ColorLUTCache`). Used by this entry's Provider AND by the dawcore Lit element layer.
+- **Companion package:** `@dawcore/spectrogram` (framework-agnostic, full description under "🧱 Web Components" below) ships the FFT computation, Web Worker, `SpectrogramOrchestrator` class, and pure helpers (`classifyViewport`, `groupContiguousChunks`, `ColorLUTCache`, `computePaddedFftRange`). Used by this entry's Provider AND by the dawcore Lit element layer.
 - **Canvas-ID contract:** the `${clipId}-ch${channelIndex}-chunk${chunkIndex}` format is single-sourced in `@waveform-playlist/core` (`buildSpectrogramCanvasId`/`parseSpectrogramCanvasId`, #560/#556): React's `SpectrogramChannel` and `<daw-spectrogram>` build the id, and `@dawcore/spectrogram` reads the channel from it.
 - **Integration Pattern:**
   - The provider code defines `SpectrogramIntegrationContext` (nullable; `src/SpectrogramIntegrationContext.tsx`, exported by `/web-audio`)

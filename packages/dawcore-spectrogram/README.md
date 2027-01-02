@@ -95,7 +95,7 @@ What is on screen of every track is drawn first, then the buffer of every track,
 
 ## Entry Points
 
-- `@dawcore/spectrogram` — `computeSpectrogram`, `computeSpectrogramMono`, `getColorMap`, `getFrequencyScale`, worker factories (`createSpectrogramWorker`, `createSpectrogramWorkerPool`, `SpectrogramAbortError`), and the orchestrator re-exports
+- `@dawcore/spectrogram` — `computeSpectrogram`, `computeSpectrogramMono`, `getColorMap`, `getFrequencyScale`, `computePaddedFftRange` (pure window-padded, clip-clamped FFT sample-range math; with `segments` for a clip whose pixels are of different lengths), worker factories (`createSpectrogramWorker`, `createSpectrogramWorkerPool`, `SpectrogramAbortError`), and the orchestrator re-exports
 - `@dawcore/spectrogram/worker/spectrogram.worker` — the Worker module URL target (resolve with `new URL(..., import.meta.url)`)
 - `@dawcore/spectrogram/orchestrator` — `SpectrogramOrchestrator` and helpers (`classifyViewport`, `groupContiguousChunks`, `ColorLUTCache`), with the worker client the orchestrator talks through (`createSpectrogramWorker`, `createSpectrogramWorkerPool`) but not the FFT computation, which runs in the worker script the page's `workerFactory` loads
 
@@ -110,9 +110,8 @@ These are gone. The orchestrator does what they were for:
 | `clipErrorAction(error, isCurrent)`            | Nothing: the orchestrator goes on with the other clips and sends `viewport-error` once per track and pass. In code of your own around the worker pool: stop when the pass is over, skip the clip for a `SpectrogramAbortError`, report anything else |
 | `groupRenderableChunks(chunks)`                | Nothing for canvases given to `registerCanvas`. For others, split by clip and channel and call `groupContiguousChunks` on each part                                                                                                                  |
 | `registeredAudioClipIds()` of a worker or pool | Nothing with the orchestrator: `registeredClipIds()` names its clips. Around a worker pool of your own, keep the ids you register, and forget them with the pool: a terminated one holds nothing                                                     |
-| `computePaddedFftRange(params)`                | Nothing: the orchestrator asks for the range its canvases need. In code of your own, `sampleRange` is the samples the canvases show with `fftSize` more on each side, kept inside the part the clip plays                                            |
 
-The types `RenderableChunkLike`, `ClipErrorAction`, `ClipAudioChanges` and `PaddedFftRangeParams` went with them. `viewport-ready` comes again only for the tracks whose look changed.
+The types `RenderableChunkLike`, `ClipErrorAction` and `ClipAudioChanges` went with them. `viewport-ready` comes again only for the tracks whose look changed.
 
 ## Examples & Documentation
 

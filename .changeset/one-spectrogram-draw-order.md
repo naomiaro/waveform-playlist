@@ -21,4 +21,3 @@ Removed from `@dawcore/spectrogram`:
 - `clipErrorAction` and the type `ClipErrorAction`: the orchestrator does this. Around a worker pool of your own, skip the clip for a `SpectrogramAbortError` and report any other error.
 - `groupRenderableChunks` and the type `RenderableChunkLike`: `registerCanvas` needs no groups. For chunks of your own, split them by clip and channel and call `groupContiguousChunks`.
 - `registeredAudioClipIds()` of a worker and of a worker pool: the orchestrator's `registeredClipIds()` names its clips. Around a worker pool of your own, keep the ids you register.
-- `computePaddedFftRange` and the type `PaddedFftRangeParams`: the orchestrator asks for the range its canvases need. In code of your own, take the samples the canvases show and `fftSize` more on each side, inside the part the clip plays.
