@@ -31,10 +31,13 @@
     "refused-start-with-context",
     "regenerate-peaks-waits-for-the-rate",
     "spectrogram-lazy-worker-audio",
+    "spectrogram-order-after-a-move",
+    "spectrogram-order-while-trimmed",
     "spectrogram-worker-early-supersede",
     "track-reorder-drop-place",
     "track-reorder-edge-scroll",
     "track-reorder-grip-own-drop",
-    "transport-target-link"
+    "transport-target-link",
+    "wam-panel-current-values"
   ]
 }

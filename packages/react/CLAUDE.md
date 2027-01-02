@@ -236,7 +236,7 @@ Read before touching `src/spectrogram` or `ui`'s `SpectrogramChannel`.
 - Worker Pool Architecture (in `@dawcore/spectrogram`)
 - Overscan Buffer (1.5x Viewport)
 - Three-Tier Rendering Pipeline (React Provider)
-- A Replaced Pass Hands Its Unfinished Clips On
+- What Is Drawn Stays Drawn
 - The Device Pixel Ratio Comes From the App Provider
 - Spectrogram Menu Items Outside the Scroll Container
 - Settings Modal Form Is a Draft

@@ -24,12 +24,7 @@ describe('groupContiguousChunks', () => {
   });
 
   it('handles unsorted input by sorting before grouping (regression: indices=[0,3,4,5] yields chunks=[10,14,15,11])', () => {
-    const chunks = [
-      { chunkIndex: 10 },
-      { chunkIndex: 14 },
-      { chunkIndex: 15 },
-      { chunkIndex: 11 },
-    ];
+    const chunks = [{ chunkIndex: 10 }, { chunkIndex: 14 }, { chunkIndex: 15 }, { chunkIndex: 11 }];
     const groups = groupContiguousChunks(chunks);
     expect(groups).toHaveLength(2);
     expect(groups[0].map((c) => c.chunkIndex)).toEqual([10, 11]);

@@ -438,7 +438,7 @@ describe('SpectrogramProvider calls onDrawn', () => {
 
     fake.holdDraw = null;
     await register(registration({ canvasId: 'c1-ch0-chunk1', chunkIndex: 1 }));
-    expect(fake.renderChunks.length).toBeGreaterThan(2);
+    expect(fake.renderChunks).toHaveLength(3);
     expect(drawn).toEqual(['0', '1']);
   });
 
@@ -467,7 +467,7 @@ describe('SpectrogramProvider calls onDrawn', () => {
     expect(first).not.toHaveBeenCalled();
   });
 
-  it('a canvas replaced meanwhile ends the pass at once, before React draws again', async () => {
+  it('a canvas replaced meanwhile is not drawn with the one before, also before React draws again', async () => {
     const { finish, held } = await mountHeld();
     const second = vi.fn();
     await act(async () => {
@@ -483,7 +483,7 @@ describe('SpectrogramProvider calls onDrawn', () => {
       held.shift()!();
       for (let i = 0; i < 20; i++) await Promise.resolve();
       // The new canvas of channel 1 would be drawn from the part of the old one.
-      expect(fake.renderChunks).toHaveLength(1);
+      expect(fake.renderChunks.slice(1)).toEqual([{ canvasIds: ['c1-ch1-chunk1'] }]);
     });
     expect(second).not.toHaveBeenCalled();
     await finish();
@@ -507,5 +507,112 @@ describe('SpectrogramProvider calls onDrawn', () => {
     expect(other).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls.flat().join()).toContain('onDrawn');
     warn.mockRestore();
+  });
+});
+
+// #1031: a trim leaves the audio where it is on the timeline, so what a canvas
+// registered with also says where the view draws the clip.
+describe('SpectrogramProvider draws the chunks on screen first (#1031)', () => {
+  /** An element that shows `from` to `from + width` of the timeline. */
+  const showing = (from: number, width = 900) =>
+    ({ scrollLeft: from, clientWidth: width }) as unknown as HTMLElement;
+  /** Three chunks of a clip 3000 px wide. */
+  const chunks = (extra: Partial<SpectrogramCanvasRegistration> = {}, view = '') =>
+    [0, 1, 2].map((chunkIndex) =>
+      registration({
+        canvasId: `c1-ch0-chunk${chunkIndex}${view}`,
+        chunkIndex,
+        widthPx: 1000,
+        ...extra,
+      })
+    );
+  /** The canvases of each draw, in the order the worker was asked for them. */
+  async function drawnOrder(track: ClipTrack, registrations: SpectrogramCanvasRegistration[]) {
+    await mount(track);
+    resetCalls();
+    await act(async () => {
+      for (const reg of registrations) fake.integration!.registerSpectrogramCanvas(reg);
+    });
+    const ids = () => fake.renderChunks.flatMap(({ canvasIds }) => canvasIds);
+    await vi.waitFor(() => expect(ids()).toHaveLength(registrations.length));
+    return fake.renderChunks.map(({ canvasIds }) => canvasIds);
+  }
+  const withBuffer = (track: ClipTrack, sampleRate: number): ClipTrack => {
+    const buffer = { ...audioBuffer, sampleRate } as unknown as AudioBuffer;
+    return { ...track, clips: [{ ...track.clips[0], audioBuffer: buffer } as AudioClip] };
+  };
+  afterEach(() => {
+    fake.scrollContainers = [];
+    fake.axis = undefined;
+  });
+
+  it.each([
+    // The left edge is at 5000 px in the tracks.
+    ['to the left', 0, 0],
+    ['to the right', 700_000, 7000],
+  ])('of a clip whose left edge is dragged %s', async (_, offsetSamples, left) => {
+    fake.scrollContainers = [showing(left + 50)];
+    const track = makeTrack({ startSample: 500_000, offsetSamples: 500_000 });
+    const order = await drawnOrder(track, chunks({ offsetSamples, durationSamples: 300_000 }));
+    expect(order[0]).toEqual(['c1-ch0-chunk0']);
+  });
+
+  // The case of #1432: only the length is another one.
+  it('of a clip whose right edge is dragged, from the place the tracks have', async () => {
+    fake.scrollContainers = [showing(5050)];
+    const track = makeTrack({ startSample: 500_000, offsetSamples: 500_000 });
+    const range = { offsetSamples: 500_000, durationSamples: 300_000 };
+    expect((await drawnOrder(track, chunks(range)))[0]).toEqual(['c1-ch0-chunk0']);
+  });
+
+  it('from the place the tracks have, for canvases registered without a range', async () => {
+    fake.scrollContainers = [showing(2050)];
+    const order = await drawnOrder(makeTrack({ durationSamples: 300_000 }), chunks());
+    expect(order[0]).toEqual(['c1-ch0-chunk2']);
+  });
+
+  it('with audio at another rate than the view', async () => {
+    fake.scrollContainers = [showing(2050)];
+    const track = withBuffer(makeTrack({ startSample: 0, offsetSamples: 0 }), 24_000);
+    // 200,000 samples of the view, 2000 px, are 100,000 of the buffer.
+    const range = { offsetSamples: 100_000, durationSamples: 150_000 };
+    const order = await drawnOrder(track, chunks(range));
+    expect(order[0]).toEqual(['c1-ch0-chunk0']);
+  });
+
+  it('on even bars, where the tempo says how wide a second is', async () => {
+    // 1000 px a second for the first second, then 500.
+    const tempos = [
+      { beat: 0, bpm: 120 },
+      { beat: 2, bpm: 60 },
+    ];
+    fake.axis = beatsAxis.create({ tempos, sampleRate: SAMPLE_RATE, samplesPerPixel: 48 });
+    // The clip is at 0 in the tracks and drawn from 3 s: at 2000 px, not at 3000.
+    fake.scrollContainers = [showing(2050)];
+    const range = { offsetSamples: 3 * SAMPLE_RATE, durationSamples: 6 * SAMPLE_RATE };
+    const order = await drawnOrder(makeTrack({ offsetSamples: 0 }), chunks(range));
+    expect(order[0]).toEqual(['c1-ch0-chunk0']);
+  });
+
+  it('in each view for the part that view draws', async () => {
+    // One view has the clip trimmed to 2000 px, the other draws it at 0 as the tracks have it.
+    const view = (viewNumber: number, offsetSamples: number) =>
+      chunks(
+        {
+          viewNumber,
+          offsetSamples,
+          durationSamples: 300_000,
+          getScrollContainer: () => showing(2050),
+        },
+        `@${viewNumber}`
+      );
+    const order = await drawnOrder(makeTrack({ offsetSamples: 0, durationSamples: 300_000 }), [
+      ...view(1, 200_000),
+      ...view(2, 0),
+    ]);
+    const firstOf = (viewNumber: number) =>
+      order.find(([id]) => id.endsWith(`@${viewNumber}`)) ?? [];
+    expect(firstOf(1)).toEqual(['c1-ch0-chunk0@1']);
+    expect(firstOf(2)).toEqual(['c1-ch0-chunk2@2']);
   });
 });

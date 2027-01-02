@@ -1,10 +1,8 @@
 // `onDrawn` on a canvas registration: called once, when the worker has first
 // drawn that canvas.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CanvasRegistration } from '../src/orchestrator/SpectrogramOrchestrator';
-import { makeOrchestratorWithMockPool } from './helpers/orchestratorTestUtils';
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+import type { CanvasRegistration } from '../src/orchestrator/registrations';
+import { makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
 
 const canvas = (more: Partial<CanvasRegistration> = {}): CanvasRegistration => ({
   canvasId: 'one',
@@ -155,7 +153,7 @@ describe('SpectrogramOrchestrator: onDrawn', () => {
     await settle();
     draws[0].finish();
     await settle();
-    expect(draws.map(({ ids }) => ids)).toEqual([['one'], ['one', 'two']]);
+    expect(draws.map(({ ids }) => ids)).toEqual([['one'], ['two']]);
     expect(ready).not.toHaveBeenCalled();
     draws[1].finish();
     await settle();

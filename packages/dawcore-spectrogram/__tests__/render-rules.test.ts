@@ -1,8 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { clipErrorAction, clipAudioChanges, SpectrogramAbortError } from '../src';
+import {
+  clipErrorAction,
+  clipAudioChanges,
+  drawHoldsUpScreen,
+  SpectrogramAbortError,
+} from '../src';
 
-// The two rules both editors' spectrograms follow (#1003): the orchestrator
-// (`<daw-editor>`) and the React `SpectrogramProvider` call these.
+// The rules both editors' spectrograms follow (#1003): the orchestrator
+// (`<daw-editor>`) and the React `Spectrogramprovider` call these.
 describe('clipErrorAction', () => {
   it('a pass that is no longer current ends, whatever the error', () => {
     expect(clipErrorAction(new SpectrogramAbortError(), false)).toBe('end-pass');
@@ -89,5 +94,22 @@ describe('clipAudioChanges', () => {
       dropped: [],
       removed: ['gone'],
     });
+  });
+});
+
+describe('drawHoldsUpScreen', () => {
+  it.each([
+    // on screen, beyond the buffer, another waits on screen → stop
+    [true, false, false, false],
+    [true, false, true, false],
+    [true, true, false, true],
+    [true, true, true, true],
+    [false, false, false, false],
+    [false, true, false, false],
+    [false, false, true, true],
+    [false, true, true, true],
+  ])('on screen %s, beyond the buffer %s, another waits %s: %s', (...given) => {
+    const [isOnScreen, isBeyondBuffer, isScreenWaiting, isStopped] = given;
+    expect(drawHoldsUpScreen({ isOnScreen, isBeyondBuffer, isScreenWaiting })).toBe(isStopped);
   });
 });
