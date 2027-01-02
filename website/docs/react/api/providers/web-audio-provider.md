@@ -205,7 +205,7 @@ It is not called for audio that fails to load: that is in `useArrangementSources
 
 **Type:** `(error: Error) => void`
 
-Called when the engine refuses to start a play: a `play()` or a click on an annotation; a seek or a `setSelection` during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. Also a Stop, a Pause, a seek or a selection the engine throws on, playing or not, and a `play()` after a later engine could not be built. A take that runs then has ended and is saved. The error is the engine's own: the audio context cannot start (the engine's `init()` throws), or the adapter throws (its `play()`, `stop()`, `seek()` or `setPlayEnd()`). It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor is where the play was to start or go on; when the engine throws on a Pause, or on continuous play switched on, it is where playback was. The playlist still works, and the play can be tried again, for example after a click. `play()` itself resolves. A play that a newer request replaced is not reported. A throw from `onPlayRefused` is written to the console and goes no further. Like `onError`, it is read when it is called.
+Called when the engine refuses to start a play: a `play()` or a click on an annotation; a seek or a `setSelection` during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. Also a Stop, a Pause, a seek or a selection the engine throws on, playing or not, and a `play()` after a later engine could not be built. A take that runs then has ended and is saved. The error is the engine's own: the browser does not let the audio start, most often for a play without a click such as one from an effect (its `name` is `NotAllowedError`), the audio context cannot start for another reason (the engine's `init()` throws), or the adapter throws (its `play()`, `stop()`, `seek()` or `setPlayEnd()`). It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor is where the play was to start or go on; when the engine throws on a Pause, or on continuous play switched on, it is where playback was. The playlist still works, and the play can be tried again, for example after a click. `play()` itself resolves. A play that a newer request replaced is not reported. A throw from `onPlayRefused` is written to the console and goes no further. Like `onError`, it is read when it is called.
 
 `onError` is not called for a refused play.
 
@@ -297,6 +297,8 @@ const createAdapter = useToneAdapter({ trackEffects: trackFx.getTrackEffectsFunc
 ```
 
 With a `createAdapter` of your own, set `outputLatency` and `roundTripLatency` on the adapter it makes (`NativePlayoutAdapter` and `createToneAdapter()` take them as options and have them as properties): keep the adapter, and set them on it when they change. The provider has no props for them.
+
+An adapter of your own calls core's `askToStart(audioContext)` right before it resumes the context, or a play without a click waits for ever: see [When the browser refuses to start the audio](/docs/framework-agnostic/engine#when-the-browser-refuses-to-start-the-audio).
 
 Tracks are plain data and have no `effects` field.
 
