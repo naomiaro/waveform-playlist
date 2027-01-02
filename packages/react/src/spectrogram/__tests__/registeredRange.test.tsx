@@ -539,6 +539,15 @@ describe('SpectrogramProvider draws the chunks on screen first (#1031)', () => {
     expect(order[0]).toEqual(['c1-ch0-chunk0']);
   });
 
+  // The virtualizer mounts its first chunks from a window's width, too.
+  it('of a view whose element is not known yet, as wide as the window', async () => {
+    vi.stubGlobal('innerWidth', 700); // of 1000 px each: one on screen, one beside it
+    const track = makeTrack({ startSample: 0, offsetSamples: 0, durationSamples: 300_000 });
+    const order = await drawnOrder(track, chunks());
+    vi.unstubAllGlobals();
+    expect(order.map((ids) => ids.length)).toEqual([1, 1, 1]);
+  });
+
   // The case of #1432: only the length is another one.
   it('of a clip whose right edge is dragged, from the place the tracks have', async () => {
     fake.scrollContainers = [showing(5050)];
