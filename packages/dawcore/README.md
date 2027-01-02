@@ -273,7 +273,7 @@ Tempos and time signatures are not among them. The arrangement owns them: set `e
 
 ## Effects
 
-Per-track and master effect chains (the native adapter needs the pre-fader effects hook, in `@dawcore/transport` from 0.0.16; the peer range asks for 0.0.18). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
+Per-track and master effect chains (the native adapter needs the pre-fader effects hook, in `@dawcore/transport` from 0.0.16; the peer range asks for 0.0.20). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
 
 ```javascript
 const track = document.querySelector('daw-track');
@@ -899,6 +899,19 @@ The changes since 0.0.42.
 npm install @dawcore/components @waveform-playlist/core@^15.1.0
 ```
 
+### Install `@dawcore/transport` 0.0.20 or `@waveform-playlist/playout` 15.0.2
+
+`@dawcore/components` now needs `@dawcore/transport` 0.0.20 (its peer range is `>=0.0.20 <0.0.21-0`; it admitted 0.0.18 and 0.0.19), when the page uses `NativePlayoutAdapter`. An adapter pins the core it was built with, and that core asks the browser whether the audio may start: with an older one a play that the browser does not let start waits for ever. A page on the Tone.js adapter (`createToneAdapter()` from `@waveform-playlist/playout`) needs playout 15.0.2 for the same reason.
+
+**Find** the version in `package.json`: `"@dawcore/transport"` or `"@waveform-playlist/playout"`.
+
+**Replace with:** the line of the adapter the page uses:
+
+```bash
+npm install @dawcore/components @dawcore/transport@^0.0.20
+npm install @dawcore/components @waveform-playlist/playout@^15.0.2
+```
+
 ### A dragged track follows a scroll
 
 When the page or the editor scrolls while a track is dragged by its grip, the dragged row stays under the pointer, and the place it would be dropped at follows the rows that moved under it, also while the pointer is held still. In 0.0.42 the row left the pointer by the distance scrolled and the place stayed where it was. The track also takes the place of a row when the pointer reaches that row's middle; in 0.0.42 it had to be past it. Under a `zoom` or a `transform: scale` around the editor the dragged row is at the pointer too, and the preview shows the rows where the drop puts them.
@@ -1015,7 +1028,7 @@ A play that waited also started by itself once something else let the audio run:
 
 In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, one play is refused that started in 0.0.42: the page resumed the context in a click and suspended it before any audio had run, and plays more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
 
-In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after the first press of Play, and stays so when the sound has stopped; in 0.0.42 it stayed `'none'`. A page that shows the state there sets it itself, at `daw-play`, `daw-pause` and `daw-stop`. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself.
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after a play that had to start the audio (the first press of Play), and stays so when the sound has stopped; in 0.0.42 it stayed `'none'`. A page that shows the state there sets it itself, at `daw-play`, `daw-pause` and `daw-stop`. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself.
 
 **Find:** a `play()` that is not called from a click or a key press, `eager-resume` beside one, and an adapter of your own that resumes its context:
 
@@ -1040,6 +1053,8 @@ A take without a click or a key press (`editor.startRecording()` from a timer or
 A take that waited also started by itself once something else let the audio run: `eager-resume`, or a play. It is over now. A page that relied on the first click to start it calls `editor.startRecording()` in that click.
 
 In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, one take of a stream of the page's own is refused that started in 0.0.42: the page resumed the context in a click and suspended it before any audio had run, and starts the take more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
+
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after a take that had to start the audio, the first one of a page for example, and stays so when it has ended; in 0.0.42 it stayed `'none'`. A page that shows the state there sets it itself.
 
 **Find:** a `startRecording()` that is not called from a click or a key press, and `eager-resume` beside one:
 

@@ -181,7 +181,7 @@ const { isPlaying } = useIsPlaying();
 
 In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, this refuses one play that started in v20.0: your app resumed the context in a click and suspended it before any audio had run, and starts a play more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
 
-In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after the first press of Play, and stays so when the sound has stopped; in v20.0 it stayed `'none'`. An app that shows the state there sets it itself, from `useIsPlaying()`. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself: set it once the play runs.
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after a play that had to start the audio (the first press of Play), and stays so when the sound has stopped; in v20.0 it stayed `'none'`. An app that shows the state there sets it itself, from `useIsPlaying()`. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself: set it once the play runs.
 
 **Find:** a `play()` that is not called from a click or a key press, and adapters of your own (`createAdapter`) that resume their context:
 
@@ -255,6 +255,10 @@ if (error?.name === 'NotAllowedError') {
 ```
 
 In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, this refuses one take of a stream of the app's own that started in v20.0: your app resumed the context in a click and suspended it before any audio had run, and starts the take more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
+
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after a take that had to start the audio, and stays so when it has ended; in v20.0 it stayed `'none'`. An app that shows the state there sets it itself. With a microphone that `useIntegratedRecording` opened it stays as it was: the audio runs before the take.
+
+Needs `@waveform-playlist/playout` and `@waveform-playlist/media-element-playout` 15.0.2, of which an app installs the one it uses: each pins the core that asks the browser. An exact `15.0.1` of either in `package.json` fails the install: raise it.
 
 ## `resumeGlobalAudioContext()` rejects where the browser lets no audio start
 
