@@ -35,6 +35,7 @@
     "track-reorder-drop-place",
     "track-reorder-edge-scroll",
     "track-reorder-grip-own-drop",
-    "transport-target-link"
+    "transport-target-link",
+    "wam-panel-current-values"
   ]
 }
