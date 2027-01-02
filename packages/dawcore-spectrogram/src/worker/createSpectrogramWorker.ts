@@ -103,17 +103,9 @@ export interface SpectrogramWorkerApi {
   abortGeneration(generation: number): void;
   registerCanvas(canvasId: string, canvas: OffscreenCanvas): void;
   unregisterCanvas(canvasId: string): void;
+  /** `clipId`: any name for the audio (a clip's id, or one per AudioBuffer, as the orchestrator uses). */
   registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void;
   unregisterAudioData(clipId: string): void;
-  /**
-   * The ids whose audio is registered now: registered and not unregistered
-   * since. An id is whatever the caller registered the audio under (a clip id,
-   * or a key per AudioBuffer, as the orchestrator uses). Empty once
-   * terminated; a register after that is ignored. A new array on every call.
-   * A caller that pre-registers audio asks this instead of keeping its own
-   * list, which would outlive a terminated worker (#821).
-   */
-  registeredAudioClipIds(): string[];
   terminate(): void;
 }
 
@@ -324,13 +316,8 @@ export function createReportingWorker(worker: Worker): PoolWorkerApi {
       registeredClipIds.delete(clipId);
     },
 
-    registeredAudioClipIds(): string[] {
-      return [...registeredClipIds];
-    },
-
     terminate() {
       terminated = true;
-      registeredClipIds.clear();
       shownCallbacks.clear();
       worker.terminate();
       for (const [, entry] of pending) {

@@ -328,13 +328,8 @@ export function createReportingWorkerPool(
       for (const w of workers) w.unregisterAudioData(clipId);
     },
 
-    registeredAudioClipIds(): string[] {
-      return [...registeredClips.keys()];
-    },
-
     terminate(): void {
       terminated = true;
-      registeredClips.clear();
       for (const w of workers) {
         w.terminate();
       }

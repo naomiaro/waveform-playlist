@@ -5927,7 +5927,6 @@ interface SpectrogramWorkerApi {
   // clipId here: any key for the audio (a clip id, or a key per AudioBuffer)
   registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void;
   unregisterAudioData(clipId: string): void;
-  registeredAudioClipIds(): string[]; // the ids audio is registered under now; terminate() empties it; a new array per call
   terminate(): void;
 }
 
