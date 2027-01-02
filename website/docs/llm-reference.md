@@ -250,9 +250,12 @@ function clipHandoverTime(context: {
   readonly baseLatency?: number;
 }): number;
 // Give clipHandoverTime the audio context itself: edits that follow each other closely get one time.
+// It is 20 ms and the context's baseLatency ahead. What counts for a context that reports none (Firefox):
+const UNREPORTED_BASE_LATENCY_SECONDS = 0.015;
 
-// Whether an old source plays to the handover (else stop it at once: it has not begun), and when
-// a new clip starts in one pass of the play. All in context times.
+// Whether an old source plays to the handover (else stop it at once), and when a new clip starts in
+// one pass of the play. Up to the handover the song is heard as it was, from there on as it is now.
+// All in context times.
 interface StartedSource {
   readonly startsAt: number;
   readonly stopsAt: number; // Infinity: it was not told to stop
@@ -262,15 +265,14 @@ interface ClipJoin {
   readonly clipStartsAt: number; // when the clip's own start is heard in this pass
   readonly passBegins: number; // now, for the pass that is heard
   readonly passEnds?: number; // when a loop goes back
-  readonly currentTime: number;
   readonly handover: number;
   readonly leaving: readonly StartedSource[]; // the sources that an edit has told to stop
 }
 function playsToHandover(
-  source: StartedSource,
-  trackSources: readonly StartedSource[], // only those that leave the track, now or by an edit just before; [] in an edit that only removes the clip
+  source: Pick<StartedSource, 'startsAt' | 'elapsed'>,
+  handover: number, // that of this edit
   currentTime: number
-): boolean;
+): boolean; // it has begun, or is to begin inside its clip before the handover
 function clipJoinTime(join: ClipJoin): number;
 // Where a clip's fades are drawn, in both editors: whole pixels, 0 for none. On even bars `xAt` is the
 // pixel of a part (0 to 1) of the fade's time, for fadeCurvePaths.
@@ -2915,7 +2917,7 @@ interface ToneAdapterOptions {
   outputLatency?: number | undefined; // with roundTripLatency: LatencyOptions (core, below)
   roundTripLatency?: number | undefined;
   effects?: EffectsFunction; // master chain
-  trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined; // asked per track build
+  trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined; // asked per track build; not by arrangement.setTracks() for a track that stays
   soundFontCache?: SoundFontCache; // MIDI through SoundFont samples
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1 (default 192,
    *  Tone.js native; null is read as not given). Any other value throws, with
@@ -3682,7 +3684,7 @@ interface Arrangement {
   readonly mixerVersion: number; // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)
 
   // whole set
-  setTracks(tracks: readonly NewTrack[]): void; // Replace every track. Clears the undo history. An id that is in the tracks being replaced keeps its mix; any other id is seeded from the new track's fields
+  setTracks(tracks: readonly NewTrack[]): void; // Replace every track. Clears the undo history. An id that is in the tracks being replaced keeps its mix; any other id is seeded from the new track's fields. An engine sends its adapter only what differs: a track that plays the same (also as a copy) plays on, its effects included
 
   // tracks
   addTrack(track: NewTrack, options?: AddTrackOptions): void; // Not an undo step unless { undoable: true } (see AddTrackOptions)

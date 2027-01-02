@@ -467,12 +467,16 @@ describe('a play on the new engine, inside the loop', () => {
     const next = new EditorEngine({ adapter: make(undefined, context), arrangement });
     next.setLoopRegion(loopStart, loopEnd);
     next.setLoopEnabled(true);
+    const tick = () => {
+      context.currentTime += DEFAULT_TIMER_INTERVAL_MS / 1000;
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+    };
     next.play(1.6);
+    tick(); // the position rests until the sound begins
     let last = next.getCurrentTime();
     const run = (seconds: number) => {
       for (let i = 0; i < (seconds * 1000) / DEFAULT_TIMER_INTERVAL_MS; i++) {
-        context.currentTime += DEFAULT_TIMER_INTERVAL_MS / 1000;
-        vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+        tick();
         expect(next.getCurrentTime()).toBeGreaterThan(last);
         last = next.getCurrentTime();
       }

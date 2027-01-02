@@ -88,7 +88,8 @@ export class Scheduler<T extends SchedulerEvent> {
   private _loopStart = 0; // integer ticks
   private _loopEnd = 0; // integer ticks
   /** The cursor is at loopEnd and the loop goes on (a tempo change moved it
-   *  there, or a time just before it): the next advance() wraps. */
+   *  there, a time just before it, or a play that ends there): the next
+   *  advance() wraps, unless the play ends there. */
   private _wrapDue = false;
   private _playEnd: number | null = null; // integer ticks; hard end bound (non-loop)
   private _onLoop: SchedulerOptions['onLoop'] | undefined;
@@ -137,10 +138,12 @@ export class Scheduler<T extends SchedulerEvent> {
    *  inverted/empty range when `enabled`; the previous loop stays in force. */
   setLoop(enabled: boolean, startTick: Tick, endTick: Tick): void {
     assertValidLoopRange('Scheduler.setLoop', enabled, startTick, endTick, 'tick');
+    const end = Math.round(endTick);
+    // Set again with the same end, it still goes back there.
+    this._wrapDue &&= this._loopEnabled && end === this._loopEnd;
     this._loopEnabled = enabled;
     this._loopStart = Math.round(startTick);
-    this._loopEnd = Math.round(endTick);
-    this._wrapDue = false;
+    this._loopEnd = end;
   }
 
   /** The loop in ticks, null when it is off. `ahead`: the cursor is on its way
@@ -191,6 +194,16 @@ export class Scheduler<T extends SchedulerEvent> {
    *  the window gets there. */
   rewindTo(tick: Tick): void {
     this._rightEdge = Math.min(this._rightEdge, Math.round(tick));
+  }
+
+  /**
+   * Puts the cursor at `tick`, which playback has not reached: the events up to
+   * there stand. At the loop's end the next advance() wraps.
+   * @internal
+   */
+  resumeAt(tick: Tick): void {
+    this._rightEdge = Math.round(tick);
+    this._wrapDue = this._loopEnabled && this._rightEdge === this._loopEnd;
   }
 
   /** Reset scheduling cursor. Takes seconds (from Clock), converts to integer
@@ -283,6 +296,8 @@ export class Scheduler<T extends SchedulerEvent> {
     if (bound > this._rightEdge) {
       this._generateAndConsume(this._rightEdge, bound);
       this._rightEdge = bound;
+      // The play ends where the loop does: given a later end, it loops.
+      if (bound === this._loopEnd) this._wrapDue = true;
     }
   }
 
@@ -306,6 +321,9 @@ export class Scheduler<T extends SchedulerEvent> {
     if (this._loopIsAhead() && edge >= this._loopEnd) {
       edge = this._loopEnd;
       this._wrapDue = true;
+    } else if (edge !== this._loopEnd) {
+      // A play that ended with the loop ends after it now, and did not loop.
+      this._wrapDue = false;
     }
     this._rightEdge = edge;
   }

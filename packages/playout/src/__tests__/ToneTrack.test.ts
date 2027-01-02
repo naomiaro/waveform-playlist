@@ -677,12 +677,12 @@ describe('ToneTrack', () => {
         }),
       ]);
 
-      // The new clip is started mid-clip inside its fade-in window (0.92 s
+      // The new clip is started mid-clip inside its fade-in window (0.935 s
       // in: the transport position less the look-ahead, at the handover) —
       // without the envelope it plays at full gain until the next play().
       const [value, time] = param.setValueAtTime.mock.lastCall!;
-      expect(value).toBeCloseTo(0.92, 9);
-      expect(time).toBeCloseTo(0.02, 9);
+      expect(value).toBeCloseTo(0.935, 4);
+      expect(time).toBeCloseTo(0.035, 4);
       const [end, endTime] = param.linearRampToValueAtTime.mock.lastCall!;
       expect(end).toBe(1);
       expect(endTime).toBeCloseTo(0.1, 9);

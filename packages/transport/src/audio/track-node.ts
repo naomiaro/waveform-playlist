@@ -80,9 +80,16 @@ export class TrackNode {
    * `input → effectsInput … effectsOutput → volume`. The transport owns
    * BOTH edges — the caller only builds what lies between the two nodes
    * (pass the same node twice for a single-node effect). Replaces any
-   * chain connected earlier.
+   * chain connected earlier. The chain that is connected already is never let
+   * go: a block rendered in between would be missing from what sounds.
    */
   connectEffects(effectsInput: AudioNode, effectsOutput: AudioNode): void {
+    if (this._effects?.input === effectsInput && this._effects.output === effectsOutput) {
+      // Connecting twice adds nothing; an edge the caller took away comes back.
+      this._inputNode.connect(effectsInput);
+      effectsOutput.connect(this._volumeNode);
+      return;
+    }
     this.disconnectEffects();
     this._inputNode.disconnect();
     this._inputNode.connect(effectsInput);

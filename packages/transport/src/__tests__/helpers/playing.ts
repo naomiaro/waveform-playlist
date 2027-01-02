@@ -37,14 +37,14 @@ export function mockContext(): {
   const played: Played[] = [];
   const param = () => ({
     value: 1,
-    linearRampToValueAtTime: vi.fn(),
-    setValueAtTime: vi.fn(),
-    cancelScheduledValues: vi.fn(),
+    linearRampToValueAtTime: () => {},
+    setValueAtTime: () => {},
+    cancelScheduledValues: () => {},
   });
   const edges = () => {
     const outputs = new Set<MockNode>();
-    const connect = vi.fn((to: MockNode) => void outputs.add(to));
-    const disconnect = vi.fn((to?: MockNode) => void (to ? outputs.delete(to) : outputs.clear()));
+    const connect = (to: MockNode) => void outputs.add(to);
+    const disconnect = (to?: MockNode) => void (to ? outputs.delete(to) : outputs.clear());
     return { outputs, connect, disconnect };
   };
   const node = () => ({ gain: param(), ...edges() });
@@ -54,9 +54,9 @@ export function mockContext(): {
     currentTime: 0,
     state: 'running',
     destination,
-    createGain: vi.fn(node),
-    createChannelSplitter: vi.fn(node),
-    createChannelMerger: vi.fn(node),
+    createGain: node,
+    createChannelSplitter: node,
+    createChannelMerger: node,
     createBuffer: vi.fn((channels: number, length: number, rate: number) => ({
       duration: length / rate,
       length,
@@ -73,8 +73,8 @@ export function mockContext(): {
       return {
         buffer: null,
         ...own,
-        addEventListener: vi.fn((_: 'ended', listener: () => void) => void ended.push(listener)),
-        removeEventListener: vi.fn(),
+        addEventListener: (_: 'ended', listener: () => void) => void ended.push(listener),
+        removeEventListener: () => {},
         // A click is started with a time alone.
         start: (when: number, offset: number, duration = 0.04) => {
           sound.start = Math.max(when, context.currentTime);
@@ -141,11 +141,11 @@ export function setUp(clipStart: number, clipDuration = 8, options?: TransportOp
     now += seconds;
     context.currentTime = now;
   };
-  /** From now on each reading of the context's clock finds it a quantum on. */
-  const creep = () => {
+  /** From now on each reading of the context's clock finds it some frames on. */
+  const creep = (frames = 128) => {
     let reading = context.currentTime;
     Object.defineProperty(context, 'currentTime', {
-      get: () => (reading += 128 / RATE),
+      get: () => (reading += frames / RATE),
       set: (seconds: number) => {
         reading = seconds;
       },

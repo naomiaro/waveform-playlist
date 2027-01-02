@@ -4,6 +4,9 @@ import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { Tick, Sample, SchedulerListenerError } from '../types';
 
+// How far ahead a play starts is the subject of start-lead.test.ts: here it starts now.
+vi.mock('../core/start-lead', () => ({ startLead: () => 0 }));
+
 function createMockSource() {
   return {
     buffer: null as AudioBuffer | null,

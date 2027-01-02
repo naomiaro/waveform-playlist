@@ -470,7 +470,7 @@ describe('the engine’s projection: tracks with the current mix', () => {
         engine.setTrackVolume('A', 0.4);
         adapter.reset();
         engine.setTracks([track('A', [], { volume: 1 })]);
-        expect((adapter.rawCalls[0].args[0] as ClipTrack[])[0].volume).toBe(0.4);
+        expect(firstTrackOf(adapter.rawCalls[0]).volume).toBe(0.4);
       });
 
       it('undo of a move and a fader move in one step: the track is sent with the mix from before, and the setter is called', () => {
@@ -497,25 +497,31 @@ describe('the engine’s projection: tracks with the current mix', () => {
       });
 
       // Review Focus 3: an undo that changes the number of tracks.
-      it('undo of removeTrack: setTracks, with the returning track carrying the mix it had', () => {
+      it('undo of removeTrack: the returning track is sent with the mix it had', () => {
         const { adapter, engine } = setupEngine({ incremental });
         engine.setTrackPan('A', 0.9);
         engine.removeTrack('A');
         adapter.reset();
         engine.undo();
-        expect(adapter.calls.map((c) => c.method)).toEqual(['setTracks']);
-        const sent = adapter.rawCalls[0].args[0] as ClipTrack[];
-        expect(sent.map((t) => t.id)).toEqual(['A', 'B']);
+        expect(adapter.calls.map((c) => c.method)).toEqual([
+          incremental ? 'addTrack' : 'setTracks',
+        ]);
+        const sent = [adapter.rawCalls[0].args[0]].flat() as ClipTrack[];
+        expect(sent.map((t) => t.id)).toEqual(incremental ? ['A'] : ['A', 'B']);
         expect(sent[0].pan).toBe(0.9);
       });
 
-      it('undo of addTrack: setTracks without the track', () => {
+      it('undo of addTrack: the adapter no longer has the track', () => {
         const { adapter, engine } = setupEngine({ incremental });
         engine.addTrack(track('C', []), { undoable: true });
         adapter.reset();
         engine.undo();
-        expect(adapter.calls.map((c) => c.method)).toEqual(['setTracks']);
-        expect((adapter.rawCalls[0].args[0] as ClipTrack[]).map((t) => t.id)).toEqual(['A', 'B']);
+        if (incremental) {
+          expect(adapter.calls).toEqual([{ method: 'removeTrack', args: ['C'] }]);
+        } else {
+          expect(adapter.calls.map((c) => c.method)).toEqual(['setTracks']);
+          expect((adapter.rawCalls[0].args[0] as ClipTrack[]).map((t) => t.id)).toEqual(['A', 'B']);
+        }
       });
 
       it('an undo of a move with a fader move on another track in one step sends that track its setter, no track call', () => {

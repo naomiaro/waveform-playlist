@@ -77,7 +77,8 @@ interface ActiveSource {
   readonly clipEndsAt: number;
   /** The context time a position jump, or an edit, has told it to stop at. */
   readonly stopsAt?: number;
-  /** An edit took its clip off the track: it sounds until the handover. */
+  /** An edit took its clip off the track: it sounds until the handover, or the
+   *  end of its pass of a loop. */
   readonly isLeaving?: boolean;
 }
 
@@ -93,15 +94,14 @@ export interface ScheduledPass {
   readonly until?: number;
 }
 
+/** Context times closer than this are one: a rounding apart, far less than a sample. */
+const SAME_TIME = 1e-6;
+
 type PlayableClip = AudioClip & { readonly audioBuffer: AudioBuffer };
 
 /** A MIDI clip's source is its notes, not a buffer (#1096), as in the Tone adapter. */
 function isPlayable(clip: TrackClip): clip is PlayableClip {
   return clip.duration > 0 && !!clip.audioBuffer && clip.midiNotes == null;
-}
-
-function startedSource({ startsAt, elapsed, clipEndsAt, stopsAt }: ActiveSource): StartedSource {
-  return { startsAt, elapsed, stopsAt: Math.min(clipEndsAt, stopsAt ?? Infinity) };
 }
 
 interface TrackClipState {
@@ -119,6 +119,10 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   /** What is to be done once nothing of a removed track sounds, by its nodes. */
   private _whenSilent: Map<TrackNode, () => void> = new Map();
 
+  /** Where the scheduler's last window ended: the cursor, and the time up to which
+   *  clips were found. They are found by the nearest tick: half a tick before it. */
+  private _windowEnd = { tick: 0, seconds: 0 };
+
   private _playEnd: number | null = null;
 
   constructor(
@@ -133,6 +137,9 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
 
   /** Swap in a new (immutable) TempoMap (Transport does this on every tempo edit). */
   setTempoMap(tempoMap: TempoMap): void {
+    // As the scheduler moves its cursor.
+    const tick = tempoMap.secondsToTicks(this._tempoMap.ticksToSeconds(this._windowEnd.tick));
+    this._windowEnd = { ...this._windowEnd, tick };
     this._tempoMap = tempoMap;
     for (const [source, info] of this._activeSources) {
       if (info.startTick === null || info.startSeconds === null) continue;
@@ -182,7 +189,9 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     }
     // What a removal during the play has left sounds until the handover.
     for (const [source, info] of this._activeSources) {
-      if (!this._tracks.has(info.trackId) && !info.isLeaving) this._silenceSource(source, info);
+      if (!this._tracks.has(info.trackId) && !info.isLeaving) {
+        this._silenceSource(source, info);
+      }
     }
   }
 
@@ -211,18 +220,23 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
    * before plays on: nothing of it is started again. The others are exchanged at
    * one time a little ahead, so that neither a gap nor a delay is heard (core's
    * `clipHandoverTime`). A track that is new in the play has only clips to start.
+   * `sharedHandover`: the time that several tracks are exchanged at.
+   * @internal
    */
-  replaceTrack(trackId: TrackId, track: PlayoutTrack, passes: readonly ScheduledPass[]): void {
+  replaceTrack(
+    trackId: TrackId,
+    track: PlayoutTrack,
+    passes: readonly ScheduledPass[],
+    sharedHandover?: number
+  ): void {
     this._tracks.set(trackId, { track, clips: track.clips });
     const playable = track.clips.filter(isPlayable);
     const { currentTime } = this._audioContext;
-    const handover = clipHandoverTime(this._audioContext);
-    const exchange = { currentTime, handover, leaving: [] as StartedSource[] };
+    const handover = sharedHandover ?? clipHandoverTime(this._audioContext);
+    const exchange = { handover, leaving: [] as StartedSource[] };
     // What each clip that sounds is now; it has a source for each pass.
     const kept = new Map<TrackClip, TrackClip>();
     const taken = new Set<TrackClip>();
-    // Those of the clips that changed, and of an edit just before.
-    const going: [AudioBufferSourceNode, ActiveSource][] = [];
     const trackNode = this._trackNodes.get(trackId);
     for (const [source, info] of this._activeSources) {
       // Nor those of a removed track that had this id.
@@ -240,26 +254,43 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
           continue;
         }
       }
-      going.push([source, info]);
-    }
-    const started = going.map(([, info]) => startedSource(info));
-    // Where no clip of this track takes over, one of another may, at the wrap of
-    // a loop: nothing is carried on past it.
-    const isOnlyRemoved = playable.every((clip) => taken.has(clip));
-    for (const [source, info] of going) {
-      const carriers = isOnlyRemoved && !info.isLeaving ? [] : started;
-      if (!playsToHandover(startedSource(info), carriers, currentTime)) {
+      if (!playsToHandover(info, handover, currentTime)) {
         this._silenceSource(source, info);
         continue;
       }
-      const stopped = this._stopSourceAt(source, { ...info, isLeaving: true }, handover);
-      exchange.leaving.push(startedSource(stopped));
+      const { startsAt, elapsed, clipEndsAt, stopsAt } = this._stopSourceAt(
+        source,
+        { ...info, isLeaving: true },
+        handover
+      );
+      const endsAt = Math.min(clipEndsAt, stopsAt ?? Infinity);
+      exchange.leaving.push({ startsAt, elapsed, stopsAt: endsAt });
     }
     for (const pass of passes) {
       for (const clip of playable) {
         if (!taken.has(clip)) this._joinPass(trackId, clip, pass, exchange);
       }
     }
+  }
+
+  /**
+   * All tracks are replaced while they play, each with nodes of its own: what
+   * sounds plays into the old nodes to one time a little ahead, and every new
+   * track takes over there.
+   * @internal
+   */
+  replaceTracks(
+    tracks: readonly PlayoutTrack[],
+    trackNodes: Map<TrackId, TrackNode>,
+    passes: readonly ScheduledPass[]
+  ): void {
+    const handover = clipHandoverTime(this._audioContext);
+    for (const [trackId, { track }] of [...this._tracks]) {
+      this.replaceTrack(trackId, { ...track, clips: [] }, [], handover);
+    }
+    this._tracks.clear();
+    this._trackNodes = trackNodes;
+    for (const track of tracks) this.replaceTrack(track.id, track, passes, handover);
   }
 
   /** Whether a clip is heard as another, and the scheduler finds both at one tick. */
@@ -276,7 +307,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     trackId: TrackId,
     clip: PlayableClip,
     { from, toTick, shift, until }: ScheduledPass,
-    exchange: Pick<ClipJoin, 'currentTime' | 'handover' | 'leaving'>
+    exchange: Pick<ClipJoin, 'handover' | 'leaving'>
   ): void {
     const tick = this._tickOf(clip);
     if (Math.round(tick) >= toTick) return; // generate() finds it
@@ -311,6 +342,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
 
   generate(fromTick: Tick, toTick: Tick): ClipEvent[] {
     const events: ClipEvent[] = [];
+    const firstTick = this._firstTickOf(fromTick);
+    this._windowEnd = { tick: toTick, seconds: this._tempoMap.ticksToSeconds(toTick - 0.5) };
 
     for (const [trackId, state] of this._tracks) {
       for (const clip of state.clips) {
@@ -323,8 +356,10 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         // Clips that started in a previous window are already playing
         // (AudioBufferSourceNode runs for its full duration).
         // Mid-clip starts (seek, loop wrap) are handled by onPositionJump().
-        if (cursorTick < (fromTick as number)) continue;
+        if (cursorTick < firstTick) continue;
         if (cursorTick >= (toTick as number)) continue;
+
+        if (this._isScheduled(clip, clipTick)) continue;
 
         // A clip's times are seconds: the same place on a timeline and in
         // a buffer of any sample rate, so nothing is converted here. A clip
@@ -336,6 +371,28 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     }
 
     return events;
+  }
+
+  /**
+   * The first tick to look for clips at, in a window from `fromTick`. After a tempo
+   * change the cursor is a whole tick of the new tempo, and so is a clip's: one
+   * that had not been found can be before it now, by a rounding.
+   */
+  private _firstTickOf(fromTick: Tick): number {
+    if (fromTick !== this._windowEnd.tick) return fromTick;
+    return this._tempoMap.secondsToTicks(this._windowEnd.seconds);
+  }
+
+  /** Whether a clip has its source for the pass that is scheduled: after a tempo
+   *  change it can be found a second time, by a rounding. One that is part-way in by
+   *  then is of the pass before. */
+  private _isScheduled(clip: TrackClip, clipTick: number): boolean {
+    const due = this._tempoMap.ticksToSeconds(clipTick);
+    const twoTicks = this._tempoMap.ticksToSeconds(clipTick + 2) - due;
+    const startsAt = this._toAudioTime(due);
+    return [...this._activeSources.values()].some(
+      (info) => info.clip === clip && Math.abs(info.startsAt - info.elapsed - startsAt) < twoTicks
+    );
   }
 
   consume(event: ClipEvent): void {
@@ -363,7 +420,9 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     const offsetSeconds = event.offset + late;
     const untilPlayEnd = this._playEndsAt() - due;
     const durationSeconds = event.duration - late;
-    if (!(Math.min(durationSeconds, untilPlayEnd - late) > 0)) return;
+    // One that would begin after the play's end is made all the same, and told to
+    // stop before it starts: the end can still move.
+    if (!(durationSeconds > 0)) return;
 
     // Guard against invalid offset
     if (offsetSeconds >= event.audioBuffer.duration) {
@@ -449,14 +508,22 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   }
 
   /**
-   * Plays tracks that were replaced during playback (`setTracks`): what they had
-   * scheduled stops, and the clips that span `fromTick` (the position) or start
-   * before `toTick` (how far the scheduler has got) are started.
+   * Takes back the wrap of a loop that is scheduled for the context time `when`,
+   * and the ones after it: what was to stop there sounds on, and what the passes
+   * after it start is dropped.
+   * @internal
    */
-  startFrom(fromTick: Tick, toTick: Tick): void {
-    this.silence();
-    this._startSpanning(fromTick);
-    for (const event of this.generate(fromTick, toTick)) this.consume(event);
+  undoJump(when: number): void {
+    for (const [source, info] of this._activeSources) {
+      // A jump tells all that is scheduled by then to stop: the rest is later.
+      if (!(info.stopsAt !== undefined && info.stopsAt < when + SAME_TIME)) {
+        this._silenceSource(source, info);
+      } else if (info.stopsAt > when - SAME_TIME) {
+        const playsOn = { ...info, stopsAt: undefined };
+        this._activeSources.set(source, playsOn);
+        this._applyEnd(source, playsOn);
+      }
+    }
   }
 
   /** The tick a clip sounds at, with its fraction: of its beat; one without a beat has the nearest

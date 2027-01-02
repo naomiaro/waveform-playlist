@@ -281,7 +281,9 @@ export interface Arrangement {
   // whole set
   /**
    * Replace every track. Clears the undo history and ends an open
-   * transaction. An id that is in the tracks being replaced keeps its mix.
+   * transaction. An id that is in the tracks being replaced keeps its mix. An
+   * engine sends its adapter what differs: a track that plays the same plays
+   * on, also when it is given as a copy.
    */
   setTracks(tracks: readonly NewTrack[]): void;
 

@@ -60,6 +60,12 @@ function tick(transport: ReturnType<typeof makeMockTransport>) {
   transport.emit('tick');
 }
 
+/** Playback goes on: the position moves with the audio clock. */
+function passTime(transport: ReturnType<typeof makeMockTransport>, seconds: number) {
+  transport.audioContext.currentTime += seconds;
+  transport._seconds += seconds;
+}
+
 function lastEvent(node: ReturnType<typeof makeMockNode>) {
   const calls = node.scheduleEvents.mock.calls;
   return calls[calls.length - 1][0];
@@ -220,7 +226,7 @@ describe('createWamTransportBridge', () => {
     transport.emit('play'); // at 10 s
     expect(node.scheduleEvents).toHaveBeenCalledTimes(1);
 
-    transport._seconds = 10.5;
+    passTime(transport, 0.5);
     tick(transport);
     expect(node.scheduleEvents).toHaveBeenCalledTimes(1); // moving forward: nothing
 
@@ -230,11 +236,73 @@ describe('createWamTransportBridge', () => {
     tick(transport);
     expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
     // bar 6 began at 8 s → began "now" in context time
-    expect(lastEvent(node).data.currentBarStarted).toBe(100);
+    expect(lastEvent(node).data.currentBarStarted).toBe(100.5);
 
-    transport._seconds = 8.1;
+    passTime(transport, 0.1);
     tick(transport);
     expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
+  });
+
+  it('a position that rested as the play began: tells the plugins again, once it moves', () => {
+    const transport = makeMockTransport();
+    const node = makeMockNode();
+    createWamTransportBridge(transport, () => [node]);
+    transport._playing = true;
+    transport.emit('play');
+    expect(lastEvent(node).data.currentBarStarted).toBe(98);
+
+    transport.audioContext.currentTime += 0.02; // the sound begins
+    passTime(transport, 0.005);
+    tick(transport);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
+    expect(lastEvent(node).data.currentBarStarted).toBeCloseTo(98.02, 9);
+
+    passTime(transport, 0.025);
+    tick(transport);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
+  });
+
+  it('a position that jumps ahead with no event: tells the plugins again', () => {
+    const transport = makeMockTransport();
+    const node = makeMockNode();
+    createWamTransportBridge(transport, () => [node]);
+    transport._playing = true;
+    transport.emit('play'); // at 10 s
+    transport._seconds = 12;
+    tick(transport);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
+    // bar 6 began at 8 s, 4 s before the position
+    expect(lastEvent(node).data.currentBarStarted).toBe(96);
+  });
+
+  it('reads the position and the audio clock of one moment', () => {
+    const transport = makeMockTransport();
+    const node = makeMockNode();
+    createWamTransportBridge(transport, () => [node]);
+    transport._playing = true;
+    // A buffer is rendered between the two readings.
+    transport.getCurrentTime.mockImplementationOnce(() => {
+      passTime(transport, 0.01);
+      return transport._seconds - 0.01;
+    });
+    transport.emit('play');
+    expect(lastEvent(node).data.currentBarStarted).toBeCloseTo(98, 9);
+    tick(transport);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the plugins also when the audio clock moves at every reading', () => {
+    const transport = makeMockTransport();
+    const node = makeMockNode();
+    createWamTransportBridge(transport, () => [node]);
+    transport._playing = true;
+    transport.getCurrentTime.mockImplementation(() => {
+      if (transport.getCurrentTime.mock.calls.length > 100) throw new Error('reads for ever');
+      passTime(transport, 0.01);
+      return transport._seconds;
+    });
+    transport.emit('play');
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(1);
   });
 
   it('a backwards seek does not double-broadcast on the following tick', () => {

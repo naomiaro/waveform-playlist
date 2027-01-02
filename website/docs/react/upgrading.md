@@ -216,11 +216,11 @@ async init() {
 
 Tests that run one of the two adapters on a stand-in for a suspended `AudioContext`, in a DOM whose `HTMLMediaElement.prototype.play` they replace, have the play refused when the element's `paused` stays `true`: give the stand-in `state: 'running'`, or a `currentTime` above 0.
 
-## A track removed during a play is heard about 20 ms longer
+## A track removed during a play is heard 20 to 35 ms longer
 
 **Packages:** `@waveform-playlist/playout`.
 
-With `useToneAdapter`, what sounds of a removed track plays on to one time about 20 ms ahead, so that a track that takes its place follows without a gap. In v20.0 it stopped at once. A track for which `trackEffects` gives a function still does, and so does every track at a pause, a stop and a seek.
+With `useToneAdapter`, what sounds of a removed track plays on to one time a little ahead (20 ms and the audio context's `baseLatency`, or 35 ms where it reports none, as in Firefox), so that a track that takes its place follows without a gap. In v20.0 it stopped at once. A clip that is deleted plays on to the same time. That holds for what is about to sound, too: when a loop goes back into it before then, it is heard from there for the rest of the time. A track for which `trackEffects` gives a function still does, and so does every track at a pause, a stop and a seek.
 
 An audio track that loses its last clip keeps its effects: `trackEffects` is not called again when it gets a clip.
 
@@ -231,6 +231,51 @@ grep -rnwE "removeTrack|trackEffects" src
 ```
 
 **Replace with:** nothing in an app.
+
+## An Undo and `setTracks()` send the adapter only the tracks that change
+
+**Packages:** `@waveform-playlist/engine`.
+
+An Undo or Redo that brings a track back or takes one away calls the adapter's `addTrack` or `removeTrack`, and `updateTrack` for a track that stayed and differs. In v20.0 it called `setTracks` with every track, and during a play all of them stopped and started again. The others now play on, their effects included. An aborted transaction is the same, and so is `updateTrack(id, track)` with a new id. An adapter without `addTrack` or `removeTrack` still gets one `setTracks`.
+
+`arrangement.setTracks()` does the same: a new track is added, one that differs is updated and one that is left out is removed. A track that plays the same gets no call and plays on, its effects included, also when an app calls `setTracks()` at every frame. In v20.0 every track was built again each time. Tracks are compared by what they say: a copy is the same track, and so is one whose note list or fade was changed in place, so give a new list or fade. When no track stays, the adapter still gets one `setTracks`.
+
+With `useToneAdapter`, `trackEffects` is called only for a track that comes. It was called for every track.
+
+**Find:** an adapter of your own, tests that count `setTracks` or `trackEffects` calls, and an app that calls `setTracks()` to get other effects:
+
+```bash
+grep -rnwE "setTracks|addTrack|removeTrack|trackEffects" src
+```
+
+**Replace with:** nothing with one of the two adapters, but for the next case. An `addTrack` of your own can get a track that belongs before others, and has to start its clips from the position during a play.
+
+**If your app called `setTracks()` with the same tracks to give them other effects:** the Tone.js adapter asks `trackEffects` when it builds a track, and one that stays is not built again. Take the track out and add it again, or make a new adapter. What `useTrackDynamicEffects()` changes needs neither. The code below keeps the track's mix and is no undo step; the track is no longer selected afterwards, and its own earlier undo steps are gone (`setTracks()` cleared all of them).
+
+```ts
+const index = arrangement.getTracks().findIndex((track) => track.id === id);
+const track = { ...arrangement.getTracks()[index], ...arrangement.getMixer().get(id) };
+arrangement.removeTrack(id, { undoable: false });
+arrangement.addTrack(track, { index });
+```
+
+## With a `NativePlayoutAdapter` the sound of a play begins 13 to 25 ms after the call
+
+**Packages:** `@dawcore/transport`.
+
+`play()`, and a seek during playback, start everything that plays at one time a little ahead: 10 ms and the audio context's `baseLatency` after the call (about 13 to 15 ms with the default `latencyHint` in our runs), or 25 ms where it reports none (Firefox). In v20 they started "now", and on a busy page one track could begin 128 or 256 samples after another and stay that late until the next play. The playback time rests until the sound begins, so the playhead and recorded takes follow what is heard. A pause before then leaves the position as it was. A seek is silent for that time. With `useToneAdapter` nothing changes.
+
+The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The beats are announced (`countIn`) when they were.
+
+A `setTracks()` of the transport itself during playback (`adapter.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, 20 to 35 ms later; what sounds of a track with effects is silent until then, and all the time when such calls follow each other at every frame. An `arrangement.setTracks()` does not come to that (see the entry before). Nor does a loop or an end that is changed shortly before the loop goes back.
+
+**Find:** an app that plays with a `NativePlayoutAdapter`, and its tests that expect the playback time to have moved by exactly the time since the call:
+
+```bash
+grep -rnE "NativePlayoutAdapter|getPlaybackTime|getCurrentTime" src
+```
+
+**Replace with:** nothing in an app. In a test, read the position twice while it plays and compare the difference.
 
 ## From v19 to v20
 

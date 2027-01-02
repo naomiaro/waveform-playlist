@@ -532,6 +532,19 @@ describe('Scheduler (tick-based)', () => {
       expect(listener.generateRanges[1]).toEqual([768, 1152]);
     });
 
+    it('a play that ends with the loop, then a tempo after both: given a later end, it loops', () => {
+      const scheduler = createScheduler(0.2);
+      const listener = createMockListener();
+      scheduler.addListener(listener);
+      scheduler.setLoop(true, 0 as Tick, 960 as Tick);
+      scheduler.setPlayEnd(960 as Tick);
+      scheduler.advance(0.35); // as far as the end of both
+      scheduler.setTempoMap(new TempoMap(ppqn, bpm).withTempo(90, 1920));
+      scheduler.setPlayEnd(1920 as Tick);
+      scheduler.advance(0.4);
+      expect(listener.jumpedTo).toEqual([0]);
+    });
+
     it('a swap during a listener callback does not change the in-progress window', () => {
       const loopCalls: Array<[number, number]> = [];
       const scheduler = createScheduler(0.3, (start, end) => loopCalls.push([start, end]));

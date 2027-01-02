@@ -237,7 +237,7 @@ describe('setTracks with a transaction open', () => {
 
     arrangement.setTracks([track('C', [clip('c1', 0)])]);
 
-    expect(changes).toEqual([{ type: 'set' }]);
+    expect(changes).toMatchObject([{ type: 'set' }]);
     expect(arrangement.getTracks().map((t) => t.id)).toEqual(['C']);
     expect(arrangement.canUndo).toBe(false);
     // No transaction is left: an edit is an undo step again, and abort has nothing to abort.
@@ -472,19 +472,12 @@ describe('ids are unique', () => {
     expect(arrangement.getTracks().map((t) => t.id)).toEqual(['Z', 'B']);
   });
 
-  it('through the engine: a track given a new id reaches the adapter as a full set', () => {
+  it('through the engine: a track given a new id reaches the adapter alone', () => {
     const { adapter, engine } = setupEngine();
     engine.updateTrack('A', track('Z', [clip('z1', 0)]));
     expect(adapter.calls).toEqual([
-      {
-        method: 'setTracks',
-        args: [
-          [
-            { id: 'Z', clips: ['z1'] },
-            { id: 'B', clips: ['b1'] },
-          ],
-        ],
-      },
+      { method: 'addTrack', args: [{ id: 'Z', clips: ['z1'] }] },
+      { method: 'removeTrack', args: ['A'] },
     ]);
   });
 

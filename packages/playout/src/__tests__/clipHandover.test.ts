@@ -1,5 +1,6 @@
 import './helpers/realTone';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clipHandoverTime } from '@waveform-playlist/core';
 import { TonePlayout } from '../TonePlayout';
 import type { ClipInfo } from '../ToneTrack';
 import { newPage, type Page } from './helpers/song';
@@ -411,7 +412,7 @@ describe('a clip whose event came late sounds no longer than the pass it is in',
 });
 
 describe('at the wrap of a loop that is about to be heard', () => {
-  it('a clip that is deleted is not heard after it, whatever else plays up to there', () => {
+  it('a clip that is deleted is heard after it until the handover, and no longer', () => {
     playout.setLoop(true, 2.5, 3.5);
     // The one spans the loop's start, the other its end.
     const [deleted, kept] = [clip(2, 1), clip(3.1, 6)];
@@ -419,9 +420,11 @@ describe('at the wrap of a loop that is about to be heard', () => {
     const wrap = zero + 3.5;
     page.advance(wrap - 0.01 - page.raw.currentTime);
     expect(heardAt(wrap + 0.001)).toEqual([expect.closeTo(2.501, 6)]);
+    const handover = clipHandoverTime(page.raw as unknown as AudioContext);
+    expect(handover - page.raw.currentTime).toBeLessThan(0.0351);
     playout.replaceTrackClips('t', ...fromFirst([kept]));
-    for (let time = wrap; time < wrap + 0.1; time += QUANTUM / 3) {
-      expect(heardAt(time)).toEqual([]);
+    for (let time = wrap + 1e-5; time < wrap + 0.1; time += QUANTUM / 3) {
+      expect(heardAt(time)).toHaveLength(time < handover ? 1 : 0);
     }
   });
 

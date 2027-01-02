@@ -3,6 +3,9 @@ import { Transport } from '../transport';
 import type { Tick, TransportOptions } from '../types';
 import { heardAt, mockContext, RATE, setUp, trackWithClip, type Played } from './helpers/playing';
 
+// How far ahead a play starts is the subject of start-lead.test.ts: here it starts now.
+vi.mock('../core/start-lead', () => ({ startLead: () => 0 }));
+
 /** Each source plays on from the one before it, with no gap and no overlap. */
 function expectPasses(played: Played[], passes: [start: number, offset: number, end: number][]) {
   expect(played.length).toBeGreaterThanOrEqual(passes.length);

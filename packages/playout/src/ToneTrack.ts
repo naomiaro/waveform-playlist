@@ -354,15 +354,8 @@ export class ToneTrack {
     const gone = this.scheduledClips.filter((scheduled) => !kept.has(scheduled));
     gone.forEach((scheduled) => this.takeOff(scheduled));
     this.scheduledClips = [...kept];
-    // With those of an edit just before: they stop where its new ones begin.
-    const times = [...this.leavingClips].flatMap(({ sources }) => sources.times);
-    // Where no clip of this track takes over, one of another may, at the wrap of
-    // a loop: nothing is carried on past it.
-    const isOnlyRemoved = (scheduled: ScheduledClip) =>
-      toAdd.length === 0 && gone.includes(scheduled);
+    const playsOn = (source: StartedSource) => playsToHandover(source, handover, currentTime);
     this.leavingClips.forEach((scheduled) => {
-      const carriers = isOnlyRemoved(scheduled) ? [] : times;
-      const playsOn = (source: StartedSource) => playsToHandover(source, carriers, currentTime);
       scheduled.sources.handOver(handover, playsOn, this.id);
       if (scheduled.sources.size === 0) this.dropLeavingClip(scheduled);
     });
@@ -370,9 +363,7 @@ export class ToneTrack {
 
     const added = toAdd.map((clipInfo) => this.addClip(clipInfo));
     for (const stretch of stretches) {
-      added.forEach((scheduled) =>
-        this.joinPlay(scheduled, stretch, { currentTime, handover, leaving })
-      );
+      added.forEach((scheduled) => this.joinPlay(scheduled, stretch, { handover, leaving }));
     }
   }
 
@@ -427,7 +418,7 @@ export class ToneTrack {
   private joinPlay(
     scheduled: ScheduledClip,
     stretch: RunningStretch,
-    exchange: Pick<ClipJoin, 'currentTime' | 'handover' | 'leaving'>
+    exchange: Pick<ClipJoin, 'handover' | 'leaving'>
   ): void {
     const { scheduling, until } = stretch;
     const clipStart = this.track.startTime + scheduled.clipInfo.startTime;
@@ -578,7 +569,9 @@ export class ToneTrack {
    * `inputGain → input … output → volume → pan → mute`. The track owns both
    * edges; the caller only builds what lies between the two nodes (pass the
    * same node twice for a single-node effect). Replaces any chain connected
-   * earlier. Mutually exclusive with the TrackEffectsFunction closure model.
+   * earlier; the chain that is connected already is never let go (a block
+   * rendered in between would be missing from what sounds). Mutually exclusive
+   * with the TrackEffectsFunction closure model.
    */
   connectEffects(input: AudioNode, output: AudioNode): void {
     if (this._hasClosureEffects) {
@@ -588,6 +581,12 @@ export class ToneTrack {
           '" was built with a TrackEffectsFunction closure — transport effects hooks and ' +
           'closure effects are mutually exclusive.'
       );
+    }
+    if (this._effectsChain?.input === input && this._effectsChain.output === output) {
+      // Connecting twice adds nothing; an edge the caller took away comes back.
+      this.inputGain.connect(input);
+      output.connect(this._faderNativeInput);
+      return;
     }
     this._releaseEffectsChain();
     // Guard the disconnect — the rewire must proceed even if the direct edge

@@ -112,6 +112,7 @@ async function editorOf(
 describe('an app that answers a change of the tracks with another one', () => {
   // It subscribed before the editor did, so its answer is in the arrangement
   // while the editor hears the change, and reaches the adapter after that.
+  // An adapter with setTracks alone: every change builds every track again.
   async function answering(answer: (arrangement: Arrangement, editor: Editor) => void) {
     const arrangement = createArrangement({ tracks: ['a', 'b', 'c'].map(plain) });
     let armed = false;
@@ -121,7 +122,7 @@ describe('an app that answers a change of the tracks with another one', () => {
       armed = false;
       answer(arrangement, editor);
     });
-    const made = await editorOf(arrangement);
+    const made = await editorOf(arrangement, { onlySetTracks: true });
     editor = made.editor;
     return { ...made, arrangement, arm: () => void (armed = true) };
   }
@@ -215,7 +216,7 @@ describe('the effects chains are connected again', () => {
 
   it('after a change on which the adapter threw once its tracks were built (#1254)', async () => {
     const arrangement = createArrangement({ tracks: tracks() });
-    const { adapter, connected } = await editorOf(arrangement);
+    const { adapter, connected } = await editorOf(arrangement, { onlySetTracks: true });
     const build = adapter.setTracks.getMockImplementation()!;
     adapter.setTracks.mockImplementationOnce((given: readonly PlayoutTrack[]) => {
       build(given);
@@ -313,6 +314,17 @@ describe('the effects chains are connected again', () => {
       expect(connected()).toEqual(['a']);
     }
   );
+
+  it('when an Undo brings a track back beside one with effects, which is not built again', async () => {
+    const arrangement = createArrangement({ tracks: [withClip('a'), withClip('b')] });
+    const { adapter, connected } = await editorOf(arrangement, { effectsOn: ['a', 'b'] });
+    arrangement.removeTrack('a');
+    const calls = [adapter.setTracks, adapter.updateTrack, adapter.addTrack];
+    calls.forEach((call) => call.mockClear());
+    arrangement.undo();
+    expect(calls.map((call) => call.mock.calls.length)).toEqual([0, 0, 1]);
+    expect(connected().sort()).toEqual(['a', 'b']);
+  });
 
   it('not for a change that builds no track of the adapter again', async () => {
     const arrangement = createArrangement({ tracks: tracks() });

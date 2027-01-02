@@ -45,9 +45,9 @@ describe('isSameClipSound', () => {
 describe('clipHandoverTime', () => {
   it.each([44100, 48000])('is a little ahead, on a whole sample at %i Hz', (sampleRate) => {
     for (const currentTime of [0, 1.2345, 987.654]) {
-      const time = clipHandoverTime({ currentTime, sampleRate });
-      expect(time - currentTime).toBeGreaterThanOrEqual(0.02 - 1e-9);
-      expect(time - currentTime).toBeLessThan(0.021);
+      const time = clipHandoverTime({ currentTime, sampleRate, baseLatency: 0.005 });
+      expect(time - currentTime).toBeGreaterThanOrEqual(0.025 - 1e-9);
+      expect(time - currentTime).toBeLessThan(0.026);
       expect(time * sampleRate).toBeCloseTo(Math.round(time * sampleRate), 5);
     }
   });
@@ -56,7 +56,17 @@ describe('clipHandoverTime', () => {
     const at = (baseLatency?: number) =>
       clipHandoverTime({ currentTime: 0, sampleRate: 48000, baseLatency });
     expect(at(0.1)).toBeCloseTo(0.12, 4);
-    expect(at(NaN)).toBe(at());
+  });
+
+  it.each([0, NaN, undefined])('counts 15 ms for a context that reports %s', (baseLatency) => {
+    const context = { currentTime: 10, sampleRate: 48000, baseLatency };
+    const first = clipHandoverTime(context);
+    expect(first).toBeCloseTo(10.035, 4);
+    // An edit that follows needs as much of it still ahead.
+    context.currentTime += 0.0099;
+    expect(clipHandoverTime(context)).toBe(first);
+    context.currentTime += 0.0002;
+    expect(clipHandoverTime(context)).toBeCloseTo(10.0451, 4);
   });
 
   it('is one time for the edits that follow each other closely on one context', () => {
@@ -82,63 +92,42 @@ const source = (startsAt: number, stopsAt = Infinity, elapsed = 1): StartedSourc
 });
 
 describe('playsToHandover', () => {
-  const plays = (list: StartedSource[], now = 10) => list.map((s) => playsToHandover(s, list, now));
+  const [currentTime, handover] = [10, 10.02];
+  const plays = (startsAt: number, elapsed: number) =>
+    playsToHandover({ startsAt, elapsed }, handover, currentTime);
 
-  it('a source that has begun does, one that has not does not', () => {
-    expect(plays([source(9), source(10, Infinity, 0), source(10.001)])).toEqual([
-      true,
-      true,
-      false,
-    ]);
+  it('a source that has begun does, from wherever in its clip', () => {
+    expect(plays(9, 1)).toBe(true);
+    expect(plays(9, 0)).toBe(true);
+    expect(plays(10, 0)).toBe(true);
   });
 
-  it('one that begins mid-clip within a few samples does, as a new clip joins it then', () => {
-    expect(plays([source(10.00005)])).toEqual([true]);
-    expect(plays([source(10.00005, Infinity, 0)])).toEqual([false]);
-    expect(plays([source(10.0002)])).toEqual([false]);
+  it('one that is to begin inside its clip before the handover does', () => {
+    expect(plays(10.001, 1)).toBe(true);
+    expect(plays(10.0199, 0.001)).toBe(true);
   });
 
-  it('one that carries on a sound does, through several passes', () => {
-    const wrap = 10.3 + 1e-9;
-    expect(plays([source(9, wrap), source(10.3, 10.4), source(10.4)])).toEqual([true, true, true]);
+  it('not one that begins with it or later: the new source does', () => {
+    expect(plays(10.02, 1)).toBe(false);
+    // The same time, worked out in another way.
+    expect(plays(10.02 - 1e-9, 1)).toBe(false);
+    expect(plays(10.3, 1)).toBe(false);
   });
 
-  it('not one that is told to stop where it begins', () => {
-    expect(plays([source(10.3, 10.3), source(10.3)])).toEqual([false, false]);
-  });
-
-  it('not when nothing sounds before it, or it is the start of its clip', () => {
-    expect(plays([source(9, 10.2), source(10.3)])).toEqual([true, false]);
-    expect(plays([source(10.1, 10.3, 0), source(10.3)])).toEqual([false, false]);
-    expect(plays([source(9, 10.3), source(10.3, Infinity, 0)])).toEqual([true, false]);
-  });
-
-  it('looks at each source once: clips that overlap in a short loop, many passes ahead', () => {
-    let readings = 0;
-    const list = Array.from({ length: 36 }, (_, i) => {
-      const startsAt = 10.1 + Math.floor(i / 3) / 100;
-      return {
-        get startsAt() {
-          readings++;
-          return startsAt;
-        },
-        stopsAt: startsAt + 0.01,
-        elapsed: 1,
-      };
-    });
-    expect(playsToHandover(list[35], list, 10)).toBe(false);
-    expect(readings).toBeLessThan(36 * 36 * 4);
+  it('not one that waits for the start of its clip', () => {
+    expect(plays(10.001, 0)).toBe(false);
+    expect(plays(10.001, 1e-9)).toBe(false);
   });
 });
 
 describe('clipJoinTime', () => {
-  const [currentTime, handover] = [10, 10.02];
+  const handover = 10.02;
   const at = (
     clipStartsAt: number,
     passBegins: number,
     passEnds?: number,
     ...leaving: StartedSource[]
-  ) => clipJoinTime({ clipStartsAt, passBegins, passEnds, currentTime, handover, leaving });
+  ) => clipJoinTime({ clipStartsAt, passBegins, passEnds, handover, leaving });
 
   it('a clip the position is inside of joins at the handover', () => {
     expect(at(8, 10)).toBe(handover);
@@ -160,14 +149,14 @@ describe('clipJoinTime', () => {
     expect(at(10.005, 10, undefined, source(9, 10.01), source(9, 10.007))).toBe(10.01);
   });
 
-  it('a pass that is still to come begins on time, also mid-clip', () => {
-    expect(at(8, 10.01)).toBe(10.01);
-    // What leaves is of the pass before.
-    expect(at(8, 10.01, undefined, source(9, 10.01))).toBe(10.01);
+  it('a pass that is still to come, inside a clip: with the pass, and not before the handover', () => {
+    expect(at(8, 10.01)).toBe(handover);
+    expect(at(8, 10.01, undefined, source(9, 10.01))).toBe(handover);
+    expect(at(8, 10.5)).toBe(10.5);
     expect(at(8, 10.5, undefined, source(9, handover))).toBe(10.5);
-    // What leaves is of a later pass.
+  });
+
+  it('a start before the loop goes back does not wait for what leaves the next pass', () => {
     expect(at(10.005, 10, 10.01, source(10.01, handover))).toBe(10.005);
-    // It goes on over the wrap.
-    expect(at(8, 10.01, undefined, source(9, 10.01), source(10.01, handover))).toBe(handover);
   });
 });
