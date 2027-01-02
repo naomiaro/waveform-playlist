@@ -1,4 +1,4 @@
-import type { ClipId, TrackId } from '@waveform-playlist/core';
+import type { ClipId } from '@waveform-playlist/core';
 import type { ClipPart, ClipRegistration } from './registrations';
 
 /** Audio the workers have, for as long as a clip uses it. */
@@ -10,7 +10,6 @@ export interface SharedAudio {
 }
 
 export interface ClipEntry extends ClipPart {
-  readonly trackId: TrackId;
   readonly audio: SharedAudio;
 }
 
@@ -42,15 +41,14 @@ export class ClipRegistry {
 
   /** Null when the clip is registered like this already. */
   add(reg: ClipRegistration): ClipChange | null {
-    const { clipId, trackId, offsetSamples, durationSamples } = reg;
+    const { clipId, offsetSamples, durationSamples } = reg;
     const before = this.clips.get(clipId);
     const known = reg.audio && this.byName.get(reg.audio);
     // Read once, and only for audio that is new: it can be a getter.
     const channels = known ? undefined : reg.channelData;
     if (
       before?.audio === known &&
-      before?.trackId === trackId &&
-      before.offsetSamples === offsetSamples &&
+      before?.offsetSamples === offsetSamples &&
       before.durationSamples === durationSamples
     ) {
       return null;
@@ -65,7 +63,7 @@ export class ClipRegistry {
       this.users.set(audio, { name: reg.audio, clips: new Set() });
     }
     this.users.get(audio)!.clips.add(clipId);
-    const now = { trackId, audio, offsetSamples, durationSamples };
+    const now = { audio, offsetSamples, durationSamples };
     this.clips.set(clipId, now);
     const isSwapped = before !== undefined && before.audio !== audio;
     return {

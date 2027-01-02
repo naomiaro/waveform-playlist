@@ -281,7 +281,7 @@ describe('SpectrogramProvider with two views (#803)', () => {
     }
   });
 
-  it('unregistering an id it never had draws nothing again', async () => {
+  it('unregistering an id it never had draws nothing again, and says nothing', async () => {
     await mount();
     await act(async () => {
       fake.integration!.registerSpectrogramCanvas(registration('c1', 0, { viewNumber: 1 }));
@@ -289,9 +289,12 @@ describe('SpectrogramProvider with two views (#803)', () => {
     await settle();
     expect(workers.draws.length).toBeGreaterThan(0);
     workers.clear();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await act(async () => fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0@7'));
     await settle();
     expect(workers.draws).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it("unregistering one view's canvases leaves the other view's", async () => {

@@ -189,7 +189,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     }
     this.forget(entry);
     this.pool.unregisterCanvas(canvasId);
-    if (this.drawing) this.putScreenFirstSoon();
+    if (this.drawing.length > 0) this.putScreenFirstSoon();
   }
 
   hasCanvas(canvasId: string): boolean {

@@ -67,17 +67,20 @@ export function syncClips(orchestrator: SpectrogramOrchestrator, { clips }: Plac
   }
 }
 
-const converted = new WeakMap<object, { sampleRate: number; segments: readonly ClipSegment[] }>();
-/** In seconds, from samples of the clip's audio: one list for all the canvases of a clip. */
+const converted = new WeakMap<object, readonly ClipSegment[]>();
+/**
+ * In seconds, from samples of the clip's audio: one list for all the canvases of a clip.
+ * The view makes another list for audio at another rate.
+ */
 function inSeconds(samples: readonly ClipSegment[], sampleRate: number): readonly ClipSegment[] {
   const known = converted.get(samples);
-  if (known?.sampleRate === sampleRate) return known.segments;
+  if (known) return known;
   const segments = samples.map((s) => ({
     ...s,
     start: s.start / sampleRate,
     end: s.end / sampleRate,
   }));
-  converted.set(samples, { sampleRate, segments });
+  converted.set(samples, segments);
   return segments;
 }
 

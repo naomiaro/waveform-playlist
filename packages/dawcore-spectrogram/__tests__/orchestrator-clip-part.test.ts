@@ -72,6 +72,17 @@ describe('SpectrogramOrchestrator: a clip registered again', () => {
     expect(computedParts(mockPool)).toEqual([{ offsetSamples: 10000, durationSamples: 20000 }]);
   });
 
+  it.each([
+    ['longer', { offsetSamples: 10000, durationSamples: 26000 }],
+    ['from elsewhere', { offsetSamples: 4000, durationSamples: 20000 }],
+  ])('a canvas that comes after the clip is %s has that part', async (_, part) => {
+    const { orch, mockPool, setPart } = await drawn();
+    setPart(part);
+    orch.registerCanvas(canvas('two'));
+    await settle();
+    expect(computedParts(mockPool)).toEqual([part]);
+  });
+
   it('a canvas keeps the part it was made for over a second change', async () => {
     const { orch, mockPool, setPart } = await drawn();
     setPart({ offsetSamples: 4000, durationSamples: 26000 });

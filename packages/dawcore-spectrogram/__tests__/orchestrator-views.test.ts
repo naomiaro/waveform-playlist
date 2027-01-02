@@ -77,6 +77,23 @@ describe('SpectrogramOrchestrator: views', () => {
     expect(bounds.mock.calls.length).toBeLessThan(40); // not 20 for each draw
   });
 
+  it('follows a view that scrolls by itself while another draw is under way', async () => {
+    const { orch, mockPool, register, draws } = setup();
+    let answer = () => {};
+    mockPool.computeFFT.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve({ cacheKey: 'k' })))
+    );
+    let from = 0;
+    const own = () => showing(from);
+    for (const chunk of [0, 1, 7]) register(`c-${chunk}`, chunk, { viewBounds: own });
+    orch.setViewport(shared());
+    await settle();
+    from = 7000;
+    answer();
+    await settle();
+    expect(draws()).toEqual([['c-0'], ['c-7'], ['c-1']]);
+  });
+
   it('a track is ready when what is on screen of it in every view is shown', async () => {
     const { orch, mockPool, register } = setup();
     const shows: Array<() => void> = [];
@@ -137,6 +154,21 @@ describe('SpectrogramOrchestrator: canvases', () => {
       [['low'], 50],
       [['high'], 90],
     ]);
+  });
+
+  it.each<[string, Partial<CanvasRegistration>]>([
+    ['another mix of the channels', { mono: true }],
+    ['other stretches', { segments: [{ start: 0, end: 1.25, pixelStart: 0, pixelEnd: 2000 }] }],
+    ['a part as long from elsewhere', { part: { offsetSamples: 9, durationSamples: 60_000 } }],
+    ['a shorter part', { part: { offsetSamples: 0, durationSamples: 50_000 } }],
+  ])('of %s are computed by themselves', async (_, more) => {
+    const { orch, mockPool, register, draws } = setup();
+    register('one', 0);
+    register('two', 1, more);
+    orch.setViewport({ ...shared(), visibleEndPx: 2000 });
+    await settle();
+    expect(draws()).toEqual([['one'], ['two']]);
+    expect(mockPool.computeFFT).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -240,7 +272,12 @@ describe('SpectrogramOrchestrator: canvases', () => {
     orch.setConfig(ONE_BY_ONE);
     orch.setColorMap('viridis');
     orch.setTrackSettings('t', { config: ONE_BY_ONE, colorMap: 'viridis' });
+    const ready = vi.fn();
+    orch.addEventListener('viewport-ready', ({ detail }: CustomEventInit) => ready(detail));
+    orch.setViewport(shared(50));
     await settle();
+    // No new look: the event has the number it had.
+    expect(ready.mock.calls).toEqual([[{ trackId: 't', generation: 1 }]]);
     expect(mockPool.computeFFT).toHaveBeenCalledTimes(1);
     expect(mockPool.abortGeneration).not.toHaveBeenCalled();
   });

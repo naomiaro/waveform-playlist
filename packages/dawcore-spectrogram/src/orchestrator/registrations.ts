@@ -24,12 +24,13 @@ export interface SpectrogramTrackSettings {
 
 export interface ClipRegistration {
   readonly clipId: ClipId;
+  /** Not read: the track of each canvas is that of its own registration. */
   readonly trackId: TrackId;
   /**
    * What the audio is known by: an object that is the same one for as long as the
    * audio is, such as its `AudioBuffer`. Clips with the same one share the audio in
    * the workers, and a clip registered again with the one it has sends nothing:
-   * only its track and its part are new. Omitted: each registration is new audio.
+   * only its part is new. Omitted: each registration is new audio.
    */
   readonly audio?: object;
   /** Read only when the workers do not have the audio yet: it can be a getter. */
@@ -52,7 +53,7 @@ export interface CanvasRegistration {
    * TIMELINE-absolute pixel where this chunk starts. Layout contract: every
    * canvas of a clip must satisfy
    * `globalPixelOffset === clipOriginPx + chunkIndex * MAX_CANVAS_WIDTH` —
-   * renderGroup's clip-relative sample math depends on it (#554), and
+   * the clip-relative sample math of each draw depends on it (#554), and
    * registerCanvas warns when a registration violates it.
    *
    * The registration is kept, and this is read again before each draw: for a

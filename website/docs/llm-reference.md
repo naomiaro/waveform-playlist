@@ -5951,7 +5951,7 @@ export { SpectrogramOrchestrator } from '@dawcore/spectrogram/orchestrator';
 
 // What both editors draw with. Say what there is, again after each change: what is as it was draws nothing.
 interface SpectrogramOrchestrator extends EventTarget {
-  registerClip(clip: ClipRegistration): void; // again after a move to another track, a trim, new audio
+  registerClip(clip: ClipRegistration): void; // again after a trim or with new audio
   unregisterClip(clipId: ClipId): void;
   registeredClipIds(): ClipId[];
   registerCanvas(canvas: CanvasRegistration): void;
