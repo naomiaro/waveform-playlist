@@ -102,9 +102,7 @@ describe('SpectrogramOrchestrator — render groups never mix channels or clips 
 
     const renderedIds = new Set<string>();
     for (const params of calls) {
-      const clipsInCall = new Set(
-        params.canvasIds.map((id: string) => id.split('-ch')[0])
-      );
+      const clipsInCall = new Set(params.canvasIds.map((id: string) => id.split('-ch')[0]));
       expect(clipsInCall.size).toBe(1);
       for (const id of params.canvasIds) renderedIds.add(id);
     }
@@ -127,10 +125,6 @@ describe('SpectrogramOrchestrator — render groups never mix channels or clips 
 
     // All three chunks are in the viewport tier and contiguous → single grouped call.
     const viewportCall = mockPool.renderChunks.mock.calls[0][0];
-    expect(viewportCall.canvasIds).toEqual([
-      'c1-ch0-chunk0',
-      'c1-ch0-chunk1',
-      'c1-ch0-chunk2',
-    ]);
+    expect(viewportCall.canvasIds).toEqual(['c1-ch0-chunk0', 'c1-ch0-chunk1', 'c1-ch0-chunk2']);
   });
 });

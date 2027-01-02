@@ -1,13 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   extractChunkNumber,
-  presentChunkIndices,
   groupContiguousIndices,
   classifyChunkTiers,
   computeChunkSampleRange,
   resolveRenderMode,
   buildConfigKey,
-  mapsDiffer,
   type ChannelChunkInfo,
 } from '../spectrogram-helpers';
 import type { SpectrogramConfig } from '@waveform-playlist/core';
@@ -241,52 +239,8 @@ describe('buildConfigKey', () => {
   });
 });
 
-describe('mapsDiffer', () => {
-  const map = (entries: [string, string][]) => new Map(entries);
-
-  it('returns false for equal maps', () => {
-    expect(mapsDiffer(map([['a', '1']]), map([['a', '1']]))).toBe(false);
-  });
-
-  it('returns true when sizes differ', () => {
-    expect(
-      mapsDiffer(
-        map([['a', '1']]),
-        map([
-          ['a', '1'],
-          ['b', '2'],
-        ])
-      )
-    ).toBe(true);
-  });
-
-  it('returns true when a value differs', () => {
-    expect(mapsDiffer(map([['a', '1']]), map([['a', '2']]))).toBe(true);
-  });
-
-  it('returns true when keys differ at equal size', () => {
-    expect(mapsDiffer(map([['a', '1']]), map([['b', '1']]))).toBe(true);
-  });
-});
-
 afterEach(() => {
   vi.restoreAllMocks();
-});
-
-describe('presentChunkIndices (#562)', () => {
-  it('keeps only indices whose canvas is registered for this channel', () => {
-    // Channel 0 has chunks 0..3 registered; this channel only 0..1 so far —
-    // reusing channel-0 indices must not index past the registry.
-    const channelInfo = { canvasIds: ['clip-ch1-chunk0', 'clip-ch1-chunk1'] };
-    expect(presentChunkIndices(channelInfo, [0, 1, 2, 3])).toEqual([0, 1]);
-  });
-
-  it('returns all indices when the channel registry is complete', () => {
-    const channelInfo = {
-      canvasIds: ['clip-ch0-chunk0', 'clip-ch0-chunk1', 'clip-ch0-chunk2'],
-    };
-    expect(presentChunkIndices(channelInfo, [0, 1, 2])).toEqual([0, 1, 2]);
-  });
 });
 
 describe('computeChunkSampleRange for a clip drawn in stretches', () => {

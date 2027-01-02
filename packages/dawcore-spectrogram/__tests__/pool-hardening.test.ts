@@ -129,16 +129,12 @@ describe('worker pool — hardening (review of #559)', () => {
     expect(receivers).toEqual([true, false, false]);
   });
 
-  it('growth replays only clips that have the new worker\'s channel', async () => {
+  it("growth replays only clips that have the new worker's channel", async () => {
     const { factory, workers } = trackingWorkerFactory();
     const pool = createSpectrogramWorkerPool(factory, 2);
 
     pool.registerAudioData('mono-clip', [new Float32Array(8)], 48000);
-    const surround = [
-      new Float32Array(64),
-      new Float32Array(64),
-      new Float32Array(64),
-    ];
+    const surround = [new Float32Array(64), new Float32Array(64), new Float32Array(64)];
     pool.registerAudioData('surround-clip', surround, 48000);
 
     const promise = pool.computeFFT(
