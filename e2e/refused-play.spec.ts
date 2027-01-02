@@ -24,6 +24,12 @@ async function openAndPlayWithoutClick(page: Page, url: string): Promise<string>
       const { operation, error } = (event as CustomEvent).detail;
       console.log(`told: daw-error ${operation} ${error.name}`);
     });
+    // As text: in Firefox Playwright does not read the name of a logged error.
+    const { warn } = console;
+    console.warn = (...args) => {
+      warn(...args);
+      if (String(args[0]).includes('Playback failed')) console.log(`told: ${args.join(' ')}`);
+    };
     const press = setInterval(() => {
       const play = buttonsIn(document).find((button) => button.textContent?.trim() === 'Play');
       if (!play || play.disabled || play.getAttribute('aria-disabled') === 'true') return;
@@ -32,7 +38,7 @@ async function openAndPlayWithoutClick(page: Page, url: string): Promise<string>
     }, 100);
   });
   const told = page.waitForEvent('console', {
-    predicate: (message) => message.text().includes('NotAllowedError'),
+    predicate: (message) => /^told: .*NotAllowedError/.test(message.text()),
     timeout: 30000,
   });
   await page.goto(url);
@@ -73,7 +79,7 @@ test(
   async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (message) => {
-      if (message.text().startsWith('told: ')) errors.push(message.text());
+      if (message.text().startsWith('told: daw-error')) errors.push(message.text());
     });
     await openAndPlayWithoutClick(page, `${BASE}/basic.html`);
     await expectAtRest(page);
