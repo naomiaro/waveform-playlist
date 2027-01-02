@@ -24,6 +24,7 @@
     "ask-to-play",
     "ask-to-start",
     "assumed-sample-rate",
+    "clip-drag-edge-scroll",
     "clip-drag-lets-go",
     "clip-handover-while-playing",
     "clip-without-source-warning",
