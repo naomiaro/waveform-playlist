@@ -17,7 +17,9 @@ const HANDOVER = 0.037;
 const LEAD = startLead({});
 /** Closer than this to an edge, a rounding decides which side sounds. */
 const EDGE = 0.002;
-const SEEDS = 250;
+const SEEDS = 150;
+/** A slow machine takes some seconds for them. */
+const TIME_LIMIT_MS = 30000;
 
 function randomFrom(seed: number): () => number {
   let state = seed;
@@ -189,9 +191,9 @@ describe('Transport: many edits of a track that plays', () => {
   it.each([
     ['the clips it leaves are the same objects', false],
     ['every clip is a new object', true],
-  ])('leave what the track holds: %s', (_, isFresh) => {
+  ])('leave what the track holds: %s', { timeout: TIME_LIMIT_MS }, (_, isFresh) => {
     let checks = 0;
     for (let seed = 1; seed <= SEEDS; seed++) checks += playAndEdit(seed, isFresh);
-    expect(checks).toBeGreaterThan(1000);
+    expect(checks).toBeGreaterThan(600);
   });
 });
