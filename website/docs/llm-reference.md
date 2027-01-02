@@ -2062,6 +2062,8 @@ function isPastDragThreshold(delta: number): boolean;
 /** Pixels of the viewport in a CSS pixel of the element, up and down (a `zoom` or a scale on it
  *  or around it); 1 for an element with no box. For a box that is not rotated. */
 function drawnScaleY(element: HTMLElement): number;
+/** The same, sideways. */
+function drawnScaleX(element: HTMLElement): number;
 
 /** The geometry of a track reorder drag. Both editors use it, but for `trackDragAnchorOffset`,
  *  which is `<daw-editor>`'s: its grip may be outside the row. */
@@ -2072,12 +2074,14 @@ function trackDropIndex(heights: readonly number[], fromIndex: number, anchorY: 
 /** How far the anchor is from the pointer: 0 for a press in the dragged row, else the way
  *  to the row's centre. */
 function trackDragAnchorOffset(pressY: number, rowTop: number, rowHeight: number): number;
-/** The scroll of one drag near the top or bottom of what is shown (edgeScroll.ts), for a drag that goes to the
+/** The scroll of one drag near an edge of what is shown (edgeScroll.ts), for a drag that goes to the
  * place under the pointer. `step()`, once a frame, scrolls the innermost scroller around `element`, itself
  * included, that the pointer is over, that has it in its zone and that is not at its end, else the page. A
- * scroller the pointer leaves goes on while it is being scrolled. Only the ways the pointer has moved. It follows
- * dnd-kit's `AutoScroller`, up and down, which the React editor drags with and gives these numbers to. */
-const EDGE_SCROLL_ZONE = 0.2; // the part of the height, at each end, in which a drag scrolls
+ * scroller the pointer leaves goes on while it is being scrolled. Only the ways the pointer has moved. In a
+ * corner the way that is being scrolled goes on: a scroller that would not go that way is passed over, until
+ * nothing goes that way. It follows dnd-kit's `AutoScroller`, which the React editor drags with and gives these
+ * numbers to. */
+const EDGE_SCROLL_ZONE = 0.2; // the part of the width or height, at each end, in which a drag scrolls
 const EDGE_SCROLL_STEP = 25; // pixels a frame at the very edge, from 0 where the zone starts; more past the edge
 interface EdgeScrollPointer {
   readonly x: number; // clientX
@@ -2097,6 +2101,7 @@ interface EdgeScrollOptions {
   // Where `element` is on the screen, for one that scrolls and has parts of it beside it (row names, a ruler):
   // the box around them all, asked at each step. Default: its own box.
   readonly shownPart?: () => EdgeScrollBox;
+  readonly axis?: 'x' | 'y'; // the one way it scrolls: sideways, or up and down. Default: both
 }
 function createEdgeScroll(
   element: Element,

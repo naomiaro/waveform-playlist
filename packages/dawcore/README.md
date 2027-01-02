@@ -889,7 +889,7 @@ The changes since 0.0.42.
 
 ### Install `@waveform-playlist/core` 15.1
 
-`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, `createEdgeScroll`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
+`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, `createEdgeScroll`, `drawnScaleX`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
 
 **Find** the version in `package.json`: `"@waveform-playlist/core"`.
 
@@ -914,6 +914,16 @@ A track that is dragged by the grip in its row into the upper or lower fifth of 
 **Find:** `track-reordering` on a page that scrolls the page or the editor itself during such a drag.
 
 **Replace with:** nothing; remove the page's own scroll, or both apply.
+
+### A clip dragged to the edge scrolls
+
+A clip that is moved into the outer fifth of what is shown scrolls it, faster towards the edge: the timeline at its left and right edge, and the editor or the page at the top and bottom. The clip stays at the pointer and is dropped where it is drawn, also when the timeline is scrolled with the wheel during the move; in 0.0.42 nothing scrolled by itself, and a timeline scrolled during the move took the clip away from the pointer. The scroll starts once the pointer has moved towards that edge. A trim scrolls nothing.
+
+In an editor that is drawn larger or smaller (`zoom`, `transform: scale`) a clip that is moved or trimmed goes as far as the pointer. In 0.0.42 it went too far or not far enough, by the scale.
+
+**Find:** `interactive-clips` on a page that scrolls the timeline or the page itself during such a drag, or that corrects the distance for its own scale; and tests that drop a clip near an edge.
+
+**Replace with:** nothing; remove the page's own scroll and its correction, or both apply. In a test, drop away from the edges.
 
 ### `daw-spectrogram-ready` comes when the part on screen is drawn
 
