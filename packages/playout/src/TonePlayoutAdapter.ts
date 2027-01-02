@@ -41,6 +41,8 @@ export interface ToneAdapterOptions extends LatencyOptions {
    * builds rather than edits in place (a MIDI track, or an audio track that
    * gets its first clip). An `updateTrack` that only changes the clips of an
    * audio track, also by taking the last one, keeps its graph and does not ask.
+   * Nor does an engine's or an arrangement's `setTracks` for a track that stays:
+   * to give it other effects, remove the track and add it again.
    */
   trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined;
   /** When provided, MIDI clips use SoundFont sample playback instead of PolySynth */

@@ -2912,7 +2912,7 @@ interface ToneAdapterOptions {
   outputLatency?: number | undefined; // with roundTripLatency: LatencyOptions (core, below)
   roundTripLatency?: number | undefined;
   effects?: EffectsFunction; // master chain
-  trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined; // asked per track build
+  trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined; // asked per track build; not by arrangement.setTracks() for a track that stays
   soundFontCache?: SoundFontCache; // MIDI through SoundFont samples
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1 (default 192,
    *  Tone.js native; null is read as not given). Any other value throws, with
@@ -3679,7 +3679,7 @@ interface Arrangement {
   readonly mixerVersion: number; // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)
 
   // whole set
-  setTracks(tracks: readonly NewTrack[]): void; // Replace every track. Clears the undo history. An id that is in the tracks being replaced keeps its mix; any other id is seeded from the new track's fields
+  setTracks(tracks: readonly NewTrack[]): void; // Replace every track. Clears the undo history. An id that is in the tracks being replaced keeps its mix; any other id is seeded from the new track's fields. An engine sends its adapter only what differs: a track that plays the same (also as a copy) plays on, its effects included
 
   // tracks
   addTrack(track: NewTrack, options?: AddTrackOptions): void; // Not an undo step unless { undoable: true } (see AddTrackOptions)

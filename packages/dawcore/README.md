@@ -1033,17 +1033,19 @@ editor.addEventListener('daw-error', ({ detail }) => {
 
 In an adapter of your own, call core's `askToStart(audioContext)` right before `resume()` in its `init()`, with nothing awaited before it.
 
-### An Undo that brings a track back sends the adapter that track alone
+### An Undo and `setTracks()` send the adapter only the tracks that change
 
 An Undo or Redo that brings a track back or takes one away calls the adapter's `addTrack` or `removeTrack`, and `updateTrack` for a track that stayed and differs. In `@waveform-playlist/engine` 16.0.1 it called `setTracks` with every track, and during a play all of them stopped and started again. The others now play on, their effects included. An aborted transaction is the same, and so is `updateTrack(id, track)` with a new id. An adapter without `addTrack` or `removeTrack` still gets one `setTracks`.
 
-**Find:** an adapter of your own with these methods, and tests that count `setTracks` calls after an Undo:
+`arrangement.setTracks()` does the same: a new track is added, one that differs is updated and one that is left out is removed. A track that plays the same gets no call and plays on, its effects included, also when an app calls `setTracks()` at every frame. In `@waveform-playlist/engine` 16.0.1 every track was built again each time. Tracks are compared by what they say: a copy is the same track, and so is one whose note list or fade was changed in place, so give a new list or fade. When no track stays, the adapter still gets one `setTracks`.
+
+**Find:** an adapter of your own with these methods, and tests that count `setTracks` calls:
 
 ```bash
 grep -rnwE --exclude-dir=node_modules "setTracks|addTrack|removeTrack" .
 ```
 
-**Replace with:** nothing in a page with one of the two adapters. An `addTrack` of your own can get a track that belongs before others, and has to start its clips from the position during a play.
+**Replace with:** nothing in a page with one of the two adapters. The effects you add with `editor.addTrackEffect()` and its siblings stay as they are. An `addTrack` of your own can get a track that belongs before others, and has to start its clips from the position during a play.
 
 ### With a `NativePlayoutAdapter` the sound of a play begins 13 to 25 ms after the call
 
@@ -1051,7 +1053,7 @@ grep -rnwE --exclude-dir=node_modules "setTracks|addTrack|removeTrack" .
 
 The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The transport's `countIn` events come when they did.
 
-A change of every track during playback (an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, 20 to 35 ms later; what sounds of a track with effects is silent until then, and all the time when such calls follow each other at every frame: use `arrangement.updateTrack()` for those. Nor does a loop or an end that is changed shortly before the loop goes back.
+A `setTracks()` of the transport itself during playback (`adapter.setTracks()`, `adapter.transport.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, 20 to 35 ms later; what sounds of a track with effects is silent until then, and all the time when such calls follow each other at every frame. An `arrangement.setTracks()` does not come to that (see the entry before). Nor does a loop or an end that is changed shortly before the loop goes back.
 
 **Find:** tests that expect the position to have moved by exactly the time since the call, and code that starts a sound of its own together with `play()`:
 

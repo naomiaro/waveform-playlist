@@ -201,7 +201,7 @@ transport.disconnectMasterOutput();
 - Mute and solo silence a track including its effect tails.
 - Pan is unaffected by what the chain outputs: the pan law is the track's own, not the chain's. A stereo reverb on a mono track stays stereo and sits at the same centre level as the dry track (see [Panning](#panning)).
 
-`setTracks()` rebuilds every track node and drops these hookups — reconnect afterwards. (Before 0.0.16 the hook was `connectTrackOutput(trackId, node)`, post-fader, with the caller wiring the chain to the master.)
+`setTracks()` of the transport or its adapter rebuilds every track node and drops these hookups — reconnect afterwards. With an engine, an `arrangement.setTracks()` keeps the hookup of a track that stays. (Before 0.0.16 the hook was `connectTrackOutput(trackId, node)`, post-fader, with the caller wiring the chain to the master.)
 
 ### Panning
 
@@ -262,7 +262,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 
 **Tracks:**
 
-- `setTracks(tracks)` — Set all tracks (rebuilds audio graph). During a play the new tracks take over from the old ones at one time, 20 to 35 ms later, without a gap; a track that has or had an effects chain is silent until then, so with a call at each frame it is not heard: `updateTrack` leaves it sounding
+- `setTracks(tracks)` — Set all tracks (rebuilds audio graph). During a play the new tracks take over from the old ones at one time, 20 to 35 ms later, without a gap; a track that has or had an effects chain is silent until then, so with a call at each frame it is not heard: `updateTrack` leaves it sounding. (An `arrangement.setTracks()` comes here only when none of its tracks stays.)
 - `addTrack(track)` — Add a single track
 - `removeTrack(trackId)` — Remove a track. During a play it is heard for 20 to 35 ms more, so that another track can take over without a gap; one that has or had an effects chain is silent at once
 - `updateTrack(trackId, track)` — Update a track's clips

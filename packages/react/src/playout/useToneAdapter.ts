@@ -20,7 +20,8 @@ export interface UseToneAdapterOptions {
    * when a track's audio graph is built, with the function of the latest
    * render: a new function builds nothing, so an inline arrow is fine, and a
    * different result for a track that is already built applies the next time
-   * that track is built.
+   * that track is built: when it is removed and added again. An
+   * `arrangement.setTracks()` builds no track again that stays.
    */
   trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined;
   /** SoundFont cache for sample-based MIDI playback. When given, MIDI clips use

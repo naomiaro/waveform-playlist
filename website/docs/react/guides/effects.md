@@ -348,6 +348,8 @@ If a change cannot be wired (for example an effect whose nodes belong to another
 
 `useTrackDynamicEffects()` keeps one chain per track id. Pass its `getTrackEffectsFunction` as the `trackEffects` option of `useToneAdapter()` (the `createAdapter` of `WebAudioProvider`), and read one track's chain with `useActiveEffects(getTrackEffects(trackId))`.
 
+With a `trackEffects` function of your own, the adapter asks for a track's effects when it builds the track. To give a track that is there another function, remove it and add it again; `arrangement.setTracks()` with the same tracks does not build them again.
+
 ```tsx
 import { WebAudioProvider, Waveform, useArrangementTracks } from '@dawcore/react/web-audio';
 import type { Arrangement } from '@waveform-playlist/engine';
