@@ -58,7 +58,7 @@
 
 Firefox needs 1024 samples now and then, 21.3 ms: four of the late plays at 20 ms were late by 64 samples. No lead covers a task that goes on for long after `play()`: in the last row the sound was up to 50 ms late at a lead of 25 ms, every track by the same. The audio clock could tell it, in Firefox only: read in the task after the play, it was past the planned start by as much as the sound was late (5 of 120 plays). Nothing uses that.
 
-**An edit during a play needs the same in Firefox,** so core's `clipHandoverTime` counts an untold buffer as 15 ms too: 35 ms ahead, and a second edit takes the time over while 25 ms of it are left (`UNTOLD_BUFFER_SECONDS` is in both files: core does not export it). Measured with the script, 8 tracks, a busy main thread (tasks of up to 20 ms); edits after which a track was late, mostly by 64 samples:
+**An edit during a play needs the same in Firefox,** so core's `clipHandoverTime` counts 15 ms for a latency that is not reported too (maintainer, 2027-01-02; core's `UNREPORTED_BASE_LATENCY_SECONDS`, which `startLead` reads as well): 35 ms ahead, and a second edit takes the time over while 25 ms of it are left. Measured with the script, 8 tracks, a busy main thread (tasks of up to 20 ms); edits after which a track was late, mostly by 64 samples:
 
 | Firefox: lead, and taken over while left | one edit, native | Tone.js  | two edits 9 ms apart, native | Tone.js   |
 | ---------------------------------------- | ---------------- | -------- | ---------------------------- | --------- |

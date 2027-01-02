@@ -1,7 +1,7 @@
+import { UNREPORTED_BASE_LATENCY_SECONDS } from '@waveform-playlist/core';
+
 /** More than it takes to tell every source of a play when to start, on a slow device too. */
 const MARGIN_SECONDS = 0.01;
-/** The buffer of a context that does not tell its own (Firefox reports 0). */
-const UNTOLD_BUFFER_SECONDS = 0.015;
 
 /**
  * How long after `play()` its sound begins, in seconds: every source of the play
@@ -14,5 +14,5 @@ const UNTOLD_BUFFER_SECONDS = 0.015;
  * (packages/transport/CLAUDE.md, "A Play Starts a Little Ahead").
  */
 export function startLead({ baseLatency }: { readonly baseLatency?: number }): number {
-  return (baseLatency || UNTOLD_BUFFER_SECONDS) + MARGIN_SECONDS;
+  return (baseLatency || UNREPORTED_BASE_LATENCY_SECONDS) + MARGIN_SECONDS;
 }

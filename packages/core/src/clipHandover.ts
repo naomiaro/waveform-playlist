@@ -44,9 +44,13 @@ export function isSameClipSound(a: ClipSound, b: ClipSound): boolean {
 
 /** Longer than an edit takes to start its sources, and too short to be noticed. */
 const HANDOVER_SECONDS = 0.02;
-/** The buffer of a context that does not tell its own (Firefox reports 0), as
- *  the native transport counts it for a play (`startLead`). */
-const UNTOLD_BUFFER_SECONDS = 0.015;
+/**
+ * What a player counts as the `baseLatency` of an audio context that reports
+ * none (Firefox: 0), to start sources far enough ahead: `baseLatency ||
+ * UNREPORTED_BASE_LATENCY_SECONDS`, and the time the calls take. Measured: with
+ * 10 ms for the calls no source was late in Firefox, and with 5 ms less some were.
+ */
+export const UNREPORTED_BASE_LATENCY_SECONDS = 0.015;
 
 /** The last handover of each context. */
 const planned = new WeakMap<object, number>();
@@ -70,7 +74,7 @@ export function clipHandoverTime(context: {
   readonly baseLatency?: number;
 }): number {
   const { currentTime, sampleRate, baseLatency } = context;
-  const buffered = baseLatency || UNTOLD_BUFFER_SECONDS;
+  const buffered = baseLatency || UNREPORTED_BASE_LATENCY_SECONDS;
   const next = Math.ceil((currentTime + HANDOVER_SECONDS + buffered) * sampleRate) / sampleRate;
   const last = planned.get(context);
   // Not one that is about to be heard, nor one from before the clock went back.

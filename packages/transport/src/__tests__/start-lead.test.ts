@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClipTrack } from '@waveform-playlist/core';
+import { UNREPORTED_BASE_LATENCY_SECONDS, type ClipTrack } from '@waveform-playlist/core';
 import { startLead } from '../core/start-lead';
 import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
 import { heardAt, RATE, setUp, trackWithClip } from './helpers/playing';
@@ -33,6 +33,7 @@ describe('how far ahead a play starts', () => {
     const untold = startLead({});
     expect(untold).toBe(startLead({ baseLatency: 0 }));
     expect(untold).toBeGreaterThan(startLead({ baseLatency: 256 / RATE }));
+    expect(untold).toBe(startLead({ baseLatency: UNREPORTED_BASE_LATENCY_SECONDS }));
   });
 });
 

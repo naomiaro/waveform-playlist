@@ -250,6 +250,8 @@ function clipHandoverTime(context: {
   readonly baseLatency?: number;
 }): number;
 // Give clipHandoverTime the audio context itself: edits that follow each other closely get one time.
+// It is 20 ms and the context's baseLatency ahead. What counts for a context that reports none (Firefox):
+const UNREPORTED_BASE_LATENCY_SECONDS = 0.015;
 
 // Whether an old source plays to the handover (else stop it at once: it has not begun), and when
 // a new clip starts in one pass of the play. All in context times.
