@@ -307,6 +307,16 @@ describe('SpectrogramPainter: a canvas that unmounts', () => {
 });
 
 describe('SpectrogramPainter: canvases of a clip', () => {
+  it('on a track drawn as a waveform are not drawn, as when its mode has just changed', async () => {
+    const tracks = [{ ...makeTrack('a'), renderMode: 'waveform' as const }, makeTrack('b')];
+    const { register, paint, finish, drawn } = setUp({ tracks });
+    register('a:0');
+    register('b:0');
+    paint();
+    await finish();
+    expect(drawn()).toEqual(['b:0']);
+  });
+
   it('are drawn each for the part it registered with, one channel ahead of the other too', async () => {
     const { register, paint, finish, draws } = setUp({ tracks: [makeTrack('a', makeBuffer(2))] });
     register('a:0', { channelIndex: 0, offsetSamples: 480, durationSamples: 80_000 });

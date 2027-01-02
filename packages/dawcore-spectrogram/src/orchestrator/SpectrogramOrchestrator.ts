@@ -247,7 +247,9 @@ export class SpectrogramOrchestrator extends EventTarget {
    * What is on screen. Another zoom or rate draws every canvas again. Another
    * range draws none again, and tells of each track again when it is ready. Work
    * that holds up the screen stops, also with the same range: call it after a
-   * clip has moved too.
+   * clip has moved too, and on each scroll event. With getters the order follows
+   * a scroll by itself, but a computation under way off screen is stopped only by
+   * this call.
    */
   setViewport(state: ViewportState): void {
     if (this.disposed) return;

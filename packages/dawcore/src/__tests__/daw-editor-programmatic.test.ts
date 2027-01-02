@@ -1381,11 +1381,19 @@ describe('audit wave 6 — lifecycle & rendering state', () => {
 
   it('does not hand a viewport to the spectrogram controller before the scroll container is attached', () => {
     const editor = setupEditor();
+    // A track that draws one: without it the update disposes of the controller first.
+    editor.arrangement.addTrack({
+      ...createTrack({ name: 's', clips: [] }),
+      renderMode: 'spectrogram',
+    });
     const setViewport = vi.fn();
     editor._spectrogramController = { hostDisconnected: vi.fn(), setViewport };
     expect(editor._viewport.attached).toBe(false);
     editor.updated(new Map());
     expect(setViewport).not.toHaveBeenCalled();
+    Object.defineProperty(editor._viewport, 'attached', { value: true });
+    editor.updated(new Map());
+    expect(setViewport).toHaveBeenCalledTimes(1);
     editor.remove();
   });
 
