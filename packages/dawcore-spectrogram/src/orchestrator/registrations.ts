@@ -65,8 +65,8 @@ export interface CanvasRegistration {
   /**
    * Set when the caller draws the clip with one channel: the FFT is then the
    * mono mix of every channel of the clip's audio, not this canvas's channel
-   * alone. Both editors set it from core's `drawnChannelCount`. Read again at each
-   * change, as the place is. Defaults to false.
+   * alone. Both editors set it from core's `drawnChannelCount`. Read again each time
+   * its clip is registered: it can be a getter. Defaults to false.
    */
   readonly mono?: boolean;
   /**

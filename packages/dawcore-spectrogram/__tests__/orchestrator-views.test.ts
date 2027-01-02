@@ -15,14 +15,16 @@ const shared = (from = 0): ViewportState => ({ ...showing(from), samplesPerPixel
 
 function setup() {
   const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256 });
-  orch.registerClip({
+  const clip = {
+    audio: {},
     clipId: 'c',
     trackId: 't',
     channelData: [new Float32Array(60_000), new Float32Array(60_000)],
     sampleRate: 48000,
     offsetSamples: 0,
     durationSamples: 60_000,
-  });
+  };
+  orch.registerClip(clip);
   const register = (canvasId: string, chunkIndex: number, more: Partial<CanvasRegistration> = {}) =>
     orch.registerCanvas({
       canvasId,
@@ -37,7 +39,7 @@ function setup() {
       ...more,
     });
   const draws = () => mockPool.renderChunks.mock.calls.map(([{ canvasIds }]) => canvasIds);
-  return { orch, mockPool, register, draws };
+  return { orch, mockPool, clip, register, draws };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -156,8 +158,8 @@ describe('SpectrogramOrchestrator: canvases', () => {
     ]);
   });
 
-  it('one that is of the mono mix now is drawn again after `setViewport`', async () => {
-    const { orch, mockPool } = setup();
+  it("one that is of the mono mix now is drawn again at its clip's next registration", async () => {
+    const { orch, mockPool, clip } = setup();
     let mono = false;
     orch.registerCanvas({
       canvasId: 'one',
@@ -177,7 +179,7 @@ describe('SpectrogramOrchestrator: canvases', () => {
     await settle();
     mockPool.computeFFT.mockClear();
     mono = true;
-    orch.setViewport(shared());
+    orch.registerClip(clip);
     await settle();
     expect(mockPool.computeFFT.mock.calls.map(([p]) => p.mono)).toEqual([true]);
   });

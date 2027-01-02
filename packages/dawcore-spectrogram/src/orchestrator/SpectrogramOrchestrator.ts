@@ -122,7 +122,8 @@ export class SpectrogramOrchestrator extends EventTarget {
       return;
     }
     const change = this.clips.add(reg);
-    if (!change) return;
+    // A canvas of it can have become one of another number of channels (`mono`).
+    if (!change) return this.drawOutdated(this.canvases.ofClip(clipId));
     const { before, now, newChannels, unused } = change;
     if (newChannels) this.pool.registerAudioData(now.audio.key, [...newChannels], reg.sampleRate);
     if (unused) this.pool.unregisterAudioData(unused.key);
@@ -234,8 +235,6 @@ export class SpectrogramOrchestrator extends EventTarget {
       this.viewportValues = values;
       this.told.clear();
     }
-    // A canvas can have become one of another number of channels (`mono`).
-    this.drawOutdated();
     const isHeldUp = this.putScreenFirst();
     if (isHeldUp || !isSameRange) this.scheduleRender();
     // Elements that follow a move of their own can do so just after this call.
