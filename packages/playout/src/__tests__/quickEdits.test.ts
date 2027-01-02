@@ -175,7 +175,7 @@ describe('two edits close to each other', () => {
 
   it.each(pairs)('and to the end of a loop: %s, then %s', async (first, second) => {
     for (const gap of [0, 8, 16, 24, 34]) {
-      for (const wrapsIn of [0.005, 0.02, 0.03, 0.04, 0.06]) {
+      for (const wrapsIn of [0.005, 0.02, 0.035, 0.04, 0.06]) {
         const { edit, hold, expectHeard } = await playing(wrapsIn);
         edit(EDITS[first]);
         hold(gap / 1000);
