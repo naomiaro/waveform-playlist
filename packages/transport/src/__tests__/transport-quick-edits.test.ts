@@ -199,6 +199,26 @@ describe('two edits close to each other, and to the end of a loop', () => {
   );
 });
 
+describe('two edits, the first of which takes over exactly where a loop goes back', () => {
+  it.each(names.flatMap((first) => names.map((second) => [first, second])))(
+    '%s, then %s',
+    (first, second) => {
+      for (const gap of [0, 8, 16, 24, 34]) {
+        // So much later that the handover is on a tick, as the end of the loop is.
+        const later = 0.8 / 1920;
+        const { edit, hold, stall, expectHeardInLoop, context } = playing(0.035 + later);
+        hold(later - 1e-7); // a handover is the next whole sample
+        expect(clipHandoverTime(context as unknown as AudioContext)).toBeCloseTo(0.535 + later, 9);
+        edit(EDITS[first]);
+        hold(gap / 1000);
+        edit(EDITS[second]);
+        stall(0.025);
+        expectHeardInLoop(context.currentTime + 0.1);
+      }
+    }
+  );
+});
+
 describe('edits at each frame for a second', () => {
   it.each(names.map((name) => [name]))('%s', (name) => {
     for (const every of [0.008, 0.0167, 0.02, 0.033]) {

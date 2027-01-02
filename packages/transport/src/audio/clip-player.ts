@@ -77,7 +77,8 @@ interface ActiveSource {
   readonly clipEndsAt: number;
   /** The context time a position jump, or an edit, has told it to stop at. */
   readonly stopsAt?: number;
-  /** The handover of the edit that took its clip off the track: it sounds until then. */
+  /** The handover of the edit that took its clip off the track, until which it
+   *  sounds; `Infinity` when the pass of a loop it is in ends by then. */
   readonly leavesAt?: number;
 }
 
@@ -273,11 +274,9 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         this._silenceSource(source, info);
         continue;
       }
-      const stopped = this._stopSourceAt(
-        source,
-        { ...info, leavesAt: info.leavesAt ?? handover },
-        handover
-      );
+      const isOverByThen = (info.stopsAt ?? Infinity) < handover + SAME_TIME;
+      const leavesAt = info.leavesAt ?? (isOverByThen ? Infinity : handover);
+      const stopped = this._stopSourceAt(source, { ...info, leavesAt }, handover);
       exchange.leaving.push(startedSource(stopped));
     }
     for (const pass of passes) {
