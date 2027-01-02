@@ -323,6 +323,12 @@ export const Clip: FunctionComponent<ClipProps> = ({
 
   const ids = clipDraggableIds(trackId, clipId, trackIndex, clipIndex);
 
+  // The same object while nothing in it changes: dnd-kit runs a drag's modifiers again for a
+  // new one, and a changed snap would count before the next move.
+  const moveData = useMemo(
+    () => ({ clipId, trackId, trackIndex, clipIndex, startSample, durationSamples }),
+    [clipId, trackId, trackIndex, clipIndex, startSample, durationSamples]
+  );
   // Main clip draggable (for moving entire clip)
   const {
     ref: clipRef,
@@ -331,7 +337,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
     draggable,
   } = useDraggable({
     id: ids.move,
-    data: { clipId, trackId, trackIndex, clipIndex, startSample, durationSamples },
+    data: moveData,
     disabled: !enableDrag,
     plugins: drawsOwnMove ? NO_FEEDBACK_PLUGINS : CLIP_MOVE_PLUGINS,
   });

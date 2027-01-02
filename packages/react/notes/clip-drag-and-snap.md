@@ -64,7 +64,7 @@ Both end in ONE call on the provider's arrangement (`useArrangement()`), made on
 - **It follows its row down too:** `screenTransform` gives the `y` that the page scrolled. `RestrictToHorizontalAxis` comes before the other two in `modifiers`, or it takes that away.
 - **Not for a trim or an annotation's edge.** Those are measured by how far the pointer moved, and the view does not scroll while one is held.
 
-Tests: `clipDragScroll.test.tsx`, `e2e/clip-drag-scroll.spec.ts`.
+Tests: `clipDragScroll.test.tsx` (the changed snap too), `e2e/clip-drag-scroll.spec.ts`.
 
 ## Stable Drag Handlers and Modifiers
 
@@ -117,7 +117,9 @@ Tests: `clipInteractionOptions.test.tsx` (it mocks `useDragSensors` to record th
 
 **Boundary trims:** Modifier skips trims (returns `transform` unchanged). Trim snapping is handled in `useClipDragHandlers` via the optional `snapSamplePosition` callback.
 
-**Consumer pattern:** with no snap the provider leaves the modifier out of the array, rather than passing an identity function.
+**The modifier is always in the list; no snap is a function that returns its argument** (`noSnap` in `ClipInteractionProvider`). dnd-kit keeps its modifiers in a `Map` in the order they were first registered, so one that is added later runs after the collision, and a drag keeps the instances it began with. New options of an instance that is there are read at the next move: a snap changed while a clip is held counts from then, a trim's too (`snapSamplePositionRef`), as in `<daw-editor>`.
+
+**A place that `snap` returns as it is keeps its `transform.x`.** The way through samples and back to pixels is exact where time is even; on even bars it goes through the beat grid, and nearly every drop was up to 1.5 µs off (measured with a throwaway test).
 
 ## Snap-to-Grid: Absolute Position, Not Delta
 
@@ -125,11 +127,11 @@ Tests: `clipInteractionOptions.test.tsx` (it mocks `useDragSensors` to record th
 
 **Why:** Delta-snapping preserves off-grid offsets permanently — if a clip starts off-grid (from collision, initial placement, or trimming), snapping the delta to grid-sized increments keeps it at the same offset from every grid line.
 
-**Move snapping (SnapToGridModifier):** Reads `startSample` (samples of the view, at the provider's rate) from `source.data`, adds the pointer's way in samples (`samplesMoved`), snaps that place to the grid, and turns the way there back into pixels (`pixelsMoved`; both in `utils/axisSamples.ts`, for either axis).
+**Move snapping (SnapToGridModifier):** Reads the clip's start at the lift (`liftedStart` of `dragOnTimeline`, from `startSample` of `source.data`: samples of the view, at the provider's rate), adds the pointer's way in samples (`samplesMoved`), snaps that place to the grid, and turns the way there back into pixels (`pixelsMoved`; both in `utils/axisSamples.ts`, for either axis).
 
 **Trim snapping (useClipDragHandlers):** Optional `snapSamplePosition` callback. After `calculateBoundaryTrim`, snaps the boundary's absolute position (left → the start, right → the end), handed to the callback as a sample position at the provider's rate and converted back to seconds. Stored in ref to avoid dependency churn. `lastBoundaryDeltaRef` uses the effective (snapped, then constrained) delta so `arrangement.trimClip()` gets the correct value.
 
-**Draggable data:** `Clip.tsx` includes `startSample` and `durationSamples` (samples of the view, from the clip's record) in all draggable `data` objects (clip move + both boundary handles) so modifiers can compute absolute positions.
+**Draggable data:** `Clip.tsx` includes `startSample` and `durationSamples` (samples of the view, from the clip's record) in all draggable `data` objects (clip move + both boundary handles) so modifiers can compute absolute positions. In a clip that draws its own move (`drawsOwnMove`) they go with the preview while it is dragged: read `liftedStart(operation)`, never `data.startSample`, or the way is counted twice. The move's `data` is memoized: dnd-kit compares it by identity, and a new object runs the modifiers again with no move of the pointer.
 
 ## A Drop Reads the Transform With `moveDeltaSeconds`, Never With a Floor
 

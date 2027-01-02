@@ -55,6 +55,7 @@ vi.mock('../hooks/useClipDragHandlers', () => ({
 
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { ClipInteractionOptions, useClipInteraction } from '../contexts/ClipInteractionContext';
+import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
 import { evenTime } from './helpers/evenTime';
 
@@ -79,12 +80,18 @@ function ui(snap: Value | undefined, outer?: Value) {
   );
 }
 
+/** On no line of a grid, and on no sample. */
+const OFF_GRID = 12345.678;
+
 function read() {
   const descriptor = (dndProps.modifiers as Array<{ plugin?: unknown; options?: unknown }>).find(
     (entry) => entry.plugin === SnapToGridModifier
   );
   const options = descriptor?.options as { snap?: Snap; samplesPerPixel?: number } | undefined;
-  return { modifierSnap: options?.snap, trimSnap: handlerOptions.snapSamplePosition };
+  // The modifier is always there: with no snap its function leaves every place alone.
+  const snap = options?.snap;
+  const isOff = snap?.(OFF_GRID) === OFF_GRID;
+  return { modifierSnap: isOff ? undefined : snap, trimSnap: handlerOptions.snapSamplePosition };
 }
 
 function mount(
@@ -187,8 +194,12 @@ describe('beats snap', () => {
     const { modifierSnap, trimSnap } = mount(1024, 'off');
     expect(modifierSnap).toBeUndefined();
     expect(trimSnap).toBeUndefined();
+    // In its place, before the collision, for a snap that is switched on later.
     const descriptors = dndProps.modifiers as Array<{ plugin?: unknown }>;
-    expect(descriptors.some((entry) => entry.plugin === SnapToGridModifier)).toBe(false);
+    expect(descriptors.slice(1).map(({ plugin }) => plugin)).toEqual([
+      SnapToGridModifier,
+      ClipCollisionModifier,
+    ]);
   });
 
   it('keeps an app snap function in beats mode', () => {

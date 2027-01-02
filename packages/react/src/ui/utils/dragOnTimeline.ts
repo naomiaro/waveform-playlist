@@ -22,6 +22,7 @@ interface Point {
 interface Source {
   readonly element?: Element;
   readonly manager?: unknown;
+  readonly data?: { readonly startSample?: number };
 }
 
 /** What is read of a drag: an event's `operation`, or the manager's own `dragOperation`. */
@@ -35,6 +36,8 @@ export interface TimelineDrag {
 interface Scrolled {
   /** `onTimelineScale`, kept for a drag whose clip is gone from the page. */
   scale: number;
+  /** Where the clip began, in samples: its data go with it when it draws its own move. */
+  readonly start: number | undefined;
   /** How far the timeline has gone left, and the row down, since the clip was lifted. */
   left: number;
   down: number;
@@ -98,7 +101,15 @@ function follow(key: object, { activatorEvent, source }: TimelineDrag): Scrolled
   const lifted = rowPlace(source);
   if (!lifted || !signal || signal.aborted) return undefined;
   const scale = onTimelineScale(source);
-  const scrolled: Scrolled = { scale, left: 0, down: 0, hasMoved: false, listeners: new Set() };
+  const start = source?.data?.startSample;
+  const scrolled: Scrolled = {
+    scale,
+    start,
+    left: 0,
+    down: 0,
+    hasMoved: false,
+    listeners: new Set(),
+  };
   drags.set(key, scrolled);
 
   let drawn = 0;
@@ -145,6 +156,10 @@ export function timelineWay(drag: TimelineDrag, x = drag.transform.x): number {
   if (!scrolled) return x;
   return scrolled.hasMoved ? (x + scrolled.left) / scrolled.scale : 0;
 }
+
+/** Where the dragged clip began, in samples of the view; `undefined` for data without it. */
+export const liftedStart = (drag: TimelineDrag): number | undefined =>
+  scrolledOf(drag)?.start ?? drag.source?.data?.startSample;
 
 /** How far a clip is let go, for the `operation` of a `dragend`. */
 export function releasedWay(drag: TimelineDrag): number {

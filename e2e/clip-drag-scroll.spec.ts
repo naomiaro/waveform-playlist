@@ -237,6 +237,42 @@ test.describe('a clip dragged while the timeline scrolls', { tag: '@react' }, ()
   }
 });
 
+/** A bar at 126 bpm, in pixels; `kick-0` may go up to 187.5. */
+const BAR = ((4 * 60) / 126) * 46.875;
+
+test.describe('a snap that is switched on', { tag: '@react' }, () => {
+  test.beforeEach(async ({ page, baseURL }) => {
+    await page.goto(`${baseURL}/examples/beats-and-bars`);
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+  });
+  const snapTo = (page: Page, value: string) =>
+    page.getByRole('combobox', { name: 'Snap' }).selectOption(value);
+
+  test('before a drag leaves the clip at its neighbour', async ({ page }) => {
+    await snapTo(page, 'off');
+    await snapTo(page, 'bar');
+    const { x, y } = await press(page, KICK);
+    // Nearest to the third bar line, which is past the neighbour.
+    await page.mouse.move(x + 240, y, { steps: 6 });
+    await page.waitForTimeout(100);
+    const held = await expectDroppedWhereDrawn(page, KICK);
+    expect(Math.abs(held.left - KICK_LIMIT)).toBeLessThanOrEqual(1);
+  });
+
+  test('during one counts from the next move', async ({ page }) => {
+    await snapTo(page, 'off');
+    const { x, y } = await press(page, KICK);
+    await page.mouse.move(x + 70, y, { steps: 6 });
+    await snapTo(page, 'bar');
+    await page.waitForTimeout(100);
+    expect((await clipAt(page, KICK)).left).toBeCloseTo(70, 0);
+    await page.mouse.move(x + 71, y);
+    await page.waitForTimeout(100);
+    const held = await expectDroppedWhereDrawn(page, KICK);
+    expect(Math.abs(held.left - BAR)).toBeLessThanOrEqual(1);
+  });
+});
+
 test.describe('a dragged track', { tag: '@react' }, () => {
   /** How far the view and the page went while the track was held at the last point. */
   async function holdTrackAt(page: Page, ...path: [number, number][]) {

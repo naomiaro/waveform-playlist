@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
 import type { TimelineAxis } from '@waveform-playlist/core';
-import { evenTime } from './helpers/evenTime';
+import { evenBars, evenTime } from './helpers/evenTime';
 
 // The modifier takes the function it snaps by; what a snap does is core's.
 function apply(
@@ -34,6 +34,29 @@ describe('SnapToGridModifier', () => {
     const snap = vi.fn((pos: number) => Math.round(pos / 1000) * 1000);
     const result = apply({ snap, axis: evenTime(10) }, { x: 0, y: 7 }, { startSample: 400 });
     expect(result).toEqual({ x: 0, y: 0 });
+  });
+
+  it.each([
+    ['even time', evenTime(333)],
+    [
+      'even bars',
+      evenBars(
+        [
+          { beat: 0, bpm: 120 },
+          { beat: 4, bpm: 61 },
+        ],
+        16
+      ),
+    ],
+  ])('moves nothing by a snap that leaves the place as it is, in %s', (_n, axis) => {
+    for (const startSample of [0, 47999, 123456.789]) {
+      for (const x of [1, 133, -7.3, 100 / 3]) {
+        expect(apply({ snap: (pos) => pos, axis }, { x, y: 0 }, { startSample })).toEqual({
+          x,
+          y: 0,
+        });
+      }
+    }
   });
 
   it('leaves a boundary trim to the drag handler', () => {

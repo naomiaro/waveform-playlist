@@ -116,6 +116,9 @@ A snap is one function: it takes an absolute timeline position in samples (of th
 ```tsx
 import type { SnapTo } from '@waveform-playlist/core';
 
+// For no snap: a place that is returned as it is stays where it is
+const noSnap = (samplePosition: number) => samplePosition;
+
 function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
   const arrangement = useArrangement();
   const axis = useTimelineAxis();
@@ -128,17 +131,15 @@ function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
     snapSamplePosition: snap, // Snaps boundary trims to the grid
   });
 
-  // Build modifiers array — snap modifier only when there is a snap
-  const modifiers = useMemo(() => {
-    const mods: Modifiers = [RestrictToHorizontalAxis];
-
-    if (snap) {
-      mods.push(SnapToGridModifier.configure({ snap, axis }));
-    }
-
-    mods.push(ClipCollisionModifier.configure({ arrangement, axis }));
-    return mods;
-  }, [snap, arrangement, axis]);
+  // The same modifiers with and without a snap
+  const modifiers = useMemo<Modifiers>(
+    () => [
+      RestrictToHorizontalAxis,
+      SnapToGridModifier.configure({ snap: snap ?? noSnap, axis }),
+      ClipCollisionModifier.configure({ arrangement, axis }),
+    ],
+    [snap, arrangement, axis]
+  );
 
   return (
     <DragDropProvider
@@ -156,6 +157,8 @@ function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
   );
 }
 ```
+
+Where the snap can be switched on and off, keep `SnapToGridModifier` in the list and give it a function that returns its argument for "off". dnd-kit puts a modifier that is added to the list later at its end, after the collision, and a clip then stops on the grid line nearest to its neighbour: short of it, or drawn over it. A drag also keeps the modifiers it began with. With the list above a snap that changes while a clip is held counts from the next move, as in `<daw-editor>`.
 
 `undefined` means no snap: `'off'`, a value that is not a `SnapTo` (with a warning in development builds), and `'smart'` at a zoom where the ruler draws no step. The function returns whole samples, but on [even bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars), where it returns the line itself. Given a function instead of a value, `useSnapFunction` returns it as it is.
 
@@ -190,11 +193,11 @@ const snap = useMemo(() => {
 The order of modifiers matters:
 
 ```
-[RestrictToHorizontalAxis, SnapToGridModifier?, ClipCollisionModifier]
+[RestrictToHorizontalAxis, SnapToGridModifier, ClipCollisionModifier]
 ```
 
 1. **RestrictToHorizontalAxis** — Applied first (efficient, constrains axis)
-2. **SnapToGridModifier** — Applied second (snaps to grid, if enabled)
+2. **SnapToGridModifier** — Applied second (snaps to grid). Leave it out only in an app that never snaps
 3. **ClipCollisionModifier** — Applied last (validates snapped position against other clips)
 
 ## Two Types of Snapping
@@ -336,10 +339,10 @@ The tracks, the engine and the axis are not options: the hook works on the arran
 
 ### `SnapToGridModifier.configure(options)`
 
-| Option | Type                                 | Description                                                                                                                                                               |
-| ------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `snap` | `(samplePosition: number) => number` | Snaps an absolute timeline position, in samples of the view, and returns the snapped one: the function of `useSnapFunction`, or your own. Keep its identity stable        |
-| `axis` | `TimelineAxis`                       | Where the clips are drawn (`useTimelineAxis()`). The samples of `snap` are at `axis.sampleRate`. Required: without it the clip does not snap, and the modifier warns once |
+| Option | Type                                 | Description                                                                                                                                                                                                     |
+| ------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `snap` | `(samplePosition: number) => number` | Snaps an absolute timeline position, in samples of the view, and returns the snapped one: the function of `useSnapFunction`, or your own. One that returns its argument moves nothing. Keep its identity stable |
+| `axis` | `TimelineAxis`                       | Where the clips are drawn (`useTimelineAxis()`). The samples of `snap` are at `axis.sampleRate`. Required: without it the clip does not snap, and the modifier warns once                                       |
 
 ## See Also
 

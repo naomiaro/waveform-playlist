@@ -120,15 +120,36 @@ grep -rnE "DragDropProvider|useDragDropMonitor|useClipDragHandlers|useAnnotation
 
 A clip that was dragged to the edge of the view, or scrolled with a wheel meanwhile, landed short of where it was drawn, by as much as the timeline had scrolled. It now lands where it is drawn. The snap and the neighbouring clips count the scroll too, and a clip stays in its row when the page scrolls. The drag of a track no longer scrolls the timeline sideways, only up and down. In an editor that the page draws larger or smaller (`zoom`, `transform: scale`) a move and a trim go as far as the pointer.
 
+Near the left or right edge of the view a small move of the pointer therefore takes a clip farther than it did: 40 px of the pointer can be 300 px on the timeline, as the view scrolls while the clip is held there.
+
+A snap that changes while a clip is held counts from the next move. Under a provider of your own this needs `SnapToGridModifier` in the `modifiers` list at all times, with a function that returns its argument where the snap is off.
+
 This is so under `ClipInteractionProvider`, and under a `DragDropProvider` of your own that has the handlers of `useClipDragHandlers()`. `ClipCollisionModifier` and `SnapToGridModifier` return where the clip goes on the screen: after a scroll, or under a `zoom`, that is not how far it goes on the timeline, and `y` is not 0 when the page has scrolled.
 
-**Find:** a browser test that drags a clip which is near the left or right edge of the view and expects it to go only as far as the pointer; an app that adds the scroll, or divides by a scale, itself; a modifier or handler of its own that reads the clip's place from `transform`.
+**Find:** a browser test that drags a clip which is near the left or right edge of the view and expects it to go only as far as the pointer; an app that adds the scroll, or divides by a scale, itself; a modifier or handler of its own that reads the clip's place from `transform`; a `modifiers` list that has `SnapToGridModifier` only while the snap is on.
 
 ```bash
-grep -rnE "transform\.(x|y)|scrollLeft" src
+grep -rnE "transform\.(x|y)|scrollLeft|SnapToGridModifier" src
 ```
 
 **Replace with:** nothing where `onDragEnd` of `useClipDragHandlers()` makes the drop. In such a test, scroll the clip into the middle of the view first. Take out a correction for the scroll or a scale, or it counts twice. In a `modifiers` list, `RestrictToHorizontalAxis` comes before `SnapToGridModifier` and `ClipCollisionModifier`, as in the [Custom Drag Setup guide](/docs/react/guides/custom-drag-setup).
+
+```tsx
+// Before
+const modifiers = [
+  RestrictToHorizontalAxis,
+  ...(snap ? [SnapToGridModifier.configure({ snap, axis })] : []),
+  ClipCollisionModifier.configure({ arrangement, axis }),
+];
+
+// After
+const noSnap = (samplePosition: number) => samplePosition;
+const modifiers = [
+  RestrictToHorizontalAxis,
+  SnapToGridModifier.configure({ snap: snap ?? noSnap, axis }),
+  ClipCollisionModifier.configure({ arrangement, axis }),
+];
+```
 
 ## Before the adapter exists, the sample rate is that of the audio in the tracks
 

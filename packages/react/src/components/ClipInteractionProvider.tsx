@@ -57,6 +57,9 @@ export interface ClipInteractionProviderProps {
   children: React.ReactNode;
 }
 
+/** A snap that is off: every place is one it leaves alone. */
+const noSnap: SnapFunction = (samplePosition) => samplePosition;
+
 export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = ({
   snap: snapProp,
   touchOptimized: touchOptimizedProp,
@@ -117,15 +120,16 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
     [handleDragStart, setSelectedTrackId, setSelectedClipId]
   );
 
-  // Build modifiers array
-  const modifiers = useMemo(() => {
-    const mods: Modifiers = [RestrictToHorizontalAxis];
-
-    if (snapFn) mods.push(SnapToGridModifier.configure({ snap: snapFn, axis }));
-
-    mods.push(ClipCollisionModifier.configure({ arrangement, axis }));
-    return mods;
-  }, [snapFn, arrangement, axis]);
+  // The same modifiers at all times: dnd-kit puts one that is added later after the
+  // collision, and a drag keeps the list it began with.
+  const modifiers = useMemo<Modifiers>(
+    () => [
+      RestrictToHorizontalAxis,
+      SnapToGridModifier.configure({ snap: snapFn ?? noSnap, axis }),
+      ClipCollisionModifier.configure({ arrangement, axis }),
+    ],
+    [snapFn, arrangement, axis]
+  );
 
   return (
     <ClipInteractionOptions

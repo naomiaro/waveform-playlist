@@ -12,7 +12,7 @@ import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import { AutoScroller } from '@dnd-kit/dom';
 import { scheduler } from '@dnd-kit/dom/utilities';
 import { DragDropProvider, useDragDropManager } from '@dnd-kit/react';
-import { createMidiClip, createTrack, TOUCH_HOLD_DELAY } from '@waveform-playlist/core';
+import { beatsAxis, createMidiClip, createTrack, TOUCH_HOLD_DELAY } from '@waveform-playlist/core';
 import type { NewTrack } from '@waveform-playlist/core';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { TrackReorderGrip } from '../components/TrackControlPieces';
@@ -94,9 +94,10 @@ const View = () => (
 );
 
 let lastEnd: DragEndEvent;
+type Snap = ((sample: number) => number) | undefined;
 const toSecond = (sample: number) => Math.round(sample / RATE) * RATE;
 /** A provider of the app's own, with the parts of ours that it takes. */
-const Own = ({ isLate = false, collides = true, hearsStart = true, snaps = false }) => {
+const Own = ({ isLate = false, collides = true, hearsStart = true, snap = undefined as Snap }) => {
   const arrangement = useArrangement();
   const axis = useTimelineAxis();
   const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
@@ -104,10 +105,10 @@ const Own = ({ isLate = false, collides = true, hearsStart = true, snaps = false
   const modifiers = React.useMemo(
     () => [
       RestrictToHorizontalAxis,
-      ...(snaps ? [SnapToGridModifier.configure({ snap: toSecond, axis })] : []),
+      ...(snap ? [SnapToGridModifier.configure({ snap, axis })] : []),
       ...(collides ? [ClipCollisionModifier.configure({ arrangement, axis })] : []),
     ],
-    [arrangement, axis, collides, snaps]
+    [arrangement, axis, collides, snap]
   );
   return (
     <ClipInteractionOptions enabled>
@@ -144,7 +145,11 @@ const midiClip = (id: string, start: number) => ({
 const midi = () =>
   createTrack({ name: 'Notes', kind: 'midi', clips: [midiClip('c', 1), midiClip('n', 6)] });
 
-async function mount(editor: React.ReactNode, tracks: NewTrack[] = [audio()]) {
+async function mount(
+  editor: React.ReactNode,
+  tracks: NewTrack[] = [audio()],
+  timelineAxis: React.ComponentProps<typeof TestProvider>['timelineAxis'] = undefined
+) {
   const arrangement = testArrangement(tracks);
   const adapter = makeFakeAdapter(RATE, 'scroll');
   render(
@@ -153,6 +158,7 @@ async function mount(editor: React.ReactNode, tracks: NewTrack[] = [audio()]) {
       createAdapter={() => adapter}
       samplesPerPixel={RATE / PX_PER_SECOND}
       zoomLevels={[RATE / PX_PER_SECOND]}
+      timelineAxis={timelineAxis}
     >
       <Probe />
       {editor}
@@ -331,7 +337,7 @@ describe('while it is held', () => {
   });
 
   it('is left at its place under the snap modifier alone', async () => {
-    await mount(<Own snaps collides={false} />);
+    await mount(<Own snap={toSecond} collides={false} />);
     const source = [...manager.registry.draggables].find(
       ({ data }) => data.clipId === 'c' && !data.boundary
     )!;
@@ -339,6 +345,14 @@ describe('while it is held', () => {
     await wait();
     await scrollTo({ left: 120 });
     expect(transform().x).toBe(-120);
+  });
+
+  it('goes with its row under a snap that leaves its place alone', async () => {
+    await mount(<Own snap={(sample) => sample} collides={false} />);
+    await send('pointerdown', 0);
+    await send('pointermove', 50);
+    await scrollTo({ top: 80 });
+    expect(transform()).toEqual({ x: 50, y: -80 });
   });
 
   it('stays at the pointer when that comes back to its press', async () => {
@@ -362,6 +376,120 @@ describe('while it is held', () => {
     await send('pointerup', 50, { pointerType: 'touch' });
     expect(start()).toBe(1.9);
   });
+});
+
+describe('a snap that the app changes', () => {
+  type Value = React.ComponentProps<typeof ClipInteractionProvider>['snap'];
+  let setSnap: (snap: Value) => void;
+  const Switch = ({ first }: { first: Value }) => {
+    const [snap, set] = React.useState<Value>(() => first);
+    setSnap = (next) => set(() => next);
+    return <Library snap={snap} />;
+  };
+  const change = (snap: Value) => act(async () => void setSnap(snap));
+  const toHalf = (sample: number) => Math.round(sample / 24000) * 24000;
+  /** Two bpm: a beat of the song is half a second. */
+  const CHANGES: [string, Value, Value, number, number][] = [
+    // From 1 s, 240 px on: 3.4 s.
+    ['off, then beats', 'off', 'beat', 3.4, 3.5],
+    ['beats, then bars', 'beat', 'bar', 3.5, 4],
+    ['beats, then off', 'beat', 'off', 3.5, 3.4],
+    ['a function, then another', toSecond, toHalf, 3, 3.5],
+  ];
+  const drawn = () => 1 + transform().x / PX_PER_SECOND;
+
+  it.each(CHANGES)('before a drag counts in it: %s', async (_n, first, second, _a, snapped) => {
+    const { start } = await mount(<Switch first={first} />);
+    await change(second);
+    await send('pointerdown', 0);
+    await send('pointermove', 240);
+    expect(drawn()).toBeCloseTo(snapped, 9);
+    await send('pointerup', 240);
+    expect(start()).toBe(snapped);
+  });
+
+  it.each(CHANGES)(
+    'in the middle of one counts from the next move: %s',
+    async (_n, first, second, before, after) => {
+      const { start } = await mount(<Switch first={first} />);
+      await send('pointerdown', 0);
+      await send('pointermove', 239);
+      await send('pointermove', 240);
+      expect(drawn()).toBeCloseTo(before, 9);
+      await change(second);
+      await wait();
+      expect(drawn()).toBeCloseTo(before, 9);
+      await send('pointermove', 241);
+      const now = second === 'off' ? 3.41 : after;
+      expect(drawn()).toBeCloseTo(now, 9);
+      await send('pointerup', 241);
+      expect(start()).toBe(now);
+    }
+  );
+
+  it.each([
+    ['an audio clip', audio, undefined],
+    ['a MIDI clip', midi, undefined],
+    ['an audio clip on even bars', audio, beatsAxis],
+  ])('and no move after it: %s lands where it is drawn', async (_n, make, timelineAxis) => {
+    const { start } = await mount(<Switch first="off" />, [make()], timelineAxis);
+    await send('pointerdown', 0);
+    await send('pointermove', 240);
+    await change('bar');
+    await wait();
+    expect(preview()?.start ?? drawn()).toBeCloseTo(3.4, 7);
+    await send('pointerup', 240);
+    expect(start()).toBeCloseTo(3.4, 7);
+  });
+
+  it.each(CHANGES)('leaves a clip at its neighbour: %s', async (_n, first, second) => {
+    const { arrangement, start } = await mount(<Switch first={first} />);
+    // From 5.3 s: the limit is 4.3 s, and every grid has a line past it.
+    await act(async () => void arrangement.moveClip('n', -0.7));
+    await send('pointerdown', 0);
+    await send('pointermove', 480);
+    expect(drawn()).toBeCloseTo(4.3, 9);
+    await change(second);
+    await send('pointermove', 481);
+    expect(drawn()).toBeCloseTo(4.3, 9);
+    await send('pointerup', 481);
+    expect(start()).toBe(4.3);
+    // And before a drag: this one started with the other snap mounted.
+    await act(async () => void arrangement.moveClip('c', -3.3));
+    await send('pointerdown', 0);
+    await send('pointermove', 480);
+    expect(drawn()).toBeCloseTo(4.3, 9);
+    await send('pointerup', 480);
+    expect(start()).toBe(4.3);
+  });
+
+  it.each([
+    ['off, then beats', 'off', 'beat', 1.8, 2],
+    ['beats, then bars', 'beat', 'bar', 2, 2],
+    ['beats, then off', 'beat', 'off', 2, 1.79],
+    ['a function, then another', toSecond, toHalf, 2, 2],
+  ] as [string, Value, Value, number, number][])(
+    'in the middle of a trim counts from the next move: %s',
+    async (_n, first, second, before, after) => {
+      const { arrangement } = await mount(<Switch first={first} />);
+      const end = () => {
+        const { start = 0, duration = 0 } = preview() ?? {};
+        return start + duration;
+      };
+      await send('pointerdown', 0, {}, 'right');
+      await send('pointermove', -19, {}, 'right');
+      await send('pointermove', -20, {}, 'right');
+      expect(end()).toBeCloseTo(before, 9);
+      await change(second);
+      await wait();
+      expect(end()).toBeCloseTo(before, 9);
+      await send('pointermove', -21, {}, 'right');
+      expect(end()).toBeCloseTo(after, 9);
+      await send('pointerup', -21, {}, 'right');
+      const { start, duration } = arrangement.getTracks()[0].clips.find(({ id }) => id === 'c')!;
+      expect(start! + duration!).toBeCloseTo(after, 9);
+    }
+  );
 });
 
 describe('an end of the drag', () => {
@@ -608,6 +736,33 @@ describe('a MIDI clip, which draws its own move', () => {
       fire('pointerup', 80);
     });
     expect(start()).toBe(1.8);
+  });
+});
+
+describe('a clip that draws its own move and starts off the grid', () => {
+  const offGrid = (kind: string) =>
+    kind === 'midi'
+      ? createTrack({ name: 'Notes', kind: 'midi', clips: [midiClip('c', 1.2)] })
+      : track('t', [clip('c', 1.2)]);
+
+  // Its own preview is drawn at another start, which is not where it was lifted.
+  it.each([
+    ['a MIDI clip', 'midi', undefined],
+    ['an audio clip on even bars', 'audio', beatsAxis],
+  ])('snaps from its own start at every move: %s', async (_n, kind, timelineAxis) => {
+    const { start } = await mount(<Library snap="bar" />, [offGrid(kind)], timelineAxis);
+    await send('pointerdown', 0);
+    for (const [x, at] of [
+      [50, 2],
+      [180, 4],
+      [181, 4],
+      [240, 4],
+    ]) {
+      await send('pointermove', x);
+      expect(preview()?.start, `${x} px`).toBeCloseTo(at, 7);
+    }
+    await send('pointerup', 240);
+    expect(start()).toBeCloseTo(4, 7);
   });
 });
 
