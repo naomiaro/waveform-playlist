@@ -765,8 +765,8 @@ export class Transport {
 
   /**
    * Removes a track. For what sounds of it that is the same edit as an update
-   * that takes all its clips: it is heard until the others take over, some 20
-   * ms, and the track's nodes go then. One that has or had an effects chain of
+   * that takes all its clips: it is heard until the others take over, 20 to
+   * 35 ms, and the track's nodes go then. One that has or had an effects chain of
    * its own is silent at once: the chain can be taken apart before or after this
    * call, and the rest would be heard without it.
    */
