@@ -154,14 +154,19 @@ function playAndEdit(seed: number, isFresh: boolean): number {
       editedAt = now + LEAD;
     }
     if (random() < 0.06) {
-      playEnd = randomEnd(position);
-      transport.setPlayEnd(playEnd);
+      const hasEnded = playEnd !== undefined && playEnd <= position;
+      const next = randomEnd(position);
+      transport.setPlayEnd(next);
+      // A play that has come to its end is not made longer.
+      if (hasEnded) expect(transport.isPlaying(), `seed ${seed}, ${now} s`).toBe(false);
+      else playEnd = next;
     }
     before = position;
     // The play is over, and the next tick says so.
     if (playEnd !== undefined && position > playEnd - EDGE) continue;
     const edges = [...loopEnds, ...clips.flatMap((c) => [c.start, c.start + c.duration])];
-    if (now < LEAD - EDGE) expect([position, placesHeard(played, now)]).toEqual([from, []]);
+    if (now < LEAD - EDGE)
+      expect([position, placesHeard(played, now)]).toEqual([expect.closeTo(from, 9), []]);
     if (now < LEAD + EDGE || now - editedAt < HANDOVER) continue;
     if (edges.some((edge) => Math.abs(edge - position) < EDGE)) continue;
     checks++;

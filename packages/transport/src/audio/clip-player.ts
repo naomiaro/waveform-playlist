@@ -393,7 +393,9 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     const offsetSeconds = event.offset + late;
     const untilPlayEnd = this._playEndsAt() - due;
     const durationSeconds = event.duration - late;
-    if (!(Math.min(durationSeconds, untilPlayEnd - late) > 0)) return;
+    // One that would begin after the play's end is made all the same, and told to
+    // stop before it starts: the end can still move.
+    if (!(durationSeconds > 0)) return;
 
     // Guard against invalid offset
     if (offsetSeconds >= event.audioBuffer.duration) {

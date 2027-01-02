@@ -525,6 +525,19 @@ describe('a play with an end, and a loop', () => {
     expect(played.filter((sound) => sounds(sound) && sound.offset >= 1.95)).toEqual([]);
   });
 
+  it('a clip edited just before the end is heard when the end is then moved later', () => {
+    const { transport, goTo, play, expectHeard } = playing(tracksWithClip(1));
+    play(2);
+    goTo(0.49);
+    const [track] = tracksWithClip(1);
+    const clips = track.clips.map((clip) => ({ ...clip, duration: 7 }));
+    transport.updateTrack(track.id, { ...track, clips } as ClipTrack);
+    expectHeard(0.5, 0.6, () => null, 1);
+    transport.setPlayEnd(4);
+    goTo(0.8);
+    expectHeard(0, 1, (time) => 1.5 + time, 1);
+  });
+
   it('an end set past the loop after the change: the loop goes back', () => {
     const { transport, goTo, play, expectHeard } = playing();
     play(1.875);
