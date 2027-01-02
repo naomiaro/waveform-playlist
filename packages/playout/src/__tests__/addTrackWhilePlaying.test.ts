@@ -443,6 +443,15 @@ describe('a track while the song plays', () => {
       expect(before.map(({ stop }) => stop)).toEqual(sources.slice(3).map(({ when }) => when));
     });
 
+    it('is taken apart once, also when nothing of it sounds', async () => {
+      const { adapter } = await playing(trackAt('a', 20));
+      const dispose = vi.spyOn(ToneTrack.prototype, 'dispose');
+      adapter.setTracks([trackAt('a', 20)]);
+      const times = dispose.mock.calls.length;
+      dispose.mockRestore();
+      expect(times).toBe(1);
+    });
+
     it('leaves what it was silent at a pause just after', async () => {
       const { page, adapter, sources } = await playing(...list());
       adapter.setTracks(list());

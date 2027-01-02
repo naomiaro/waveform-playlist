@@ -979,9 +979,25 @@ grep -rnE "regenerate-peaks|regeneratePeaks" src
 
 **Replace with:** set `editor.adapter` before the clips, and in the same step as a move. For an editor that gets no adapter, leave the pre-computed peaks out of its clips to have them drawn from the audio.
 
+### With the Tone.js adapter a volume is heard at once, and a late clip keeps its place
+
+With `@waveform-playlist/playout`, a change of a track's volume or of the master volume is heard at once, as a mute and a pan are. It was heard 0.1 s later. A mute or a solo that is lifted within 0.1 s is no longer followed by a second silence of the same length.
+
+When the page is busy for longer than 0.1 s just before a clip begins, the clip starts as far in as it is late, in step with the other tracks. It started from its beginning and stayed late until it ended. A clip that is over by then is not heard. The native transport does all of this already.
+
+**Find:** code that waits 0.1 s after a change of volume, or that makes the change that much earlier.
+
+```bash
+grep -rnE --exclude-dir=node_modules "masterVolume|setMasterVolume|setTrackVolume" .
+```
+
+**Replace with:** the change at the time it is meant for. Without such code there is nothing to change.
+
 ### A track removed during a play is heard about 20 ms longer
 
 What sounds of it plays on to one time about 20 ms ahead, so that a track that takes its place follows without a gap. In 0.0.42 it stopped at once. A track that has effects, or had some, still does, and so does every track at a pause, a stop and a seek.
+
+With the Tone.js adapter the same holds for every track when the whole list is replaced during a play (`arrangement.setTracks()`): each plays on until the new one takes over. They were all silent for a few milliseconds, and could be apart after it.
 
 The effects of a removed track are disposed after the track has left the adapter, and the editor does not call `disconnectTrackEffects` for it any more. An adapter of your own drops the chain with the track.
 
