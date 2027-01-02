@@ -183,7 +183,7 @@ export class ToneTrack {
       return;
     }
 
-    // The event of a timer that was held up comes with a past time.
+    // The clock may have moved on since the time was worked out.
     const startsAt = Math.max(audioContextTime, getContext().currentTime);
     const elapsed = offset - clipInfo.offset;
     sources.add(source, { startsAt, elapsed, stopsAt: startsAt + duration });
@@ -227,22 +227,28 @@ export class ToneTrack {
     });
   }
 
-  /**
-   * Start one clip by hand, inside it or at its start; nothing once it has
-   * ended. One whose time has passed starts as far in as it is late: a source
-   * given a past time starts at its offset all the same, and stays late.
-   */
+  /** Start one clip by hand, inside it or at its start. */
   private startClipAt(
     scheduled: ScheduledClip,
     transportOffset: number,
     audioContextTime: number
   ): void {
-    const { clipInfo } = scheduled;
-    const startsAt = audioContextTime + this.track.startTime + clipInfo.startTime - transportOffset;
-    const time = Math.max(startsAt, audioContextTime, getContext().currentTime);
+    const clipStart = this.track.startTime + scheduled.clipInfo.startTime;
+    this.startClip(scheduled, audioContextTime + clipStart - transportOffset, audioContextTime);
+  }
+
+  /**
+   * Start a clip whose own start is at `startsAt` in context time, not before
+   * `from`; nothing once it has ended. One whose time has passed, as with a
+   * timer that was held up, starts as far in as it is late: a source given a
+   * past time starts at its offset all the same, and stays late.
+   */
+  private startClip(scheduled: ScheduledClip, startsAt: number, from = startsAt): void {
+    const { offset, duration } = scheduled.clipInfo;
+    const time = Math.max(startsAt, from, getContext().currentTime);
     const elapsed = time - startsAt;
-    if (elapsed >= clipInfo.duration) return;
-    this.startClipSource(scheduled, time, clipInfo.offset + elapsed, clipInfo.duration - elapsed);
+    if (elapsed >= duration) return;
+    this.startClipSource(scheduled, time, offset + elapsed, duration - elapsed);
   }
 
   /** A gain node at the clip's own gain, into the track. */
@@ -267,8 +273,7 @@ export class ToneTrack {
       hasFades: false,
       sources: new ActiveSources(),
       event: this.song.schedule(absTransportTime, (audioContextTime) => {
-        if (!scheduled.leftToEvent) return;
-        this.startClipSource(scheduled, audioContextTime, clipInfo.offset, clipInfo.duration);
+        if (scheduled.leftToEvent) this.startClip(scheduled, audioContextTime);
       }),
       leftToEvent: true,
     };

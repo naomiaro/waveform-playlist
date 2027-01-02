@@ -365,6 +365,38 @@ describe('a clip that is on its way out', () => {
   });
 });
 
+describe('a clip whose event comes late, from a timer that was held up', () => {
+  /** A clip from 3.2 s on, `seconds` long, in a play from 3 s; its event comes `late`. */
+  const startLate = (seconds: number, late: number) => {
+    playout.addTrack({ clips: [clip(0, seconds, 3.2)], track: { ...track, startTime: 3.2 } });
+    const zero = page.raw.currentTime + LOOKAHEAD - 3;
+    playout.play(undefined, 3);
+    page.raw.currentTime = zero + 3.2 + late;
+    page.context.emit('tick');
+    return zero;
+  };
+
+  it('starts as far in as it is late: in step with the others, and ends on time', () => {
+    const zero = startLate(1, 0.15);
+    const [{ when, startedAt, offset, duration }] = sources();
+    expect(Math.max(when, startedAt)).toBeCloseTo(zero + 3.35, 9);
+    expect(offset).toBeCloseTo(3.35, 9);
+    expect(duration).toBeCloseTo(0.85, 9);
+  });
+
+  it('is not started when it is over by then', () => {
+    startLate(0.1, 0.15);
+    expect(sources()).toHaveLength(0);
+  });
+
+  it('on time it starts at its own place, with not so much as a rounding error', () => {
+    playout.addTrack({ clips: [clip(0, 1, 3.2)], track: { ...track, startTime: 3.2 } });
+    playout.play(undefined, 3);
+    page.advance(0.3);
+    expect(sources()[0]).toMatchObject({ offset: 3.2, duration: 1 });
+  });
+});
+
 describe('a clip whose event came late sounds no longer than the pass it is in', () => {
   // Its end is 10 ms before the end of the pass, or at it, or after it.
   it.each([
@@ -384,7 +416,7 @@ describe('a clip whose event came late sounds no longer than the pass it is in',
     page.context.emit('tick');
     expect(sources()).toHaveLength(1);
     page.advance(0.2);
-    expect(heardAt(zero + 3.49)).toHaveLength(1);
+    expect(heardAt(zero + 3.485)).toEqual([expect.closeTo(3.485, 9)]);
     expect(sources()[0].stop).toBeCloseTo(zero + 3.5, 9);
   });
 
@@ -395,7 +427,7 @@ describe('a clip whose event came late sounds no longer than the pass it is in',
     expect(sources()[0].stop).toBeCloseTo(zero + 3.5, 9);
   });
 
-  it('and an edit takes over from it when it ends, not when it was to end', () => {
+  it('and it ends on time: an edit has nothing to take over from after that', () => {
     playout.addTrack({ clips: [clip(0, 0.3, 3.2)], track: { ...track, startTime: 3.2 } });
     const zero = page.raw.currentTime + LOOKAHEAD - 3;
     playout.play(undefined, 3);
@@ -404,9 +436,10 @@ describe('a clip whose event came late sounds no longer than the pass it is in',
     page.context.emit('tick');
     page.raw.currentTime = zero + 3.495;
     playout.replaceTrackClips('t', ...fromFirst([clip(3.2, 0.29), clip(3.503, 1)]));
-    // It would be heard for 55 ms more: it stops at the handover.
     const [before, after] = sources();
-    expect(after.when).toBe(before.stop);
+    expect(before.when + before.duration).toBeCloseTo(zero + 3.5, 9);
+    expect(after).toMatchObject({ offset: 3.503 });
+    expect(after.when).toBeCloseTo(zero + 3.503, 9);
   });
 });
 
