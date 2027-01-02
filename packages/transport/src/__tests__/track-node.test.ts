@@ -239,6 +239,62 @@ describe('TrackNode', () => {
       expect(first.fxOut.outputs.size).toBe(0);
     });
 
+    describe('the chain that is connected already', () => {
+      const audio = (node: MockNode) => node as unknown as AudioNode;
+      const PATH = ['input>fxIn>fxOut>volume>pan>mute>master'];
+
+      it.each(['two nodes', 'one node'])('of %s: no edge is taken away', (kind) => {
+        const { track, input } = build();
+        const fx = createNode('fx');
+        const own = kind === 'two nodes' ? chain() : { fxIn: fx, fxOut: fx };
+        track.connectEffects(audio(own.fxIn), audio(own.fxOut));
+        const before = paths(input);
+        for (const node of [input, own.fxIn, own.fxOut]) node.disconnect.mockClear();
+
+        track.connectEffects(audio(own.fxIn), audio(own.fxOut));
+
+        expect(paths(input)).toEqual(before);
+        for (const node of [input, own.fxIn, own.fxOut]) {
+          expect(node.disconnect).not.toHaveBeenCalled();
+        }
+      });
+
+      it('an edge the caller took away comes back, either one', () => {
+        const { track, input } = build();
+        const { fxIn, fxOut } = chain();
+        track.connectEffects(audio(fxIn), audio(fxOut));
+        for (const node of [input, fxOut]) {
+          node.outputs.clear();
+          track.connectEffects(audio(fxIn), audio(fxOut));
+          expect(paths(input)).toEqual(PATH);
+        }
+      });
+
+      it('with another node at one end it is another chain: no old edge stays', () => {
+        const { track, input } = build();
+        const { fxIn, fxOut } = chain();
+        const otherOut = createNode('otherOut');
+        const otherIn = createNode('otherIn');
+        fxIn.outputs.add(otherOut);
+        otherIn.outputs.add(otherOut);
+        track.connectEffects(audio(fxIn), audio(fxOut));
+        track.connectEffects(audio(fxIn), audio(otherOut));
+        expect(fxOut.outputs.size).toBe(0);
+        expect(paths(input)).toContain('input>fxIn>otherOut>volume>pan>mute>master');
+        track.connectEffects(audio(otherIn), audio(otherOut));
+        expect(paths(input)).toEqual(['input>otherIn>otherOut>volume>pan>mute>master']);
+      });
+
+      it('taken off and connected again, it is connected once and the direct way is gone', () => {
+        const { track, input } = build();
+        const { fxIn, fxOut } = chain();
+        track.connectEffects(audio(fxIn), audio(fxOut));
+        track.disconnectEffects();
+        track.connectEffects(audio(fxIn), audio(fxOut));
+        expect(paths(input)).toEqual(PATH);
+      });
+    });
+
     it('only removes the chain return edge — other consumers of the chain output survive', () => {
       const { track } = build();
       const { fxIn, fxOut } = chain();

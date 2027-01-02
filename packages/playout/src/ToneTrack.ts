@@ -578,7 +578,9 @@ export class ToneTrack {
    * `inputGain → input … output → volume → pan → mute`. The track owns both
    * edges; the caller only builds what lies between the two nodes (pass the
    * same node twice for a single-node effect). Replaces any chain connected
-   * earlier. Mutually exclusive with the TrackEffectsFunction closure model.
+   * earlier; the chain that is connected already is never let go (a block
+   * rendered in between would be missing from what sounds). Mutually exclusive
+   * with the TrackEffectsFunction closure model.
    */
   connectEffects(input: AudioNode, output: AudioNode): void {
     if (this._hasClosureEffects) {
@@ -588,6 +590,12 @@ export class ToneTrack {
           '" was built with a TrackEffectsFunction closure — transport effects hooks and ' +
           'closure effects are mutually exclusive.'
       );
+    }
+    if (this._effectsChain?.input === input && this._effectsChain.output === output) {
+      // Connecting twice adds nothing; an edge the caller took away comes back.
+      this.inputGain.connect(input);
+      output.connect(this._faderNativeInput);
+      return;
     }
     this._releaseEffectsChain();
     // Guard the disconnect — the rewire must proceed even if the direct edge
