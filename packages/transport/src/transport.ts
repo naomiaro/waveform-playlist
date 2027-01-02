@@ -701,7 +701,7 @@ export class Transport {
 
   /**
    * Replaces every track, and the nodes of each. While they play, what sounds
-   * is heard until the new tracks take over, all at one time some 20 ms ahead,
+   * is heard until the new tracks take over, all at one time a little ahead,
    * and the old nodes go then. What sounds of a track that has or had an effects
    * chain of its own is silent at once, as in `removeTrack()`.
    */

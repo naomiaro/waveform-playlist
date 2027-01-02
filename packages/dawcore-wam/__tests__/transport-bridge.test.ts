@@ -271,8 +271,8 @@ describe('createWamTransportBridge', () => {
     transport._seconds = 12;
     tick(transport);
     expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
-    // bar 7 began at 12 s, which is now
-    expect(lastEvent(node).data.currentBarStarted).toBe(100);
+    // bar 6 began at 8 s, 4 s before the position
+    expect(lastEvent(node).data.currentBarStarted).toBe(96);
   });
 
   it('reads the position and the audio clock of one moment', () => {
