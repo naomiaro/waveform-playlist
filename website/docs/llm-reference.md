@@ -270,7 +270,7 @@ interface ClipJoin {
 }
 function playsToHandover(
   source: StartedSource,
-  trackSources: readonly StartedSource[], // only those that leave the track, now or by an edit just before; [] in an edit that only removes the clip
+  trackSources: readonly StartedSource[], // those an edit just before told to stop at its handover, of every track; and those that leave this track now, unless the edit only removes the clip
   currentTime: number
 ): boolean;
 function clipJoinTime(join: ClipJoin): number;

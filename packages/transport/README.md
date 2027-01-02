@@ -262,7 +262,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 
 **Tracks:**
 
-- `setTracks(tracks)` — Set all tracks (rebuilds audio graph). During a play the new tracks take over from the old ones at one time, 20 to 35 ms later, without a gap; a track that has or had an effects chain is silent until then
+- `setTracks(tracks)` — Set all tracks (rebuilds audio graph). During a play the new tracks take over from the old ones at one time, 20 to 35 ms later, without a gap; a track that has or had an effects chain is silent until then, so with a call at each frame it is not heard: `updateTrack` leaves it sounding
 - `addTrack(track)` — Add a single track
 - `removeTrack(trackId)` — Remove a track. During a play it is heard for 20 to 35 ms more, so that another track can take over without a gap; one that has or had an effects chain is silent at once
 - `updateTrack(trackId, track)` — Update a track's clips

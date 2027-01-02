@@ -107,12 +107,13 @@ const NOW_SECONDS = 1e-4;
  * at the time another source that leaves stops at, that of a loop's pass
  * before or of an edit just before.
  *
- * @param trackSources - The sources of the track that leave it: those of the
- * clips this edit changes, and those an edit just before has told to stop. Not
+ * @param trackSources - What can carry it on. Those an edit just before has told
+ * to stop at its handover, of every track: what took over there can be on
+ * another track than what it took over from. And those that leave its own track,
+ * which count at the end of a loop too: not for a source this edit removes with
+ * no clip in its place, since one of another track may take over there. Never
  * those of a clip that plays on: at the end of a loop they stop as well, and
- * nothing of a deleted clip carries them on. None for a source this edit
- * removes with no clip in its place: one of another track may take over at the
- * loop's end.
+ * nothing of a deleted clip carries them on.
  */
 export function playsToHandover(
   source: StartedSource,
