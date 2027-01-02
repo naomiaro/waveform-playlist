@@ -7390,6 +7390,17 @@ function askToPlay(
   element: Pick<HTMLMediaElement, 'muted' | 'volume' | 'play' | 'pause'>
 ): Promise<void>;
 
+/** Asks the browser whether this AudioContext may start now; throws an Error named
+ *  NotAllowedError when it may not (mostly no user gesture), where resume() would stay pending and
+ *  say nothing. Call it right before resume(), with nothing awaited before it: the `init()` of a
+ *  PlayoutAdapter of your own is `askToStart(this.audioContext); await this.audioContext.resume();`.
+ *  Returns for a context that runs, is closed, has run before (currentTime > 0), is offline, or (but
+ *  for Firefox) is another window's, and in WebKit while the page captures the microphone. Takes the browser's own context, not a library's wrapper. */
+function askToStart(context: Pick<BaseAudioContext, 'state' | 'currentTime'>): void;
+
+/** Whether a new audio element of this page may play now, with its sound on. */
+function isNewElementAllowed(page: Document): boolean;
+
 /** True for a tempo a song can have: a number of quarter notes per minute from 1 to 1000. */
 function isValidTempo(bpm: unknown): boolean;
 

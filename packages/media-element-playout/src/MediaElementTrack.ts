@@ -372,7 +372,7 @@ export class MediaElementTrack {
     if (suspended) {
       this.audioElement.pause();
       // Before it is moved: the question moves an element at its end to its start.
-      this._endIfRefused(this._question.ask(), 'play()');
+      this._endIfRefused(this._question.ask(suspended), 'play()');
     }
     this.audioElement.currentTime = offset;
     const startPlayback = (from: number) => {
