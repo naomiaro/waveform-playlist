@@ -638,6 +638,17 @@ for (const [name, tag, editor] of [
       const area = (await page.locator(editor.scroller).boundingBox())!;
       return [Math.max(box.x, area.x) + 30, box.y + 8];
     };
+    /**
+     * The middle of the header of `clip`, brought to the middle of the screen: a clip that
+     * is moved near an edge also moves with the scroll (#1427).
+     */
+    const onHeaderAwayFromEdges = async (clip: Locator): Promise<[number, number]> => {
+      await clip.evaluate((el) =>
+        el.scrollIntoView({ inline: 'center', block: 'center', behavior: 'instant' })
+      );
+      const box = await boxOf(clip);
+      return [box.x + box.width / 2, box.y + 8];
+    };
     const width = (locator: Locator) =>
       locator.evaluate((el) => parseFloat(getComputedStyle(el).width));
 
@@ -732,7 +743,7 @@ for (const [name, tag, editor] of [
             return [Math.round(parseFloat(left)), Math.round(parseFloat(width))];
           });
         const point = async () => {
-          if (part === 'clip') return onHeader(page, target);
+          if (part === 'clip') return onHeaderAwayFromEdges(target);
           const box = await boxOf(target);
           return [box.x + box.width / 2, box.y + box.height / 2] as const;
         };
@@ -755,12 +766,15 @@ for (const [name, tag, editor] of [
         };
 
         const [left, width] = await place();
+        if (part === 'clip') await point();
+        const scrolled = await scrollLeft(page);
         await holdAndMove(-1, -DRAG_THRESHOLD, 1, -DRAG_THRESHOLD);
         expect(await place()).toEqual([left, width]);
         // Past it, the item is where the finger is, counted from the press.
         const dx = -DRAG_THRESHOLD - 1;
         await holdAndMove(-2, dx);
         await expect.poll(place).toEqual(part === 'clip' ? [left + dx, width] : [left, width + dx]);
+        if (part === 'clip') expect(await scrollLeft(page)).toBe(scrolled);
       });
     }
 

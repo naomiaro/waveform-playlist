@@ -71,6 +71,7 @@ import {
   createMixerGesture,
   clipBoxName,
   clipControlsText,
+  clipDurationUnits,
   clipPixelWidth,
   clipTabStop,
   firstTempoZoom,
@@ -921,7 +922,7 @@ export class DawEditorElement
    *  edge, the held part. */
   private _shownSpectrogramPart(clipId: ClipId, part: SpectrogramPart): SpectrogramPart {
     const { edit } = this._clips;
-    const held = this._clipPointer.trimmedTimes(clipId) ?? (edit?.clipId === clipId ? edit : null);
+    const held = this._clipPointer.heldTimes(clipId) ?? (edit?.clipId === clipId ? edit : null);
     return held ? spectrogramPart(part, part.buffer, part.trackId, held) : part;
   }
 
@@ -7831,7 +7832,7 @@ export class DawEditorElement
 
   /** Those the trim gave the clip's spectrogram, kept through a render while the edge is held. */
   private _heldSegments(clipId: ClipId): readonly ClipSegment[] | undefined {
-    const times = this._clipPointer.trimmedTimes(clipId);
+    const times = this._clipPointer.heldTimes(clipId);
     return times ? this._secondsSegments(times) : undefined;
   }
 
@@ -8036,10 +8037,12 @@ export class DawEditorElement
                             const source = this._clipSources.get(clip.id);
                             // Where a drag shows it: the drag sets the box, and a render
                             // for something else hands the notes and peaks over again.
-                            const shown = this._clipPointer.trimmedTimes(clip.id) ?? clip;
+                            const shown = this._clipPointer.heldTimes(clip.id) ?? clip;
+                            const shownLeft = this._clipBox(shown, spp).clipLeft;
                             const tempoPeaks = source && this._tempoPeaks(shown, source);
                             // The part it is trimmed to, of the peaks there are.
-                            const isTrimmed = shown.duration !== committed.duration;
+                            const isTrimmed =
+                              clipDurationUnits(shown) !== clipDurationUnits(committed);
                             const trimmedPeaks =
                               isTrimmed && !tempoPeaks
                                 ? this._reextractClipPeaks(clip.id, shown)
@@ -8052,10 +8055,11 @@ export class DawEditorElement
                             // Peaks with no audio behind them cannot be cut again for each
                             // step of a held key: they keep their size and their place on
                             // the timeline, and the box cuts them.
-                            const waveShift =
-                              isTrimmed && !trimmedPeaks && !tempoPeaks
-                                ? this._clipBox(committed, spp).clipLeft - clipLeft
-                                : 0;
+                            const keepsPlace = isTrimmed && !trimmedPeaks && !tempoPeaks;
+                            const waveLeft = keepsPlace
+                              ? this._clipBox(committed, spp).clipLeft
+                              : shownLeft;
+                            const waveShift = keepsPlace ? waveLeft - clipLeft : 0;
                             // One row per channel the clip is drawn with, also
                             // before its peaks are there (#1281).
                             const channels = drawnRows(this._drawnChannels(clip), drawnPeaks?.data);
@@ -8101,7 +8105,7 @@ export class DawEditorElement
                                     .pixelAtBeat=${this._pixelAtBeat(shown)}
                                     .visibleStart=${this._viewport.visibleStart}
                                     .visibleEnd=${this._viewport.visibleEnd}
-                                    .originX=${clipLeft}
+                                    .originX=${live(shownLeft)}
                                     ?selected=${t.trackId === this._selectedTrackId}
                                   ></daw-piano-roll>`
                                 : t.descriptor?.renderMode === 'spectrogram'
@@ -8121,7 +8125,7 @@ export class DawEditorElement
                                           .clipOffsetSeconds=${clip.offset ?? 0}
                                           .segments=${this._heldSegments(clip.id) ??
                                           this._secondsSegments(clip)}
-                                          .originX=${clipLeft}
+                                          .originX=${live(shownLeft)}
                                         ></daw-spectrogram>`
                                     )
                                   : waits
@@ -8148,7 +8152,7 @@ export class DawEditorElement
                                             .gain=${this.gainScaledWaveforms ? (clip.gain ?? 1) : 1}
                                             .visibleStart=${this._viewport.visibleStart}
                                             .visibleEnd=${this._viewport.visibleEnd}
-                                            .originX=${clipLeft}
+                                            .originX=${live(waveLeft)}
                                             .segments=${live(tempoPeaks?.segments)}
                                           ></daw-waveform>`
                                       )}
