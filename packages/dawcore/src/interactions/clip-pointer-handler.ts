@@ -1,10 +1,14 @@
 import {
   clipTimeSeconds,
   clipTimeUnits,
+  createEdgeScroll,
   isElementShown,
   isLoadingClip,
   isMidiClip,
   isPastDragThreshold,
+  type EdgeScroll,
+  type EdgeScrollBox,
+  type EdgeScrollPointer,
   type MusicalTime,
 } from '@waveform-playlist/core';
 import type {
@@ -102,6 +106,8 @@ export interface ClipPointerHost extends ZoomHost {
   _pixelAtBeat(times: ClipTimes): PixelAtBeat;
   /** The box of a clip at these times, in pixels of the timeline. */
   _drawnBox(times: ClipTimes): { readonly clipLeft: number; readonly width: number };
+  /** Moves the ruler and controls column to where the scroll area has been scrolled to. */
+  _syncScroll(): void;
 }
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
@@ -114,14 +120,16 @@ type DragMode = 'move' | 'trim-left' | 'trim-right';
  * (#848): nothing is written while the pointer moves, so an arrangement change
  * during a drag always came from outside.
  *
- * Move: the clip container's `left` follows the pointer, constrained by the
- *   track's other clips, loading ones included, as `moveClip` will be; one
- *   `moveClip` on release.
+ * Move: the clip container's `left` follows the pointer (plus any scroll of the
+ *   timeline), constrained by the track's other clips, loading ones included,
+ *   as `moveClip` will be; one `moveClip` on release. Near an edge of what is
+ *   shown, each frame scrolls it (`createEdgeScroll`), as in React.
  * A change of the arrangement during a drag (audio arriving next to the clip)
  *   draws the drag again from the last pointer position (#859), so a release
  *   with no move after it commits what is drawn.
  * Trim: updates clip container CSS and peaks imperatively during drag, then
- *   applies the cumulative delta to the engine once on release.
+ *   applies the cumulative delta to the engine once on release. Trims are
+ *   measured by how far the pointer moved and do not scroll near an edge.
  */
 export class ClipPointerHandler {
   private _host: ClipPointerHost;
@@ -129,6 +137,13 @@ export class ClipPointerHandler {
   private _clipId = '';
   private _trackId = '';
   private _startPx = 0;
+  private _startY = 0;
+  private _pointerX = 0;
+  /** The timeline's viewport left when the press started; null when not in DOM. */
+  private _startTimelineLeft: number | null = null;
+  /** Null for a trim or when there is no scroll area to scroll. */
+  private _edgeScroll: EdgeScroll | null = null;
+  private _frame: number | null = null;
   private _isDragging = false;
   private _cumulativeDelta = 0;
   // Trim visual feedback: snapshot of original clip state
@@ -268,6 +283,9 @@ export class ClipPointerHandler {
     this._clipId = clipId;
     this._trackId = trackId;
     this._startPx = e.clientX;
+    this._startY = e.clientY;
+    this._pointerX = e.clientX;
+    this._startTimelineLeft = this._timelineLeft();
     this._isDragging = false;
 
     this._cumulativeDelta = 0;
@@ -365,20 +383,22 @@ export class ClipPointerHandler {
     if (!this._isDragging || this._committing) return;
     if (this._mode === 'move') this._readMoveNeighbours();
     else this._clip = this._readClip();
-    this._applyDrag(this._lastDeltaPx);
+    this._applyDrag(this._mode === 'move' ? this._moveDeltaPx() : this._lastDeltaPx);
   }
 
   /** Processes pointermove events during an active drag. */
   onPointerMove(e: PointerEvent): void {
     if (this._mode === null) return;
 
-    const totalDeltaPx = e.clientX - this._startPx;
+    const pointerDeltaPx = e.clientX - this._startPx;
 
     // Activate drag after threshold is exceeded
-    if (!this._isDragging && isPastDragThreshold(totalDeltaPx)) this._becomeDrag();
+    if (!this._isDragging && isPastDragThreshold(pointerDeltaPx)) this._becomeDrag();
 
     if (!this._isDragging) return;
-    this._applyDrag(totalDeltaPx);
+    this._pointerX = e.clientX;
+    this._edgeScroll?.move({ x: e.clientX, y: e.clientY });
+    this._applyDrag(this._mode === 'move' ? this._moveDeltaPx() : pointerDeltaPx);
   }
 
   /**
@@ -401,7 +421,60 @@ export class ClipPointerHandler {
     // Selected as the drag starts, as a drag of a track's grip selects the
     // track (React's editor too). A listener may end the drag.
     this._host._pressClip(this._clipId);
+    // Trims are measured by how far the pointer moved and do not scroll near an edge.
+    if (!this._isDragging || this._mode !== 'move') return;
+    this._edgeScroll = this._makeEdgeScroll({ x: this._startPx, y: this._startY });
+    this._frame = requestAnimationFrame(this._onFrame);
   }
+
+  /** The timeline's viewport left, or null when not in the shadow DOM (unit tests). */
+  private _timelineLeft(): number | null {
+    const timeline = this._host.shadowRoot?.querySelector('.timeline');
+    return timeline ? timeline.getBoundingClientRect().left : null;
+  }
+
+  /** How far a move drag has carried the clip, in pixels of the timeline: pointer plus scroll. */
+  private _moveDeltaPx(): number {
+    const pointerDelta = this._pointerX - this._startPx;
+    if (this._startTimelineLeft === null) return pointerDelta;
+    const left = this._timelineLeft();
+    return left === null ? pointerDelta : pointerDelta + (this._startTimelineLeft - left);
+  }
+
+  private _makeEdgeScroll(pointer: EdgeScrollPointer): EdgeScroll | null {
+    const area = this._host.shadowRoot?.querySelector('.scroll-area');
+    if (!area) return null;
+    return createEdgeScroll(area, pointer, { shownPart: () => this._shownPart(area) });
+  }
+
+  /**
+   * The ruler is above the scroll area, and part of the timeline dragged over.
+   * The track names are beside it and not part of its width: the left edge of
+   * the timeline is where a clip starts to scroll left.
+   */
+  private _shownPart(area: Element): EdgeScrollBox {
+    const { top, bottom, left, right } = area.getBoundingClientRect();
+    const ruler = this._host.shadowRoot?.querySelector('.ruler-viewport')?.getBoundingClientRect();
+    return { top: ruler?.top ?? top, bottom, left, right };
+  }
+
+  /**
+   * One update per frame while a clip is moved: a scroll, of the editor or of
+   * anything around it, moves the timeline with no pointer event. Near an edge
+   * the frame scrolls by itself, as the React editor does (core's `createEdgeScroll`).
+   */
+  private _onFrame = (): void => {
+    if (!this._isDragging || this._mode !== 'move') {
+      this._frame = null;
+      return;
+    }
+    this._frame = requestAnimationFrame(this._onFrame);
+    this._applyDrag(this._moveDeltaPx());
+    if (!this._edgeScroll?.step()) return;
+    // The ruler and controls follow the scroll event, which comes with the next frame.
+    this._host._syncScroll();
+    this._applyDrag(this._moveDeltaPx());
+  };
 
   /** Draw the drag `totalDeltaPx` from its start, constrained as the release will be. */
   private _applyDrag(totalDeltaPx: number): void {
@@ -472,6 +545,10 @@ export class ClipPointerHandler {
     }
 
     try {
+      if (this._isDragging && this._mode === 'move') {
+        // A scroll since the last frame.
+        this._applyDrag(this._moveDeltaPx());
+      }
       if (!this._isDragging || this._cumulativeDelta === 0) {
         // Restore original CSS if the drag didn't produce a delta
         this._restoreVisual();
@@ -681,6 +758,9 @@ export class ClipPointerHandler {
   }
 
   private _reset(): void {
+    if (this._frame !== null) cancelAnimationFrame(this._frame);
+    this._frame = null;
+    this._edgeScroll = null;
     // Remove .dragging class from boundary element
     if (this._boundaryEl) {
       this._boundaryEl.classList.remove('dragging', 'pressed');
@@ -690,6 +770,9 @@ export class ClipPointerHandler {
     this._clipId = '';
     this._trackId = '';
     this._startPx = 0;
+    this._startY = 0;
+    this._pointerX = 0;
+    this._startTimelineLeft = null;
     this._isDragging = false;
 
     this._cumulativeDelta = 0;

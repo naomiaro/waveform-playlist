@@ -367,3 +367,213 @@ describe('createEdgeScroll: what is scrolled', () => {
     expect(dragTo(document.body, 0).step()).toBe(false);
   });
 });
+
+describe('createEdgeScroll: sideways', () => {
+  interface HorizontalScroller {
+    top?: number;
+    left?: number;
+    width: number;
+    height?: number;
+    contentWidth: number;
+    atX?: number;
+    contentHeight?: number;
+    atY?: number;
+  }
+
+  /** A box from x 100 to 600, y 200 to 500, with 2000 px of width, scrolled by 300. */
+  const HBOX: HorizontalScroller = {
+    top: 200,
+    left: 100,
+    width: 500,
+    height: 300,
+    contentWidth: 2000,
+    atX: 300,
+  };
+  const IN_Y = 350;
+
+  function giveHLayout(
+    el: Element,
+    {
+      top = 0,
+      left = 0,
+      width,
+      height = 300,
+      contentWidth,
+      atX = 0,
+      contentHeight = height,
+      atY = 0,
+    }: HorizontalScroller
+  ) {
+    el.getBoundingClientRect = () =>
+      ({ top, bottom: top + height, height, left, right: left + width, width }) as DOMRect;
+    for (const [name, value] of [
+      ['clientWidth', width],
+      ['clientHeight', height],
+      ['scrollWidth', contentWidth],
+      ['scrollHeight', contentHeight],
+    ] as const) {
+      Object.defineProperty(el, name, { value, configurable: true });
+    }
+    Object.defineProperty(el, 'scrollLeft', { value: atX, configurable: true, writable: true });
+    Object.defineProperty(el, 'scrollTop', { value: atY, configurable: true, writable: true });
+  }
+
+  function makeHBox(
+    parent: Element | ShadowRoot,
+    layout: HorizontalScroller = HBOX,
+    overflowX = 'auto',
+    overflowY = 'hidden'
+  ) {
+    const box = document.createElement('div');
+    box.style.overflowX = overflowX;
+    box.style.overflowY = overflowY;
+    giveHLayout(box, layout);
+    parent.append(box);
+    return box;
+  }
+
+  /** A drag that has moved left and right and is now at `x`. */
+  function dragToX(
+    el: Element,
+    x: number,
+    y = IN_Y,
+    options?: Parameters<typeof createEdgeScroll>[2]
+  ) {
+    const drag = createEdgeScroll(el, { x, y }, options);
+    drag.move({ x: x - 1, y });
+    drag.move({ x, y });
+    return drag;
+  }
+
+  it.each([
+    ['in the middle', 350, 0],
+    ['where the right zone starts', 500, 0],
+    ['half way into the right zone', 550, EDGE_SCROLL_STEP / 2],
+    ['at the right edge', 600, EDGE_SCROLL_STEP],
+    ['where the left zone starts', 200, 0],
+    ['half way into the left zone', 150, -EDGE_SCROLL_STEP / 2],
+    ['at the left edge', 100, -EDGE_SCROLL_STEP],
+  ])('%s', (_, x, by) => {
+    const box = makeHBox(document.body);
+    expect(dragToX(box, x).step()).toBe(by !== 0);
+    expect(box.scrollLeft - HBOX.atX!).toBeCloseTo(by);
+  });
+
+  it('goes on growing past the right edge while being scrolled', () => {
+    const box = makeHBox(document.body);
+    const drag = dragToX(box, 600);
+    drag.step();
+    drag.move({ x: 650, y: IN_Y });
+    drag.step();
+    expect(box.scrollLeft).toBeCloseTo(HBOX.atX! + EDGE_SCROLL_STEP * 2.5);
+  });
+
+  it('scrolls sideways at once without touching top, and both axes at a corner', () => {
+    const box = makeHBox(document.body, { ...HBOX, contentHeight: 1500, atY: 200 }, 'auto', 'auto');
+    const asked: unknown[] = [];
+    box.scrollTo = ((options: unknown) => asked.push(options)) as typeof box.scrollTo;
+
+    dragToX(box, 600).step();
+    expect(asked).toEqual([{ left: HBOX.atX! + EDGE_SCROLL_STEP, behavior: 'instant' }]);
+
+    asked.length = 0;
+    const corner = createEdgeScroll(box, { x: 350, y: 350 });
+    corner.move({ x: 600, y: 500 });
+    corner.step();
+    expect(asked).toEqual([
+      {
+        left: HBOX.atX! + EDGE_SCROLL_STEP,
+        top: 200 + EDGE_SCROLL_STEP,
+        behavior: 'instant',
+      },
+    ]);
+  });
+
+  it('only the ways the pointer has moved horizontally', () => {
+    const box = makeHBox(document.body);
+    const pressOnly = createEdgeScroll(box, { x: 590, y: IN_Y });
+    expect(pressOnly.step()).toBe(false);
+    // Moving up/down does not unlock right.
+    pressOnly.move({ x: 590, y: IN_Y + 5 });
+    expect(pressOnly.step()).toBe(false);
+    // Moving left does not unlock right.
+    pressOnly.move({ x: 580, y: IN_Y + 5 });
+    expect(pressOnly.step()).toBe(false);
+    // Moving right unlocks right, even if it then moves slightly back left.
+    pressOnly.move({ x: 581, y: IN_Y + 5 });
+    pressOnly.move({ x: 580, y: IN_Y + 5 });
+    expect(pressOnly.step()).toBe(true);
+    expect(box.scrollLeft).toBeGreaterThan(HBOX.atX!);
+  });
+
+  it.each([
+    ['above', 195, 185],
+    ['below', 505, 515],
+  ])('beside a horizontal box %s: goes on for 10 px, starts over it only', (_, nearY, farY) => {
+    page().scrollTop = 0;
+    const box = makeHBox(document.body);
+    expect(dragToX(box, 590, nearY).step()).toBe(false);
+    const drag = dragToX(box, 590, IN_Y);
+    expect(drag.step()).toBe(true);
+    drag.move({ x: 590, y: nearY });
+    expect(drag.step()).toBe(true);
+    drag.move({ x: 590, y: farY });
+    expect(drag.step()).toBe(false);
+  });
+
+  it('at the right end of a horizontal box, falls through to an outer horizontal scroller', () => {
+    const outer = makeHBox(document.body, { ...HBOX, left: 100, width: 500, atX: 100 });
+    const inner = makeHBox(outer, { ...HBOX, left: 100, width: 500, atX: 1499.5 });
+    dragToX(inner, 600).step();
+    expect(inner.scrollLeft).toBe(1499.5);
+    expect(outer.scrollLeft).toBe(100 + EDGE_SCROLL_STEP);
+  });
+
+  it('a vertical-only box does not scroll sideways, and falls through to the page', () => {
+    giveHLayout(document.documentElement, {
+      width: 800,
+      height: 1000,
+      contentWidth: 3000,
+      atX: 200,
+      contentHeight: 5000,
+      atY: 1000,
+    });
+    try {
+      const box = makeHBox(document.body, { ...HBOX, left: 300, width: 500 }, 'hidden', 'auto');
+      dragToX(box, 800).step();
+      expect(box.scrollLeft).toBe(HBOX.atX);
+      expect(page().scrollLeft).toBe(200 + EDGE_SCROLL_STEP);
+    } finally {
+      Object.defineProperty(document.documentElement, 'scrollWidth', {
+        value: PAGE.width,
+        configurable: true,
+      });
+      page().scrollLeft = 0;
+    }
+  });
+
+  it('axis: "y" never scrolls sideways, and axis: "x" never scrolls vertically', () => {
+    const box = makeHBox(document.body, { ...HBOX, contentHeight: 1500, atY: 200 }, 'auto', 'auto');
+    expect(dragToX(box, 600, IN_Y, { axis: 'y' }).step()).toBe(false);
+    expect(box.scrollLeft).toBe(HBOX.atX);
+
+    const dragY = createEdgeScroll(box, { x: 350, y: 350 }, { axis: 'x' });
+    dragY.move({ x: 350, y: 500 });
+    expect(dragY.step()).toBe(false);
+    expect(box.scrollTop).toBe(200);
+  });
+
+  it('scrolls an RTL horizontal scroller with negative scrollLeft', () => {
+    const box = makeHBox(document.body, { ...HBOX, atX: -300 });
+    box.style.direction = 'rtl';
+    dragToX(box, 600).step();
+    expect(box.scrollLeft).toBeCloseTo(-300 + EDGE_SCROLL_STEP);
+    dragToX(box, 100).step();
+    expect(box.scrollLeft).toBeCloseTo(-300);
+    // At the right end (0) cannot scroll right; at the left end (-1500) cannot scroll left.
+    box.scrollLeft = 0;
+    expect(dragToX(box, 600).step()).toBe(false);
+    box.scrollLeft = -1500;
+    expect(dragToX(box, 100).step()).toBe(false);
+  });
+});

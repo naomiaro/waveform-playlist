@@ -705,6 +705,25 @@ describe('TrackReorderHandler: the preview is the layout the drop gives (#615)',
         frame();
         expect(scrolled).toBe(0);
       });
+
+      it('does not scroll sideways when the grip moves left or right', () => {
+        const { send } = grabInArea(0);
+        let scrollLeft = 300;
+        scrollArea!.style.overflowX = 'auto';
+        Object.defineProperty(scrollArea!, 'clientWidth', { value: 500, configurable: true });
+        Object.defineProperty(scrollArea!, 'scrollWidth', { value: 2000, configurable: true });
+        Object.defineProperty(scrollArea!, 'scrollLeft', {
+          get: () => scrollLeft,
+          set: (left: number) => {
+            scrollLeft = left;
+          },
+          configurable: true,
+        });
+        // Move vertically past threshold and horizontally to the left edge of the controls column.
+        send('pointermove', 20, 5);
+        frame();
+        expect(scrollLeft).toBe(300);
+      });
     });
 
     it('a scroll after the last frame counts at the release', () => {

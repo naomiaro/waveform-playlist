@@ -16,9 +16,13 @@ import { InstantScroll } from '../utils/instantScroll';
 const BOX = { left: 0, top: 100, width: 800, height: 400 };
 const CONTENT = 1500;
 
-function makeScroller(scrollTop: number): Element {
+function makeScroller(scrollTop: number, scrollLeft = 0, horizontal = false): Element {
   const el = document.createElement('div');
-  el.style.overflowY = 'auto';
+  if (horizontal) {
+    el.style.overflowX = 'auto';
+  } else {
+    el.style.overflowY = 'auto';
+  }
   const rect = { ...BOX, x: 0, y: BOX.top, right: BOX.width, bottom: BOX.top + BOX.height };
   el.getBoundingClientRect = () => ({ ...rect, toJSON: () => rect }) as DOMRect;
   const layout = {
@@ -26,13 +30,17 @@ function makeScroller(scrollTop: number): Element {
     clientWidth: BOX.width,
     offsetHeight: BOX.height,
     offsetWidth: BOX.width,
-    scrollHeight: CONTENT,
-    scrollWidth: BOX.width,
+    scrollHeight: horizontal ? BOX.height : CONTENT,
+    scrollWidth: horizontal ? CONTENT : BOX.width,
   };
   for (const [name, value] of Object.entries(layout)) Object.defineProperty(el, name, { value });
   Object.defineProperty(el, 'scrollTop', { value: scrollTop, writable: true });
+  Object.defineProperty(el, 'scrollLeft', { value: scrollLeft, writable: true });
   // jsdom has none.
-  el.scrollTo = ((to: ScrollToOptions) => (el.scrollTop = to.top!)) as typeof el.scrollTo;
+  el.scrollTo = ((to: ScrollToOptions) => {
+    if (to.top !== undefined) el.scrollTop = to.top;
+    if (to.left !== undefined) el.scrollLeft = to.left;
+  }) as typeof el.scrollTo;
   document.body.append(el);
   return el;
 }
@@ -93,4 +101,48 @@ describe('the scroll near an edge, in both editors', () => {
     }
     expect(steps.size).toBeGreaterThan(1);
   });
+
+  it.each([
+    ['at the left', 0],
+    ['in the middle', 350],
+    ['at the right', CONTENT - BOX.width],
+  ])(
+    'a horizontal box %s: every place of the pointer gives the step dnd-kit gives',
+    (_, scrollLeft) => {
+      const { acceleration, threshold } = autoScrollOptions();
+      const edge = scrollLeft > 0 ? BOX.left : BOX.left + BOX.width;
+      const steps = new Set<number>();
+      const el = makeScroller(0, scrollLeft, true);
+      for (const y of [
+        BOX.top - 11,
+        BOX.top - 10,
+        BOX.top,
+        BOX.top + 200,
+        BOX.top + BOX.height,
+        BOX.top + BOX.height + 10,
+        BOX.top + BOX.height + 11,
+      ]) {
+        for (let x = BOX.left - 40; x <= BOX.left + BOX.width + 40; x += 13) {
+          el.scrollLeft = scrollLeft;
+          const drag = createEdgeScroll(el, { x: 400, y: BOX.top + 200 });
+          drag.move({ x: BOX.left + BOX.width, y: BOX.top + 200 });
+          drag.move({ x: BOX.left, y: BOX.top + 200 });
+          drag.move({ x: edge, y: BOX.top + 200 });
+          expect(drag.step()).toBe(true);
+          el.scrollLeft = scrollLeft;
+
+          drag.move({ x, y });
+          drag.step();
+          const { speed, direction } = detectScrollIntent(el, { x, y }, undefined, acceleration, {
+            x: threshold,
+            y: threshold,
+          });
+          const step = el.scrollLeft - scrollLeft;
+          expect([x, y, step]).toEqual([x, y, expect.closeTo(speed.x * direction.x, 6)]);
+          steps.add(Math.sign(step));
+        }
+      }
+      expect(steps.size).toBeGreaterThan(1);
+    }
+  );
 });
