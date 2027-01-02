@@ -77,6 +77,8 @@ A browser starts audio only after a click or a key press in the page, and WebKit
 >
 ```
 
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after the first press of Play, and stays so when the sound has stopped: an app that shows the state there sets it itself, from `isPlaying` of `useIsPlaying()`.
+
 An adapter of your own has to ask the browser itself: see [When the browser refuses to start the audio](/docs/framework-agnostic/engine#when-the-browser-refuses-to-start-the-audio), also for the few plays that are refused or missed wrongly.
 
 ## Seeking
