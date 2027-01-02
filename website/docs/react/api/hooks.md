@@ -2192,6 +2192,7 @@ interface NativeEffectInstance {
   createGui?: () => Promise<HTMLElement>;
   destroyGui?: (gui: HTMLElement) => void;
   getParameterInfo?: () => Promise<unknown>;
+  getParameterValues?: (normalized?: boolean) => Promise<unknown>;
 }
 ```
 

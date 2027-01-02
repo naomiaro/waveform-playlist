@@ -217,7 +217,8 @@ For plugins without a GUI (or when `createGui` throws), build a plain-DOM panel 
 ```typescript
 import { createWamParameterPanel, createParameterPanel } from '@dawcore/wam';
 
-// From a WamNode: await getParameterInfo(), sliders wired to setParameterValues
+// From a WamNode: getParameterInfo(), sliders at the values of getParameterValues()
+// (the defaults for a node without it), edits wired to setParameterValues
 const panel = await createWamParameterPanel(plugin.audioNode);
 myPanel.appendChild(panel);
 

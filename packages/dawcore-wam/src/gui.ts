@@ -38,6 +38,7 @@ export interface WamParameterInfoLike {
 /** The slice of a WamNode the WAM parameter panel needs. */
 export interface WamParameterPanelNode {
   getParameterInfo(...parameterIds: string[]): Promise<unknown>;
+  getParameterValues?(normalized?: boolean): Promise<unknown>;
   setParameterValues?(
     values: Record<string, { id: string; value: number; normalized: boolean }>
   ): Promise<void>;
@@ -97,9 +98,10 @@ export function createParameterPanel(
 
 /**
  * Build the generic parameter panel for a WAM plugin from
- * `await node.getParameterInfo()`. Used as the GUI fallback when a plugin has
- * no `createGui` (or its `createGui` throws). Slider edits call
- * `node.setParameterValues` unless `onParamChange` overrides the routing.
+ * `await node.getParameterInfo()`, with the sliders at the node's current values.
+ * Used as the GUI fallback when a plugin has no `createGui` (or its `createGui`
+ * throws). Slider edits call `node.setParameterValues` unless `onParamChange`
+ * overrides the routing.
  */
 export async function createWamParameterPanel(
   node: WamParameterPanelNode,
@@ -120,14 +122,34 @@ export async function createWamParameterPanel(
     );
   }
 
+  const values = await readParameterValues(node);
   const params: ParameterPanelParam[] = [];
   for (const [key, raw] of Object.entries(info as Record<string, unknown>)) {
-    const mapped = toPanelParam(key, raw);
+    const mapped = toPanelParam(key, raw, values);
     if (mapped) params.push(mapped);
   }
 
   const onChange = options.onParamChange ?? makeSetParameterValuesHandler(node);
   return createParameterPanel(params, onChange);
+}
+
+/** The node's current values by parameter id; empty when it cannot give them. */
+async function readParameterValues(
+  node: WamParameterPanelNode
+): Promise<Record<string, { value?: unknown } | undefined>> {
+  try {
+    const values = await node.getParameterValues?.(false);
+    if (values !== null && typeof values === 'object') {
+      return values as Record<string, { value?: unknown } | undefined>;
+    }
+  } catch (err) {
+    console.warn(
+      PREFIX +
+        'createWamParameterPanel: getParameterValues() failed, showing the default values: ' +
+        String(err)
+    );
+  }
+  return {};
 }
 
 function makeSetParameterValuesHandler(node: WamParameterPanelNode): ParameterPanelChangeHandler {
@@ -147,7 +169,11 @@ function makeSetParameterValuesHandler(node: WamParameterPanelNode): ParameterPa
 }
 
 /** Map one WamParameterInfo entry onto a panel param; null (with a warning) when malformed. */
-function toPanelParam(key: string, raw: unknown): ParameterPanelParam | null {
+function toPanelParam(
+  key: string,
+  raw: unknown,
+  values: Record<string, { value?: unknown } | undefined>
+): ParameterPanelParam | null {
   if (raw === null || typeof raw !== 'object') {
     console.warn(
       PREFIX + 'createWamParameterPanel: skipping malformed parameter info for "' + key + '"'
@@ -159,13 +185,15 @@ function toPanelParam(key: string, raw: unknown): ParameterPanelParam | null {
   // The WAM spec defaults an unspecified range to [0, 1].
   const min = isFiniteNumber(r.minValue) ? r.minValue : 0;
   const max = isFiniteNumber(r.maxValue) ? r.maxValue : 1;
+  const current = values[id]?.value;
+  const value = isFiniteNumber(current) ? current : r.defaultValue;
   return {
     id,
     min,
     max,
     ...(typeof r.label === 'string' && r.label.length > 0 ? { label: r.label } : {}),
     ...(isPositiveFinite(r.discreteStep) ? { step: r.discreteStep } : {}),
-    ...(isFiniteNumber(r.defaultValue) ? { value: r.defaultValue } : {}),
+    ...(isFiniteNumber(value) ? { value } : {}),
     ...(typeof r.units === 'string' && r.units.length > 0 ? { unit: r.units } : {}),
   };
 }
