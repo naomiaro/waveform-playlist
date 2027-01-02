@@ -138,10 +138,12 @@ export class Scheduler<T extends SchedulerEvent> {
    *  inverted/empty range when `enabled`; the previous loop stays in force. */
   setLoop(enabled: boolean, startTick: Tick, endTick: Tick): void {
     assertValidLoopRange('Scheduler.setLoop', enabled, startTick, endTick, 'tick');
+    const end = Math.round(endTick);
+    // Set again with the same end, it still goes back there.
+    this._wrapDue &&= this._loopEnabled && enabled && end === this._loopEnd;
     this._loopEnabled = enabled;
     this._loopStart = Math.round(startTick);
-    this._loopEnd = Math.round(endTick);
-    this._wrapDue = false;
+    this._loopEnd = end;
   }
 
   /** The loop in ticks, null when it is off. `ahead`: the cursor is on its way
@@ -319,6 +321,9 @@ export class Scheduler<T extends SchedulerEvent> {
     if (this._loopIsAhead() && edge >= this._loopEnd) {
       edge = this._loopEnd;
       this._wrapDue = true;
+    } else if (edge !== this._loopEnd) {
+      // A play that ended with the loop ends after it now, and did not loop.
+      this._wrapDue = false;
     }
     this._rightEdge = edge;
   }

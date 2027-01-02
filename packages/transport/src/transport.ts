@@ -1531,14 +1531,16 @@ export class Transport {
   private _followTempoChange(): void {
     const loop = this._scheduler.loop;
     if (!this._isRolling() || !loop) return;
+    const isWrapUnheard = this._isWrapUnheard();
     if (!loop.ahead) {
-      if (this._isLoopEndPassedUnheard()) this._rescheduleFromHere();
+      // The play ends before the loop now, or with it: with a wrap too, it ends.
+      if (isWrapUnheard || this._isLoopEndPassedUnheard()) this._rescheduleFromHere();
       return;
     }
     const start = this._tempoMap.ticksToSeconds(loop.start);
     const end = this._tempoMap.ticksToSeconds(loop.end);
     const past = this._position() - end;
-    if (past < 0 && !this._isWrapUnheard()) {
+    if (past < 0 && !isWrapUnheard) {
       // The end can be nearer now than the next timer tick.
       this._scheduler.advance(this._clock.getTime());
       return;

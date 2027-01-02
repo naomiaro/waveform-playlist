@@ -512,6 +512,17 @@ describe('a play with an end, and a loop', () => {
     }
   });
 
+  it('that end at one place, and the same loop set again: with a later end, it loops', () => {
+    const { transport, goTo, play, expectHeard } = playing();
+    transport.setLoopSeconds(true, 1, 2);
+    play(2);
+    goTo(0.35);
+    transport.setLoopSeconds(true, 1, 2);
+    transport.setPlayEnd(4);
+    goTo(1);
+    expectHeard(0, 1, (time) => (time < 0.5 ? 1.5 : 0.5) + time);
+  });
+
   it('that end at one place, and a tempo that brings the end of the loop nearer: it loops', () => {
     const later = { ...trackWithClip(1.95, 1), id: 'later' };
     const { transport, played, goTo, play, expectHeard } = playing([...tracksWithClip(), later]);
@@ -523,6 +534,24 @@ describe('a play with an end, and a loop', () => {
     goTo(1);
     expectHeard(0, 1, (time) => (time < 0.42 ? 1.5 : 0.54) + time);
     expect(played.filter((sound) => sounds(sound) && sound.offset >= 1.95)).toEqual([]);
+  });
+
+  it.each([
+    // The loop is from 2 to 4 s then: the play ends before it goes back.
+    ['slower, with the wrap scheduled', 2.5, 0.375, 60],
+    // From 0.75 to 1.5 s: the position is past it.
+    ['faster, and the position is past the loop', 2, 0.35, 160],
+  ])('a tempo that is %s: the play goes on to its end', (_, end, at, bpm) => {
+    const { transport, goTo, play, expectHeard } = playing();
+    transport.setLoopSeconds(true, 1, 2);
+    play(end);
+    goTo(at);
+    const onEnded = vi.fn();
+    transport.on('ended', onEnded);
+    transport.setTempo(bpm);
+    goTo(1.5);
+    expectHeard(0, 1.8, (time) => (1.5 + time < end ? 1.5 + time : null));
+    expect(onEnded).toHaveBeenCalledTimes(1);
   });
 
   it('a clip edited just before the end is heard when the end is then moved later', () => {
@@ -567,4 +596,28 @@ describe('a play with an end, and a loop', () => {
     expectHeard(0.501, 1, () => null);
     expect(onEnded).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('a tempo change during a play', () => {
+  it.each([60, 97, 119, 121, 150, 240])(
+    'to %d: a clip that begins where the scheduling has got to is heard once',
+    (bpm) => {
+      const { transport, played, goTo, play } = playing();
+      const [clip] = trackWithClip(0, 1).clips;
+      play();
+      goTo(0.1);
+      // `setTracks()` schedules as far as the lookahead goes from here.
+      const scheduledTo = transport.getCurrentTime() + 0.2;
+      const clips = Array.from({ length: 61 }, (_, i) => {
+        const start = scheduledTo + ((i - 30) * 0.1) / 1920;
+        return { ...clip, id: `clip ${i}`, start, offset: i * 0.1, duration: 0.01 };
+      });
+      transport.setTracks([{ ...trackWithClip(0, 1), clips } as ClipTrack]);
+      transport.setTempo(bpm);
+      goTo(0.6);
+      const heard = played.filter((sound) => sounds(sound) && sound.start > LEAD + 0.2);
+      const times = clips.map(({ offset }) => heard.filter((s) => s.offset === offset).length);
+      expect(times).toEqual(clips.map(() => 1));
+    }
+  );
 });
