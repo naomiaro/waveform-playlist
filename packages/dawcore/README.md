@@ -993,13 +993,25 @@ grep -rnE --exclude-dir=node_modules "removeTrack|(connect|disconnect)TrackEffec
 
 **Replace with:** nothing in a page with one of the two adapters.
 
+### An Undo that brings a track back sends the adapter that track alone
+
+An Undo or Redo that brings a track back or takes one away calls the adapter's `addTrack` or `removeTrack`, and `updateTrack` for a track that stayed and differs. In `@waveform-playlist/engine` 16.0.1 it called `setTracks` with every track, and during a play all of them stopped and started again. The others now play on, their effects included. An aborted transaction is the same, and so is `updateTrack(id, track)` with a new id. An adapter without `addTrack` or `removeTrack` still gets one `setTracks`.
+
+**Find:** an adapter of your own with these methods, and tests that count `setTracks` calls after an Undo:
+
+```bash
+grep -rnwE --exclude-dir=node_modules "setTracks|addTrack|removeTrack" .
+```
+
+**Replace with:** nothing in a page with one of the two adapters. An `addTrack` of your own can get a track that belongs before others, and has to start its clips from the position during a play.
+
 ### With a `NativePlayoutAdapter` the sound of a play begins 13 to 25 ms after the call
 
 `play()`, and a seek during playback, start everything that plays at one time a little ahead: 10 ms and the audio context's `baseLatency` after the call (about 13 to 15 ms with the default `latencyHint` in our runs), or 25 ms where it reports none (Firefox). With `@dawcore/transport` 0.0.19 they started "now", and on a busy page one track could begin 128 or 256 samples after another and stay that late until the next play. `editor.engine.getCurrentTime()` and `adapter.transport.getCurrentTime()` rest until the sound begins, so the playhead and recorded takes follow what is heard. A pause before then leaves the position as it was. A seek is silent for that time. With the Tone.js adapter nothing changes.
 
 The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The transport's `countIn` events come when they did.
 
-A change of every track during playback (an Undo that brings a track back or takes one away, an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, about 20 ms later; what sounds of a track with effects is silent until then. Nor does a loop or an end that is changed shortly before the loop goes back.
+A change of every track during playback (an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, about 20 ms later; what sounds of a track with effects is silent until then. Nor does a loop or an end that is changed shortly before the loop goes back.
 
 **Find:** tests that expect the position to have moved by exactly the time since the call, and code that starts a sound of its own together with `play()`:
 

@@ -182,6 +182,22 @@ grep -rnwE "removeTrack|trackEffects" src
 
 **Replace with:** nothing in an app.
 
+## An Undo that brings a track back sends the adapter that track alone
+
+**Packages:** `@waveform-playlist/engine`.
+
+An Undo or Redo that brings a track back or takes one away calls the adapter's `addTrack` or `removeTrack`, and `updateTrack` for a track that stayed and differs. In v20.0 it called `setTracks` with every track, and during a play all of them stopped and started again. The others now play on, their effects included. An aborted transaction is the same, and so is `updateTrack(id, track)` with a new id. An adapter without `addTrack` or `removeTrack` still gets one `setTracks`.
+
+With `useToneAdapter`, `trackEffects` is called for the track that came back only. It was called for every track.
+
+**Find:** an adapter of your own, and tests that count `setTracks` or `trackEffects` calls after an Undo:
+
+```bash
+grep -rnwE "setTracks|addTrack|removeTrack|trackEffects" src
+```
+
+**Replace with:** nothing with one of the two adapters. An `addTrack` of your own can get a track that belongs before others, and has to start its clips from the position during a play.
+
 ## With a `NativePlayoutAdapter` the sound of a play begins 13 to 25 ms after the call
 
 **Packages:** `@dawcore/transport`.
@@ -190,7 +206,7 @@ grep -rnwE "removeTrack|trackEffects" src
 
 The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The beats are announced (`countIn`) when they were.
 
-A change of every track during playback (an Undo that brings a track back or takes one away, an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, about 20 ms later; what sounds of a track with effects is silent until then. Nor does a loop or an end that is changed shortly before the loop goes back.
+A change of every track during playback (an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, about 20 ms later; what sounds of a track with effects is silent until then. Nor does a loop or an end that is changed shortly before the loop goes back.
 
 **Find:** an app that plays with a `NativePlayoutAdapter`, and its tests that expect the playback time to have moved by exactly the time since the call:
 

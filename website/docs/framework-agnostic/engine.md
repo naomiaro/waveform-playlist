@@ -200,7 +200,7 @@ The mix holds an entry for each current track; each undo and redo step keeps the
 
 `updateTrack(id, track)` calls the adapter only when the track plays differently from before. A track whose loaded clips are the same objects in the same order and whose own fields are unchanged, apart from the view fields (`TRACK_VIEW_FIELDS`: name, colour, height, render mode, spectrogram config, colour map and timebase), is not sent; the undo step and the `statechange` are the same either way. Clips are compared by identity: a clip object this track already holds (one taken from this track in `getState().tracks` or `arrangement.getTracks()`) is kept as it is, and any other clip object, also one held by another track, is copied and counts as changed.
 
-`updateTrack(id, track)` may give the track an ID no other track has. The track keeps its mix, and the adapter receives every track through `setTracks`.
+`updateTrack(id, track)` may give the track an ID no other track has. The track keeps its mix. The adapter gets it through `addTrack` under the new ID, and a `removeTrack` for the old one; without these two methods it receives every track through `setTracks`.
 
 #### What you add is not an undo step
 
@@ -451,7 +451,7 @@ engine.abortTransaction(): void; // put the tracks and the mix back as they were
 - `undo()` and `redo()` called while a transaction is open abort the transaction first.
 - A step that brings back another tempo is made only while nothing plays or records. Until then `canUndo` (or `canRedo`) is `false`, and the call does nothing, with a warning in the console.
 - `commitTransaction()` adds one undo step and emits `statechange` when the transaction changed something. Tempos set in it with `{ undoable: true }` are a step of their own, before the one of the tracks: the first undo takes back the tracks, also while they play, and the next one the tempos. When the tracks and the mix are back where the transaction began (the same tracks in the same order with the same values, and the same mixer values; for example a clip moved away and back, a render mode changed and changed back, or a track added during the transaction and then taken out with the arrangement's `removeTrack(id, { undoable: false })`), it adds no step and emits nothing. `clearHistory()` emits `statechange` when there was history. So `canUndo` and `canRedo` in the state are current.
-- After an undo, a redo or an aborted transaction the adapter receives only the tracks that differ when the same track IDs are there before and after: its `updateTrack` for each, or, when the adapter has no `updateTrack`, one `setTracks` per differing track. When the set of IDs differs it receives one `setTracks`. An undo of a reorder calls no adapter method. A mixer value that differs reaches the adapter through its setter (`setTrackVolume` and so on), because a track call does not carry the mix to every adapter; an undo that changes only the mix calls the setters and no track method.
+- After an undo, a redo or an aborted transaction the adapter receives only the tracks that differ: `addTrack` for each that came back, then `updateTrack` for each that stayed and differs, then, after the setters of the next sentences, `removeTrack` for each that went. A track that plays the same gets no call, so it plays on, its effects included. An adapter without `addTrack` or `removeTrack` receives one `setTracks` when the set of IDs differs, and so does one without `updateTrack` when a track that stayed differs too. With the same IDs before and after, one without `updateTrack` receives one `setTracks` per differing track. An undo of a reorder calls no adapter method. A mixer value that differs reaches the adapter through its setter (`setTrackVolume` and so on), because a track call does not carry the mix to every adapter; an undo that changes only the mix calls the setters and no track method.
 
 #### Mixer moves
 
@@ -1069,7 +1069,7 @@ const engine = new EditorEngine({
 });
 ```
 
-`addTrack(track)`, `removeTrack(trackId)` and `updateTrack(trackId, track)` are optional. When the adapter has them, the engine calls them for a change to one track; otherwise it calls `setTracks` with every track. The tracks an adapter receives carry the current mix in their `volume`, `muted`, `soloed` and `pan` fields.
+`addTrack(track)`, `removeTrack(trackId)` and `updateTrack(trackId, track)` are optional. When the adapter has them, the engine calls them for a change to one track, and for each track that an undo or a redo brings back, takes away or changes; otherwise it calls `setTracks` with every track. An added track may belong anywhere in the order of the tracks: the order is not audible, and the adapter is not told it. The tracks an adapter receives carry the current mix in their `volume`, `muted`, `soloed` and `pan` fields.
 
 `play()`, and a `seek()` while it plays, tell every source to start at one time a little ahead, not "now": the audio thread can render a block between two starts, and the later source is then that much late until it ends. Ahead by the buffer of the context (`baseLatency`, which Firefox reports as 0) and the time the calls take: the native adapter adds 10 ms. Let `getCurrentTime()` rest at the start until then, so that the playhead and a take follow what is heard, or report the time as the adapter's `lookAhead`.
 

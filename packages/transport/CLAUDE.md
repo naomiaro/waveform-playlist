@@ -56,11 +56,11 @@
 | main thread busy, tasks of up to 20 ms | 38 of 120 | 6 of 120 | 3 of 120 | 0 of 120 |
 | tasks of up to 50 ms, on a busy Mac    | 15 of 40  | 7 of 40  | 9 of 40  | 5 of 40  |
 
-Firefox needs 1024 samples now and then, 21.3 ms: four of the late plays at 20 ms were late by 64 samples. No lead covers a task that goes on for long after `play()`: in the last row the sound was up to 50 ms late at a lead of 25 ms, every track by the same.
+Firefox needs 1024 samples now and then, 21.3 ms: four of the late plays at 20 ms were late by 64 samples. No lead covers a task that goes on for long after `play()`: in the last row the sound was up to 50 ms late at a lead of 25 ms, every track by the same. The audio clock could tell it, in Firefox only: read in the task after the play, it was past the planned start by as much as the sound was late (5 of 120 plays). Nothing uses that.
 
 **A change during a play that concerns every track** starts nothing "now" either, and leaves no gap:
 
-- `setTracks()` hands all tracks over at one `clipHandoverTime`, as an edit does one (`ClipPlayer.replaceTracks`): what sounds plays into the old nodes up to there, and each of those goes when its last source has ended. A track that has or had effects is silenced at once, as in `removeTrack()`.
+- `setTracks()` hands all tracks over at one `clipHandoverTime`, as an edit does one (`ClipPlayer.replaceTracks`): what sounds plays into the old nodes up to there, and each of those goes when its last source has ended. A track that has or had effects is silenced at once, as in `removeTrack()`. An Undo does not come here: the engine adds, updates and removes single tracks (`packages/engine/CLAUDE.md`, "`AdapterSync._sendDifferences`…").
 - **A loop or an end that changes while a wrap is scheduled and not heard** takes the wrap back (`_undoWraps()`): the clock goes back to the pass that is heard, its sources and clicks play on, those of the passes after it are dropped, and the scheduler goes on from the old loop's end (`resumeAt`). Nothing that sounds is started again. An `_undoWraps()` needs the clock moved before the players are told: they work out the end of a play from it.
 - **With the wrap, or the new loop end, nearer than a handover** all begin again together, `startLead()` ahead, as a seek does: a source whose stop is taken back that late could have stopped already, and one that an edit has just put in for the next pass alone would be missing in this one.
 

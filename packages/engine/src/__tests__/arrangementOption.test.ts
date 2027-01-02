@@ -523,7 +523,7 @@ describe('an engine given an arrangement', () => {
       'updateTrack',
       'setTrackMute',
       'addTrack',
-      'setTracks',
+      'removeTrack',
     ]);
     expect(states).toHaveLength(4);
     expect(toSamples(states[0].tracks[0].clips[0].start, SAMPLE_RATE)).toBe(1000);

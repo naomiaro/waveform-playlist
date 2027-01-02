@@ -204,8 +204,12 @@ export type ArrangementChange =
   | { type: 'set' }
   | { type: 'add'; trackId: TrackId }
   | { type: 'remove'; trackId: TrackId }
-  /** `previous`: the track object that was replaced (for a listener that sends only what differs). */
-  | { type: 'update'; trackId: TrackId; previous: ArrangementTrack }
+  /**
+   * `previous`: the track object that was replaced (for a listener that sends
+   * only what differs). `newTrackId`: the id the track has now, when it was
+   * given another one.
+   */
+  | { type: 'update'; trackId: TrackId; previous: ArrangementTrack; newTrackId?: TrackId }
   | { type: 'reorder' }
   /**
    * An undo, a redo or an abort that changed the tracks (and maybe the mix):
@@ -1013,7 +1017,8 @@ export class ArrangementImpl implements Arrangement {
       this._removedNow.push(Object.freeze({ trackId: enriched.id, clipId, cause: 'requested' }));
     }
     this._tracksVersion++;
-    this._emit({ type: 'update', trackId, previous: current }, this._editFrom(from));
+    const renamed = enriched.id !== trackId && { newTrackId: enriched.id };
+    this._emit({ type: 'update', trackId, previous: current, ...renamed }, this._editFrom(from));
   }
 
   // ---------------------------------------------------------------------------

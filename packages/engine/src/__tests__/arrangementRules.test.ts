@@ -472,19 +472,12 @@ describe('ids are unique', () => {
     expect(arrangement.getTracks().map((t) => t.id)).toEqual(['Z', 'B']);
   });
 
-  it('through the engine: a track given a new id reaches the adapter as a full set', () => {
+  it('through the engine: a track given a new id reaches the adapter alone', () => {
     const { adapter, engine } = setupEngine();
     engine.updateTrack('A', track('Z', [clip('z1', 0)]));
     expect(adapter.calls).toEqual([
-      {
-        method: 'setTracks',
-        args: [
-          [
-            { id: 'Z', clips: ['z1'] },
-            { id: 'B', clips: ['b1'] },
-          ],
-        ],
-      },
+      { method: 'addTrack', args: [{ id: 'Z', clips: ['z1'] }] },
+      { method: 'removeTrack', args: ['A'] },
     ]);
   });
 

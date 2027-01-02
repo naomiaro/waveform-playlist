@@ -50,6 +50,11 @@ const setTracksCall = (tracks: TrackSummary[]): AdapterCall => ({
   method: 'setTracks',
   args: [tracks],
 });
+const addTrackCall = (summary: TrackSummary): AdapterCall => ({
+  method: 'addTrack',
+  args: [summary],
+});
+const removeTrackCall = (id: string): AdapterCall => ({ method: 'removeTrack', args: [id] });
 const updateTrackCall = (summary: TrackSummary): AdapterCall => ({
   method: 'updateTrack',
   args: [summary.id, summary],
@@ -285,8 +290,10 @@ describe.each([
       expect(adapter.calls).toEqual(everyTrack([A, B]));
     });
 
-    // Rule (#812): "the same tracks" is decided by id, not by count.
-    it('of a transaction that removed one track and added another: setTracks (same count, other tracks)', () => {
+    // Rule (#1436): a track that plays the same gets no call, so the one that
+    // came and the one that went are sent alone. (Before: every track, in one
+    // `setTracks`, which an adapter that cannot do that still gets.)
+    it('of a transaction that removed one track and added another: those two (same count, other tracks)', () => {
       const { adapter, engine } = setup({ incremental });
       engine.beginTransaction();
       engine.removeTrack('A');
@@ -294,10 +301,12 @@ describe.each([
       engine.commitTransaction();
       adapter.reset();
       engine.undo();
-      expect(adapter.calls).toEqual([setTracksCall([A, B])]);
+      expect(adapter.calls).toEqual(
+        incremental ? [addTrackCall(A), removeTrackCall('D')] : [setTracksCall([A, B])]
+      );
     });
 
-    it('of an addTrack: setTracks each way (the number of tracks changes)', () => {
+    it('of an addTrack: that track alone each way', () => {
       const { adapter, engine, states } = setup({ incremental });
       const C = { id: 'C', clips: ['c1'] };
       engine.addTrack(track('C', [clip('c1', 0)]), { undoable: true });
@@ -305,30 +314,30 @@ describe.each([
       states.length = 0;
 
       engine.undo();
-      expect(adapter.calls).toEqual([setTracksCall([A, B])]);
+      expect(adapter.calls).toEqual(incremental ? [removeTrackCall('C')] : [setTracksCall([A, B])]);
       expect(states).toHaveLength(1);
 
       adapter.reset();
       states.length = 0;
       engine.redo();
-      expect(adapter.calls).toEqual([setTracksCall([A, B, C])]);
+      expect(adapter.calls).toEqual(incremental ? [addTrackCall(C)] : [setTracksCall([A, B, C])]);
       expect(states).toHaveLength(1);
     });
 
-    it('of a removeTrack: setTracks each way', () => {
+    it('of a removeTrack: that track alone each way', () => {
       const { adapter, engine, states } = setup({ incremental });
       engine.removeTrack('A');
       adapter.reset();
       states.length = 0;
 
       engine.undo();
-      expect(adapter.calls).toEqual([setTracksCall([A, B])]);
+      expect(adapter.calls).toEqual(incremental ? [addTrackCall(A)] : [setTracksCall([A, B])]);
       expect(states).toHaveLength(1);
 
       adapter.reset();
       states.length = 0;
       engine.redo();
-      expect(adapter.calls).toEqual([setTracksCall([B])]);
+      expect(adapter.calls).toEqual(incremental ? [removeTrackCall('A')] : [setTracksCall([B])]);
       expect(states).toHaveLength(1);
     });
 

@@ -314,6 +314,17 @@ describe('the effects chains are connected again', () => {
     }
   );
 
+  it('when an Undo brings a track back beside one with effects, which is not built again', async () => {
+    const arrangement = createArrangement({ tracks: [withClip('a'), withClip('b')] });
+    const { adapter, connected } = await editorOf(arrangement, { effectsOn: ['a', 'b'] });
+    arrangement.removeTrack('a');
+    const calls = [adapter.setTracks, adapter.updateTrack, adapter.addTrack];
+    calls.forEach((call) => call.mockClear());
+    arrangement.undo();
+    expect(calls.map((call) => call.mock.calls.length)).toEqual([0, 0, 1]);
+    expect(connected().sort()).toEqual(['a', 'b']);
+  });
+
   it('not for a change that builds no track of the adapter again', async () => {
     const arrangement = createArrangement({ tracks: tracks() });
     const { connectTrackEffects } = await editorOf(arrangement);
