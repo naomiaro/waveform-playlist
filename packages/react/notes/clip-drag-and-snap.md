@@ -40,6 +40,28 @@ Both end in ONE call on the provider's arrangement (`useArrangement()`), made on
 
 **Automatic scroll waits while an edge is held (maintainer, 2026-12-29).** A trim, or an annotation's edge, is measured by how far the pointer moved, so with the timeline scrolling on under a pointer held still the edge left it. A clip that is moved is not held: dnd-kit keeps it under the pointer. **dnd-kit's `AutoScroller` is off for a press on an edge** too (`scrollAtBorderUnlessEdge`), playing or not: in the outer fifth of the view it scrolls every 10 ms, and an edge ran up to 1200 px away from a pointer held still (measured in review with a throwaway script; the follow loop had hidden most of it by writing `scrollLeft` back in every frame). `<daw-editor>` scrolls at the border for a dragged track only, not yet for a clip (#1427). It is switched on again by the next press on something else, since `dragend` comes while dnd-kit's status is still `dragging`. The hold begins at the press (in `useDragSensors`' `activationConstraints`, asked once per press), not at the drag's start, or the edge is away before the first move; it ends with the pointer's release, or before it with a `dragend` (Escape, a zoom), and where no release was heard with a move that has no button down, the next press or the window's `pagehide`. The window is the press's own (`viewOfPress`): an element of a pop-out or an iframe is no `instanceof` this window's `Node`. In a pop-out the hold works and no drag starts: dnd-kit listens for the moves in the page and its frames only (its `getDocuments()`). Tests: `heldEdge.test.tsx`, `providerPlayback.test.ts`, `e2e/held-edge-scroll.spec.ts`.
 
+## Where a Dragged Clip Is: `dragOnTimeline`
+
+**dnd-kit counts on the screen, a clip is on the timeline.** `operation.transform` is how far the clip has gone from where it was lifted in the window. A scroll under the drag (dnd-kit's own near an edge, a wheel, playback, the page or a container around the editor) changes nothing in it, while the place under the clip becomes another one. `src/ui/utils/dragOnTimeline.ts` is the one place that adds the two; nothing else reads `transform.x` for a clip's place:
+
+| Who                                                          | What it reads                                                  |
+| ------------------------------------------------------------ | -------------------------------------------------------------- |
+| `ClipCollisionModifier`, `SnapToGridModifier`                | `timelineWay(operation)`, and they return `screenTransform()`  |
+| The preview of a clip that draws its own move                | `timelineWay()`, on a move and from `onTimelineWay` (a scroll) |
+| The drop (`commitOf`)                                        | `releasedWay()`                                                |
+| The canvases in view (`useDrawnLeft`, `Clip`'s `originX`)    | `timelineWay()`, in steps of 100 px                            |
+| A hold that the timeline scrolls under (`HoldPointerSensor`) | `rowPlace()`                                                   |
+
+- **What is measured is the clip's row** (the draggable's parent element), not a `scrollLeft`: whatever scrolls moves it, and dnd-kit takes the clip out of the layout, not out of the row. In dnd-kit's pixels (`getFrameTransform`), as its transform is.
+- **It looks in every frame of the drag, after dnd-kit's own work of that frame** (`scheduler.schedule(…).then`): a look that came before dnd-kit's edge scroll left the clip one step (24 px) behind, and the drop too. It ends with the operation's signal.
+- **`operation.modifiers = [...operation.modifiers]` makes dnd-kit work the transform out again.** It does so for a new pointer place or new modifiers only, and with the pointer held still a clip would go through its neighbour as the timeline scrolls.
+- **The record of a drag is kept by its `activatorEvent`,** which an event's snapshot and a late `dragend` have too. The drop reads the live operation when it is still that drag: the snapshot has the transform that was asked for last, which for a clip with no Feedback plugin is that of an earlier move.
+- **A clip that the pointer has not moved stays at its place** (a finger that only holds it), and goes with the timeline.
+- **It follows its row down too:** `screenTransform` gives the `y` that the page scrolled. `RestrictToHorizontalAxis` comes before the other two in `modifiers`, or it takes that away.
+- **Not for a trim or an annotation's edge.** Those are measured by how far the pointer moved, and the view does not scroll while one is held.
+
+Tests: `clipDragScroll.test.tsx`, `e2e/clip-drag-scroll.spec.ts`.
+
 ## Stable Drag Handlers and Modifiers
 
 Anything keyed on `tracks` is rebuilt by every clip operation, also one that lands mid-drag (an undo, a recording, audio arriving for a clip), and a rebuilt handler or modifiers array is handed to `DragDropProvider` anew. Three things are therefore read when they are needed, not captured:

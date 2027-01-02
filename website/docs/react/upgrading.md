@@ -114,6 +114,22 @@ grep -rnE "DragDropProvider|useDragDropMonitor|useClipDragHandlers|useAnnotation
 
 **Replace with:** nothing. An app that did something to get undo back after such a drag can delete it.
 
+## A clip dragged while the timeline scrolls is dropped where it is drawn
+
+**Packages:** `@dawcore/react`.
+
+A clip that was dragged to the edge of the view, or scrolled with a wheel meanwhile, landed short of where it was drawn, by as much as the timeline had scrolled. It now lands where it is drawn. The snap and the neighbouring clips count the scroll too, and a clip stays in its row when the page scrolls. The drag of a track no longer scrolls the timeline sideways, only up and down.
+
+This is so under `ClipInteractionProvider`, and under a `DragDropProvider` of your own that has the handlers of `useClipDragHandlers()`. `ClipCollisionModifier` and `SnapToGridModifier` return where the clip goes on the screen: after a scroll that is not how far it goes on the timeline, and `y` is not 0 when the page has scrolled.
+
+**Find:** an app that adds the scroll itself, or a modifier or handler of its own that reads the clip's place from `transform`.
+
+```bash
+grep -rnE "transform\.(x|y)|scrollLeft" src
+```
+
+**Replace with:** nothing where `onDragEnd` of `useClipDragHandlers()` makes the drop. Take out a correction for the scroll, or it counts twice. In a `modifiers` list, `RestrictToHorizontalAxis` comes before `SnapToGridModifier` and `ClipCollisionModifier`, as in the [Custom Drag Setup guide](/docs/react/guides/custom-drag-setup).
+
 ## Before the adapter exists, the sample rate is that of the audio in the tracks
 
 **Packages:** `@dawcore/react`.

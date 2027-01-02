@@ -128,6 +128,7 @@ Read before changing the recording preview, a meter or any value that changes ev
 Read before changing `useClipDragHandlers`, `ClipInteractionProvider`, a dnd-kit handler or modifier, or snap-to-grid.
 
 - Trim/Move Asymmetry in useClipDragHandlers
+- Where a Dragged Clip Is: `dragOnTimeline`
 - Stable Drag Handlers and Modifiers
 - Clip Interaction Options Have One Source
 - @dnd-kit/react v0.5.0 Event API Quirks: in the project skill `dnd-kit`
