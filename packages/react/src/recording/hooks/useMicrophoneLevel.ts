@@ -108,7 +108,9 @@ export function useMicrophoneLevel(
       if (needsResume(context)) {
         // Not asked first whether it may start (core's `askToStart`): nobody
         // waits for a meter, and where it may not this goes on once anything
-        // else has resumed the context. A refusal would end the meter.
+        // else has resumed the context. A refusal would end the meter, and in
+        // WebKit the question makes the page say that it plays
+        // (`navigator.mediaSession.playbackState`).
         await context.resume();
       }
       if (!isMounted) return;

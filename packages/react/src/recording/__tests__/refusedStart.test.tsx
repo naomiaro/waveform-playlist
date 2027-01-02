@@ -97,9 +97,9 @@ describe.each(Object.entries(OPENINGS))('%s where audio may not start yet', (_, 
     expect(heard).toEqual([]);
   });
 
-  // An open microphone lets audio start without a click, and a resume asked
-  // before it was open stays pending.
-  it('asks for the audio only once the microphone is open', async () => {
+  // The meter resumes the context. Nothing is asked: in WebKit the question makes
+  // the page say that it plays (`navigator.mediaSession.playbackState`).
+  it('asks nothing of the browser; the meter resumes the audio once the microphone is open', async () => {
     const { result } = await mount();
     let openMicrophone = (_stream: MediaStream) => {};
     env.getUserMedia.mockImplementationOnce(
@@ -107,9 +107,10 @@ describe.each(Object.entries(OPENINGS))('%s where audio may not start yet', (_, 
     );
     await act(async () => void open(result.current));
     expect(env.getUserMedia).toHaveBeenCalledTimes(1);
-    expect(playoutModule.resumeGlobalAudioContext).not.toHaveBeenCalled();
+    expect(env.context.resume).not.toHaveBeenCalled();
     await act(async () => openMicrophone(createMockStream('mic')));
-    expect(playoutModule.resumeGlobalAudioContext).toHaveBeenCalledTimes(1);
+    expect(env.context.resume).toHaveBeenCalledTimes(1);
+    expect(playoutModule.resumeGlobalAudioContext).not.toHaveBeenCalled();
   });
 
   it('reports a microphone that was denied, whose error has the same name', async () => {
@@ -122,12 +123,21 @@ describe.each(Object.entries(OPENINGS))('%s where audio may not start yet', (_, 
     expect(heard).toEqual([['microphoneFailed', 'Permission denied']]);
   });
 
-  it('reports any other failure of the audio context', async () => {
-    const { result, heard } = await mount();
-    playoutModule.resumeGlobalAudioContext.mockRejectedValueOnce(new Error('no audio device'));
+  it('ends the error of the take before it', async () => {
+    const { result, start } = await mount();
+    await act(async () => result.current.requestMicAccess());
+    await start();
+    expect(result.current.error?.name).toBe('NotAllowedError');
     await act(async () => open(result.current));
+    expect(result.current.error).toBeNull();
+  });
+
+  it('leaves a failure of the audio context in `error`; the microphone is open', async () => {
+    const { result } = await mount();
+    env.context.resume.mockRejectedValueOnce(new Error('no audio device'));
+    await act(async () => open(result.current));
+    expect(result.current.stream).not.toBeNull();
     expect(result.current.error?.message).toBe('no audio device');
-    expect(heard).toEqual([['microphoneFailed', 'no audio device']]);
   });
 });
 
