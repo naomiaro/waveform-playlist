@@ -92,6 +92,8 @@ export * from './playback';
 export * from './announcements';
 export * from './needsResume';
 export * from './askToPlay';
+export * from './askToStart';
+export * from './isNewElementAllowed';
 export * from './contextMenuClick';
 export * from './panStage';
 export * from './panLaw';

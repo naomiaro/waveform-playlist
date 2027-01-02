@@ -15,6 +15,21 @@ import type { Arrangement } from './arrangement';
  */
 export interface PlayoutAdapter {
   readonly audioContext: AudioContext;
+  /**
+   * Get ready to play: resume the audio context, load what is needed. Called
+   * before the first play, and before every play whose context does not run.
+   *
+   * Call core's `askToStart()` right before the resume, with nothing awaited
+   * before it: it throws when the browser does not let audio start (no click
+   * yet), where `resume()` stays pending and the play would wait for ever.
+   *
+   * ```ts
+   * async init() {
+   *   askToStart(this.audioContext);
+   *   await this.audioContext.resume();
+   * }
+   * ```
+   */
   init(): Promise<void>;
   /**
    * Copies of the engine's tracks without their view fields (core's

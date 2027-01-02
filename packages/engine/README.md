@@ -513,6 +513,8 @@ The interface an audio backend implements to plug into the engine:
 interface PlayoutAdapter {
   readonly audioContext: AudioContext;
 
+  // Resumes the audio context. Call core's askToStart(audioContext) right before resume():
+  // it throws when the browser does not let audio start, where resume() would stay pending
   init(): Promise<void>;
   // PlayoutTrack (core): a ClipTrack without the view fields of TRACK_VIEW_FIELDS (name,
   // color, height, renderMode, spectrogramConfig, spectrogramColorMap, timebase); a change of those

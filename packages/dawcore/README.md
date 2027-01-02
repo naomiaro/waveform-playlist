@@ -993,6 +993,30 @@ grep -rnE --exclude-dir=node_modules "removeTrack|(connect|disconnect)TrackEffec
 
 **Replace with:** nothing in a page with one of the two adapters.
 
+### `<daw-editor>` reports a play the browser refuses
+
+A play without a click or a key press (`editor.play()` from a timer, or once the page has loaded) waited for the audio context, which the browser leaves pending then: `isStarting` stayed `true`, the button said Pause, nothing was heard, and the first press of it only ended the wait. Now the play ends at once: `daw-stop`, then `daw-error` with `{ operation: 'play', error }`, whose `error.name` is `NotAllowedError`, and the first press plays. It is the adapter that asks the browser: use `@dawcore/transport` or `@waveform-playlist/playout` from the same release.
+
+A play that waited also started by itself once something else let the audio run: `eager-resume`, or a play in another editor on the same audio context. It is over now.
+
+In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, one play is refused that started in 0.0.42: the page resumed the context in a click and suspended it before any audio had run, and plays more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
+
+**Find:** a `play()` that is not called from a click or a key press, `eager-resume` beside one, and an adapter of your own that resumes its context:
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.play\(|eager-resume|\.resume\(\)" .
+```
+
+**Replace with:** for a play without a click, tell the user that a press of Play is needed:
+
+```js
+editor.addEventListener('daw-error', ({ detail }) => {
+  if (detail.operation === 'play' && detail.error.name === 'NotAllowedError') showPressPlayHint();
+});
+```
+
+In an adapter of your own, call core's `askToStart(audioContext)` right before `resume()` in its `init()`, with nothing awaited before it.
+
 ### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
 
 They took it from the `detail.format` of `daw-time-format-change`. The event now only tells them to read the target again. `<daw-editor>` has `timeFormat`, so a page with an editor changes nothing. An element of your own that a `<daw-transport for>` names needs the property as well as the event: without it both show `hh:mm:ss.sss`.

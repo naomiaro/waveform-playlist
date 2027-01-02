@@ -63,6 +63,22 @@ function CustomControls() {
 }
 ```
 
+### A play without a click
+
+A browser starts audio only after a click or a key press in the page, and WebKit only for about 5 seconds after it, until the playlist's audio has run once. A `play()` from an effect or a timer at another time is refused: `isPlaying` stays `false`, the provider calls `onPlayRefused` with an error named `NotAllowedError`, and the next press of Play plays. Nothing starts later by itself. Use the callback to show that a press is needed:
+
+```tsx
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  onPlayRefused={(error) => {
+    if (error.name === 'NotAllowedError') setNeedsPress(true);
+  }}
+>
+```
+
+An adapter of your own has to ask the browser itself: see [When the browser refuses to start the audio](/docs/framework-agnostic/engine#when-the-browser-refuses-to-start-the-audio), also for the few plays that are refused or missed wrongly.
+
 ## Seeking
 
 ### Click-to-Seek

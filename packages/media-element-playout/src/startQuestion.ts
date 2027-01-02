@@ -1,20 +1,9 @@
-import { askToPlay } from '@waveform-playlist/core';
+import { askToPlay, isNewElementAllowed } from '@waveform-playlist/core';
 
 /** Whether the element has found its source: its `loadstart` has come, or is on its way. */
 function hasFoundSource({ networkState }: HTMLMediaElement): boolean {
   // `HTMLMediaElement.NETWORK_IDLE` and `NETWORK_LOADING`.
   return networkState === 1 || networkState === 2;
-}
-
-/** Whether the browser lets a new audio element of this page play now. Nobody hears its events. */
-function isNewElementAllowed(page: Document): boolean {
-  // By its namespace: `createElement` of an SVG or XML page makes no audio element.
-  const element = page.createElementNS('http://www.w3.org/1999/xhtml', 'audio') as HTMLAudioElement;
-  element.play().catch(() => {});
-  // A `play()` that is refused leaves it paused.
-  const isAllowed = !element.paused;
-  element.pause();
-  return isAllowed;
 }
 
 /**

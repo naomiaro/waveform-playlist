@@ -54,7 +54,7 @@ npm install @dawcore/react@next @waveform-playlist/playout@next @waveform-playli
 Without the Tone.js engine (npm then installs neither `@waveform-playlist/playout` nor `tone`):
 
 - MediaElement playout: `npm install @dawcore/react @waveform-playlist/media-element-playout @dnd-kit/react`
-- Your own adapter: `npm install @dawcore/react @waveform-playlist/engine @dnd-kit/react` (`engine` for the `PlayoutAdapter` type), and pass `createAdapter` to the provider
+- Your own adapter: `npm install @dawcore/react @waveform-playlist/core @waveform-playlist/engine @dnd-kit/react` (`engine` for the `PlayoutAdapter` type), and pass `createAdapter` to the provider. Its `init()` calls core's `askToStart(audioContext)` right before it resumes the context ([why](https://naomiaro.github.io/waveform-playlist/docs/framework-agnostic/engine#when-the-browser-refuses-to-start-the-audio))
 
 An engine is imported only by the entries that use it: `@dawcore/react/tone-adapter` (`useToneAdapter`), `/tone` and `/recording` import `@waveform-playlist/playout`, and `@dawcore/react/media-element` imports `@waveform-playlist/media-element-playout`. An entry you do not import never asks a bundler for its engine ([#892](https://github.com/naomiaro/waveform-playlist/issues/892)); `WebAudioProvider` itself loads no engine, so its `createAdapter` prop is required.
 

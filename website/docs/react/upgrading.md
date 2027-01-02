@@ -166,6 +166,54 @@ grep -rnE "addEventListener\(['\"](play|playing|pause|volumechange)['\"]|\.on(pl
 const { isPlaying } = useIsPlaying();
 ```
 
+## `WebAudioProvider` reports a play the browser refuses
+
+**Packages:** `@waveform-playlist/playout`, `@dawcore/transport`, `@waveform-playlist/core`.
+
+`WebAudioProvider` started without a click or a key press (`play()` from an effect or a timer) waited for the audio context, which the browser leaves pending then: the button said Pause, nothing was heard, `onPlayRefused` was not called, and the first press of the button only ended the wait. Both adapters now ask the browser first. Needs `@waveform-playlist/playout` or `@dawcore/transport` from the same release: `@dawcore/react` also accepts an older one, which does not ask.
+
+| `play()` with no user gesture and an audio context that has not run | In v20.0                                         | Now                              |
+| ------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------- |
+| `useIsPlaying().isStarting`                                         | `true`, until something else let the audio start | `false` at once                  |
+| `onPlayRefused`                                                     | not called                                       | an error named `NotAllowedError` |
+| The first press of `PlayPauseButton`                                | ends the wait                                    | plays                            |
+| A click elsewhere in the page that resumes the audio context        | the play that waited starts                      | nothing starts: the play is over |
+
+In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, this refuses one play that started in v20.0: your app resumed the context in a click and suspended it before any audio had run, and starts a play more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
+
+**Find:** a `play()` that is not called from a click or a key press, and adapters of your own (`createAdapter`) that resume their context:
+
+```bash
+grep -rnE "\bplay\(|createAdapter|PlayoutAdapter|\.resume\(\)" src
+```
+
+**Replace with:** for a play without a click, show in `onPlayRefused` that a press of Play is needed:
+
+```tsx
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  onPlayRefused={(error) => {
+    if (error.name === 'NotAllowedError') showPressPlayHint();
+  }}
+>
+```
+
+An app that relied on the first click anywhere to start the play that waited calls `play()` in that click.
+
+In an adapter of your own, ask right before the context is resumed, with nothing awaited before it:
+
+```ts
+import { askToStart } from '@waveform-playlist/core';
+
+async init() {
+  askToStart(this.audioContext);
+  await this.audioContext.resume();
+}
+```
+
+Tests that run one of the two adapters on a stand-in for a suspended `AudioContext`, in a DOM whose `HTMLMediaElement.prototype.play` they replace, have the play refused when the element's `paused` stays `true`: give the stand-in `state: 'running'`, or a `currentTime` above 0.
+
 ## A track removed during a play is heard about 20 ms longer
 
 **Packages:** `@waveform-playlist/playout`.
