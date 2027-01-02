@@ -470,7 +470,7 @@ describe('the engine’s projection: tracks with the current mix', () => {
         engine.setTrackVolume('A', 0.4);
         adapter.reset();
         engine.setTracks([track('A', [], { volume: 1 })]);
-        expect((adapter.rawCalls[0].args[0] as ClipTrack[])[0].volume).toBe(0.4);
+        expect(firstTrackOf(adapter.rawCalls[0]).volume).toBe(0.4);
       });
 
       it('undo of a move and a fader move in one step: the track is sent with the mix from before, and the setter is called', () => {

@@ -237,7 +237,7 @@ describe('setTracks with a transaction open', () => {
 
     arrangement.setTracks([track('C', [clip('c1', 0)])]);
 
-    expect(changes).toEqual([{ type: 'set' }]);
+    expect(changes).toMatchObject([{ type: 'set' }]);
     expect(arrangement.getTracks().map((t) => t.id)).toEqual(['C']);
     expect(arrangement.canUndo).toBe(false);
     // No transaction is left: an edit is an undo step again, and abort has nothing to abort.

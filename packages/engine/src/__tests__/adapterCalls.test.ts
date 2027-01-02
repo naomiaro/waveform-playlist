@@ -97,10 +97,13 @@ describe.each([
     all.flatMap((summary) => oneTrack(summary, all));
 
   describe('track operations', () => {
-    it('setTracks: one setTracks with every track, one emission', () => {
+    it('setTracks: what differs (one setTracks without the track methods), one emission', () => {
       const { adapter, engine, states } = setup({ incremental });
-      engine.setTracks(fixture());
-      expect(adapter.calls).toEqual([setTracksCall([A, B])]);
+      engine.setTracks([
+        track('A', [clip('a1', 48000), clip('a2', 96000)]),
+        track('B', [clip('b1', 0)]),
+      ]);
+      expect(adapter.calls).toEqual(incremental ? [updateTrackCall(A)] : [setTracksCall([A, B])]);
       expect(states).toHaveLength(1);
     });
 
@@ -629,7 +632,7 @@ describe('what the adapter is handed, and when', () => {
   // object, and by the copy equalling the stored track without those fields.
   // (Before: the adapter was given the stored track object itself.)
   it('setTracks sends the stored tracks', () => {
-    const { adapter, engine } = setup();
+    const { adapter, engine } = setup({ incremental: false });
     engine.setTracks(fixture());
     const sent = adapter.rawCalls[0].args[0] as ClipTrack[];
     const stored = engine.getState().tracks;

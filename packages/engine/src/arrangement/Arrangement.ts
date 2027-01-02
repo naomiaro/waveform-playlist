@@ -201,7 +201,8 @@ interface TimeSet {
 
 /** What changed, for a subscriber that has to act on it (the engine's adapter sync). */
 export type ArrangementChange =
-  | { type: 'set' }
+  /** `previous`: the tracks that were replaced. */
+  | { type: 'set'; previous: readonly ArrangementTrack[] }
   | { type: 'add'; trackId: TrackId }
   | { type: 'remove'; trackId: TrackId }
   /**
@@ -778,10 +779,11 @@ export class ArrangementImpl implements Arrangement {
       const before = this._tracks.find((t) => t.id === track.id);
       if (before) this._places.copyTrack(before, track);
     }
+    const previous = this._tracks;
     this._tracks = ingested;
     this._mixer = mixerOf(this._mixer, this._tracks);
     this._tracksVersion++;
-    this._emit({ type: 'set' });
+    this._emit({ type: 'set', previous });
   }
 
   /**

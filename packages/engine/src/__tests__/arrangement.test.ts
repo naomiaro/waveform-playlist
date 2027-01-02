@@ -97,7 +97,7 @@ describe('Arrangement: tracks', () => {
     expect(loaded(arrangement)[0].clips.map((c) => c.startBeat)).toEqual([0, 4]);
     expect(given[0].clips[1].startBeat).toBeUndefined();
     expect(arrangement.tracksVersion).toBe(1);
-    expect(changes).toEqual([{ type: 'set' }]);
+    expect(changes).toMatchObject([{ type: 'set' }]);
   });
 
   it('setTracks keeps a startBeat a clip already has', () => {
