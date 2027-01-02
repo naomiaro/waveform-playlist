@@ -1405,7 +1405,7 @@ describe('ClipPointerHandler: edge scroll and timeline scroll (#1427)', () => {
 
   const frame = () => vi.advanceTimersToNextFrame();
 
-  function setup(initialStart = 0, initialScrollLeft = 0) {
+  function setup(initialStart = 0, initialScrollLeft = 0, scale = 1) {
     scrollLeft = initialScrollLeft;
     const engine = createMockEngine();
     const clip = {
@@ -1473,10 +1473,11 @@ describe('ClipPointerHandler: edge scroll and timeline scroll (#1427)', () => {
         top: AREA_TOP,
         bottom: AREA_TOP + AREA_HEIGHT,
         height: AREA_HEIGHT,
-        left: AREA_LEFT - scrollLeft,
-        right: AREA_LEFT - scrollLeft + CONTENT_WIDTH,
-        width: CONTENT_WIDTH,
+        left: AREA_LEFT - scrollLeft * scale,
+        right: AREA_LEFT + (CONTENT_WIDTH - scrollLeft) * scale,
+        width: CONTENT_WIDTH * scale,
       }) as DOMRect;
+    Object.defineProperty(timeline, 'offsetWidth', { value: CONTENT_WIDTH });
     scrollArea.appendChild(timeline);
 
     const container = document.createElement('div');
@@ -1588,6 +1589,49 @@ describe('ClipPointerHandler: edge scroll and timeline scroll (#1427)', () => {
     handler.onPointerUp(send('pointerup', 0));
     const expectedSeconds = Math.round((20 + 200) * 1024) / 48000;
     expect(engine.moveClip).toHaveBeenCalledWith('clip-1', expectedSeconds);
+  });
+
+  it('a frame in which neither the pointer nor the timeline moved draws nothing', () => {
+    const { host, handler, container, send } = setup();
+    const draws = vi.spyOn(host, '_drawnBox');
+    handler.tryHandle(makeClipEl('clip-1', 'track-1'), send('pointerdown', 300));
+    handler.onPointerMove(send('pointermove', 320));
+    expect(draws).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 5; i++) frame();
+    expect(draws).toHaveBeenCalledTimes(1);
+
+    // A change of the arrangement draws at once, a scroll in the next frame.
+    vi.mocked(host.arrangement.subscribe).mock.calls[0][0]({} as never);
+    expect(draws).toHaveBeenCalledTimes(2);
+    scrollLeft = 7;
+    frame();
+    expect(draws).toHaveBeenCalledTimes(3);
+    expect(parseFloat(container.style.left)).toBe(200 + 20 + 7);
+    frame();
+    expect(draws).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([0.5, 2])('in an editor drawn at a scale of %s', (scale) => {
+    const { engine, handler, container, send } = setup(0, 0, scale);
+    handler.tryHandle(makeClipEl('clip-1', 'track-1'), send('pointerdown', 300));
+    handler.onPointerMove(send('pointermove', 340));
+    expect(parseFloat(container.style.left)).toBe(200 + 40 / scale);
+    // A scroll is counted in the editor's own pixels.
+    scrollLeft = 30;
+    frame();
+    expect(parseFloat(container.style.left)).toBe(200 + 40 / scale + 30);
+    handler.onPointerUp(send('pointerup', 340));
+    const expectedSeconds = Math.round((40 / scale + 30) * 1024) / 48000;
+    expect(engine.moveClip).toHaveBeenCalledWith('clip-1', expectedSeconds);
+  });
+
+  it.each([0.5, 2])('a trim in an editor drawn at a scale of %s', (scale) => {
+    const { engine, handler, send } = setup(0, 0, scale);
+    handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', 'right'), send('pointerdown', 300));
+    handler.onPointerMove(send('pointermove', 340));
+    handler.onPointerUp(send('pointerup', 340));
+    const expectedSeconds = Math.round((40 / scale) * 1024) / 48000;
+    expect(engine.trimClip).toHaveBeenCalledWith('clip-1', 'right', expectedSeconds);
   });
 
   it.each(['left', 'right'] as const)(

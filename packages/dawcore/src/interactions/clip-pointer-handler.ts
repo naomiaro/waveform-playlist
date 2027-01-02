@@ -2,6 +2,7 @@ import {
   clipTimeSeconds,
   clipTimeUnits,
   createEdgeScroll,
+  drawnScaleX,
   isElementShown,
   isLoadingClip,
   isMidiClip,
@@ -160,9 +161,9 @@ export class ClipPointerHandler {
   private _moveSorted: readonly ClipSpan[] = [];
   /** Whether the dragged clip has another box than when the drag started. */
   private _isOutdated: () => boolean = () => false;
-  // The pointer's distance from the drag's start at the last move, and the
-  // function that stops following the arrangement (set while dragging).
-  private _lastDeltaPx = 0;
+  /** How far from its start the drag was drawn last (`_deltaPx`). */
+  private _drawnDeltaPx = 0;
+  /** Stops following the arrangement (set while dragging). */
   private _stopFollowing: (() => void) | null = null;
 
   constructor(host: ClipPointerHost) {
@@ -226,8 +227,8 @@ export class ClipPointerHandler {
   }
   private _committing = false;
 
-  /** Where a drag shows the clip of that id now; null when it is drawn where it is. */
-  trimmedTimes(clipId: ClipId): ClipTimes | null {
+  /** Where a move or a trim shows the clip of that id now; null when it is drawn where it is. */
+  heldTimes(clipId: ClipId): ClipTimes | null {
     return clipId === this._clipId ? this._heldTimes : null;
   }
   private _heldTimes: ClipTimes | null = null;
@@ -285,7 +286,7 @@ export class ClipPointerHandler {
     this._startPx = e.clientX;
     this._startY = e.clientY;
     this._pointerX = e.clientX;
-    this._startTimelineLeft = this._timelineLeft();
+    this._startTimelineLeft = this._timeline()?.getBoundingClientRect().left ?? null;
     this._isDragging = false;
 
     this._cumulativeDelta = 0;
@@ -383,22 +384,20 @@ export class ClipPointerHandler {
     if (!this._isDragging || this._committing) return;
     if (this._mode === 'move') this._readMoveNeighbours();
     else this._clip = this._readClip();
-    this._applyDrag(this._mode === 'move' ? this._moveDeltaPx() : this._lastDeltaPx);
+    this._applyDrag();
   }
 
   /** Processes pointermove events during an active drag. */
   onPointerMove(e: PointerEvent): void {
     if (this._mode === null) return;
 
-    const pointerDeltaPx = e.clientX - this._startPx;
-
     // Activate drag after threshold is exceeded
-    if (!this._isDragging && isPastDragThreshold(pointerDeltaPx)) this._becomeDrag();
+    if (!this._isDragging && isPastDragThreshold(e.clientX - this._startPx)) this._becomeDrag();
 
     if (!this._isDragging) return;
     this._pointerX = e.clientX;
     this._edgeScroll?.move({ x: e.clientX, y: e.clientY });
-    this._applyDrag(this._mode === 'move' ? this._moveDeltaPx() : pointerDeltaPx);
+    this._applyDrag();
   }
 
   /**
@@ -427,18 +426,23 @@ export class ClipPointerHandler {
     this._frame = requestAnimationFrame(this._onFrame);
   }
 
-  /** The timeline's viewport left, or null when not in the shadow DOM (unit tests). */
-  private _timelineLeft(): number | null {
-    const timeline = this._host.shadowRoot?.querySelector('.timeline');
-    return timeline ? timeline.getBoundingClientRect().left : null;
+  /** Null when not in the shadow DOM (unit tests). */
+  private _timeline(): HTMLElement | null {
+    return this._host.shadowRoot?.querySelector<HTMLElement>('.timeline') ?? null;
   }
 
-  /** How far a move drag has carried the clip, in pixels of the timeline: pointer plus scroll. */
-  private _moveDeltaPx(): number {
-    const pointerDelta = this._pointerX - this._startPx;
-    if (this._startTimelineLeft === null) return pointerDelta;
-    const left = this._timelineLeft();
-    return left === null ? pointerDelta : pointerDelta + (this._startTimelineLeft - left);
+  /**
+   * How far the drag goes, in pixels of the timeline: what the pointer moved,
+   * and for a move the way the timeline has been scrolled under it. Both are
+   * measured in the viewport, where a `zoom` or a scale around the editor counts.
+   */
+  private _deltaPx(): number {
+    const timeline = this._timeline();
+    const pointer = this._pointerX - this._startPx;
+    if (!timeline) return pointer;
+    const { left } = timeline.getBoundingClientRect();
+    const scrolled = this._mode === 'move' ? (this._startTimelineLeft ?? left) - left : 0;
+    return (pointer + scrolled) / drawnScaleX(timeline);
   }
 
   private _makeEdgeScroll(pointer: EdgeScrollPointer): EdgeScroll | null {
@@ -469,16 +473,22 @@ export class ClipPointerHandler {
       return;
     }
     this._frame = requestAnimationFrame(this._onFrame);
-    this._applyDrag(this._moveDeltaPx());
+    this._followScroll();
     if (!this._edgeScroll?.step()) return;
     // The ruler and controls follow the scroll event, which comes with the next frame.
     this._host._syncScroll();
-    this._applyDrag(this._moveDeltaPx());
+    this._followScroll();
   };
 
-  /** Draw the drag `totalDeltaPx` from its start, constrained as the release will be. */
-  private _applyDrag(totalDeltaPx: number): void {
-    this._lastDeltaPx = totalDeltaPx;
+  /** Draws the move again when the clip is no longer under the pointer. */
+  private _followScroll(): void {
+    if (this._deltaPx() !== this._drawnDeltaPx) this._applyDrag();
+  }
+
+  /** Draw the drag where the pointer is now, constrained as the release will be. */
+  private _applyDrag(): void {
+    const totalDeltaPx = this._deltaPx();
+    this._drawnDeltaPx = totalDeltaPx;
     const engine = this._host.engine;
     if (!engine) return;
 
@@ -522,14 +532,16 @@ export class ClipPointerHandler {
         const { clipLeft: left, width } = this._host._drawnBox(times);
         this._clipContainer.style.left = left + 'px';
         this._clipContainer.style.width = width + 'px';
+        this._heldTimes = times;
         this._previewFades(times);
-        this._showSpectrograms(times, left, width);
+        this._showSpectrograms(times, width);
         this._previewNotes(times, width);
         // Without cached peaks the waveforms are shifted, and stay where they are.
         const shift = this._updateWaveformPeaks(times) ? 0 : this._originalLeft - left;
         for (const wf of this._clipContainer.querySelectorAll('daw-waveform')) {
           (wf as HTMLElement).style.left = shift + 'px';
         }
+        this._placeDrawings(left, left + shift);
       }
     }
   }
@@ -547,7 +559,7 @@ export class ClipPointerHandler {
     try {
       if (this._isDragging && this._mode === 'move') {
         // A scroll since the last frame.
-        this._applyDrag(this._moveDeltaPx());
+        this._followScroll();
       }
       if (!this._isDragging || this._cumulativeDelta === 0) {
         // Restore original CSS if the drag didn't produce a delta
@@ -682,11 +694,25 @@ export class ClipPointerHandler {
     const { clipLeft: left, width } = this._host._drawnBox(moved);
     this._clipContainer.style.left = left + 'px';
     this._clipContainer.style.width = width + 'px';
+    this._heldTimes = moved;
     this._previewFades(moved);
+    this._placeDrawings(left);
     if (!isMidiClip(clip) && !this._host._hasTempoSegments) return;
     this._previewNotes(moved, width);
     this._updateWaveformPeaks(moved);
-    this._showSpectrograms(moved, left, width);
+    this._showSpectrograms(moved, width);
+  }
+
+  /**
+   * Tells the drawings in the clip's box where on the timeline they are (`originX`):
+   * each draws only the part of it that is near the view.
+   */
+  private _placeDrawings(left: number, waveformLeft = left): void {
+    const box = this._clipContainer;
+    if (!box) return;
+    for (const el of box.querySelectorAll('daw-waveform')) el.originX = waveformLeft;
+    for (const el of box.querySelectorAll('daw-piano-roll')) el.originX = left;
+    for (const el of box.querySelectorAll('daw-spectrogram')) el.originX = left;
   }
 
   /** Re-extract peaks from cache and set on waveform elements during trim drag.
@@ -719,13 +745,11 @@ export class ClipPointerHandler {
 
   /** Give the spectrograms in the clip's box the part the trim shows: each draws it
    *  anew, and keeps the picture it has in its place until then. */
-  private _showSpectrograms(times: ClipTimes, left: number, width: number): void {
-    this._heldTimes = times;
+  private _showSpectrograms(times: ClipTimes, width: number): void {
     const segments = this._host._secondsSegments(times);
     for (const el of this._clipContainer?.querySelectorAll('daw-spectrogram') ?? []) {
       el.style.width = width + 'px';
       el.length = width;
-      el.originX = left;
       el.clipOffsetSeconds = times.offset;
       el.segments = segments;
     }
@@ -742,9 +766,10 @@ export class ClipPointerHandler {
       this._clipContainer.style.width = this._originalWidth + 'px';
       restoreClipFades(this._clipContainer);
       if (this._heldTimes) {
-        this._showSpectrograms(this._originalTimes, this._originalLeft, this._originalWidth);
+        this._showSpectrograms(this._originalTimes, this._originalWidth);
         this._heldTimes = null;
       }
+      this._placeDrawings(this._originalLeft);
       this._previewNotes(this._originalTimes, this._originalWidth);
       // Restore waveform positions (shifted during left trim preview)
       const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
@@ -786,7 +811,7 @@ export class ClipPointerHandler {
     this._isOutdated = () => false;
     this._heldTimes = null;
     this._moveSorted = [];
-    this._lastDeltaPx = 0;
+    this._drawnDeltaPx = 0;
     this._stopFollowing?.();
     this._stopFollowing = null;
   }
