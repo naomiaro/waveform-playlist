@@ -192,11 +192,18 @@ describe('setTracks() during a play', () => {
     play();
     goTo(0.4);
     // As a browser does for a value that is not a finite number.
-    const refusal = vi.spyOn(TrackNode.prototype, 'setPan').mockImplementationOnce(() => {
-      throw new TypeError('not finite');
+    const setPan = vi.spyOn(TrackNode.prototype, 'setPan').mockImplementation(function (
+      this: TrackNode
+    ) {
+      if (this.id === 'track 1') throw new TypeError('not finite');
     });
+    const connected = vi.spyOn(TrackNode.prototype, 'connectOutput');
     expect(() => transport.setTracks(tracksWithClip())).toThrow('not finite');
-    refusal.mockRestore();
+    const [refusedAt, left] = [setPan.mock.calls.length, connected.mock.calls.length];
+    setPan.mockRestore();
+    connected.mockRestore();
+    // The track before the refused one was built, and is not left in the graph.
+    expect([refusedAt, left]).toEqual([2, 0]);
     expect(played).toHaveLength(TRACKS);
     expect(played.every((sound) => sound.isConnected())).toBe(true);
     goTo(0.6);
@@ -346,6 +353,17 @@ describe('a loop changed while a wrap is scheduled and not heard yet', () => {
     expect(clicks(played)).toEqual([0, 0.4].map((time) => expect.closeTo(time, 6)));
   });
 
+  it('its end brought to a click that is scheduled: that one is heard once', () => {
+    const { transport, played, goTo, play } = playing();
+    transport.setMetronomeEnabled(true);
+    transport.setLoopSeconds(true, 1, 3);
+    play();
+    goTo(0.35);
+    transport.setLoopSeconds(true, 1, 2);
+    goTo(0.7);
+    expect(clicks(played)).toEqual([0, 0.5].map((time) => expect.closeTo(time, 6)));
+  });
+
   it('with an earlier start: the position follows what is heard after it', () => {
     const { transport, goTo, play } = playing();
     transport.setLoopSeconds(true, 1.5, 2);
@@ -422,5 +440,118 @@ describe('an end set while a wrap is scheduled and not heard yet', () => {
     expect(played).toHaveLength(2 * TRACKS);
     goTo(0.8);
     expectHeard(0, 1, (time) => (time < 0.5 ? 1.5 : 0.5) + time);
+  });
+});
+
+describe('a play with an end, and a loop', () => {
+  /** A clip of 50 ms on every eighth of a second. */
+  const markers = (): ClipTrack => {
+    const [clip] = trackWithClip(0, 1).clips;
+    const clips = Array.from({ length: 40 }, (_, i) => {
+      const start = i / 8;
+      return { ...clip, id: `marker ${i}`, start, offset: start, duration: 0.05 };
+    });
+    return { ...trackWithClip(0, 1), clips } as ClipTrack;
+  };
+  const CLICK = undefined;
+  /** What is heard from `place` on: the clips by their place, the clicks as `CLICK`. */
+  const placesHeard = (played: readonly Played[]) =>
+    played.filter(sounds).map(({ offset }) => offset as number | undefined);
+  const eighths = (from: number, to: number) =>
+    Array.from({ length: (to - from) * 8 }, (_, i) => from + i / 8);
+
+  it.each([
+    ['is switched on around it', null],
+    ['ended before it and is made longer', [0, 1]],
+  ] as const)('when a loop %s, all up to the end is heard once, clicks too', (_, before) => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.setTracks([markers()]);
+    transport.setMetronomeEnabled(true);
+    if (before) transport.setLoopSeconds(true, before[0], before[1]);
+    const onEnded = vi.fn();
+    transport.on('ended', onEnded);
+    transport.play(0, 2);
+    advanceTo(0.5);
+    transport.setLoopSeconds(true, 0, 10);
+    advanceTo(3);
+    const heard = placesHeard(played);
+    expect(heard.filter((place) => place !== CLICK)).toEqual(eighths(0, 2));
+    expect(heard.filter((place) => place === CLICK)).toHaveLength(4);
+    expect(onEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['set before the play', true, 0.4],
+    ['set when all up to there is scheduled', false, 0.4],
+    ['set just before its end', false, 0.49],
+  ])('that end at one place, the loop %s: nothing is started again', (_, isBefore, at) => {
+    const { transport, played, goTo, play, expectHeard } = playing();
+    if (isBefore) transport.setLoopSeconds(true, 1, 2);
+    play(2);
+    goTo(at);
+    if (!isBefore) transport.setLoopSeconds(true, 1, 2);
+    goTo(0.6);
+    expect(played).toHaveLength(TRACKS);
+    expectHeard(0, 0.8, (time) => (time < 0.5 ? 1.5 + time : null));
+  });
+
+  it.each([
+    ['set before the play', true],
+    ['set during it', false],
+  ])('that end at one place, the loop %s: with a later end, or none, it loops', (_, isBefore) => {
+    for (const later of [4, undefined]) {
+      const { transport, goTo, play, expectHeard } = playing();
+      if (isBefore) transport.setLoopSeconds(true, 1, 2);
+      play(2);
+      goTo(0.35);
+      if (!isBefore) transport.setLoopSeconds(true, 1, 2);
+      goTo(0.4);
+      transport.setPlayEnd(later);
+      goTo(1);
+      expectHeard(0, 1, (time) => (time < 0.5 ? 1.5 : 0.5) + time);
+    }
+  });
+
+  it('that end at one place, and a tempo that brings the end of the loop nearer: it loops', () => {
+    const later = { ...trackWithClip(1.95, 1), id: 'later' };
+    const { transport, played, goTo, play, expectHeard } = playing([...tracksWithClip(), later]);
+    transport.setLoopSeconds(true, 1, 2);
+    play(2);
+    goTo(0.35);
+    // The loop is from 0.96 to 1.92 s now, and the play ends after it.
+    transport.setTempo(125);
+    goTo(1);
+    expectHeard(0, 1, (time) => (time < 0.42 ? 1.5 : 0.54) + time);
+    expect(played.filter((sound) => sounds(sound) && sound.offset >= 1.95)).toEqual([]);
+  });
+
+  it('an end set past the loop after the change: the loop goes back', () => {
+    const { transport, goTo, play, expectHeard } = playing();
+    play(1.875);
+    goTo(0.1);
+    transport.setLoopSeconds(true, 1, 2);
+    goTo(0.3);
+    transport.setPlayEnd(4);
+    goTo(0.9);
+    expectHeard(0, 1, (time) => (time < 0.5 ? 1.5 : 0.5) + time);
+  });
+
+  it.each([
+    ['on a tick', 2],
+    ['a little after one', 2.0001],
+    ['a little before one', 1.9999],
+  ])('an end set at the end of the loop, %s, with the wrap scheduled: it ends there', (_, end) => {
+    const { transport, played, goTo, play, expectHeard } = playing();
+    transport.setLoopSeconds(true, 1, end);
+    play();
+    goTo(0.4);
+    expect(played).toHaveLength(2 * TRACKS);
+    const onEnded = vi.fn();
+    transport.on('ended', onEnded);
+    transport.setPlayEnd(end);
+    goTo(0.8);
+    expectHeard(0, 0.499, (time) => 1.5 + time);
+    expectHeard(0.501, 1, () => null);
+    expect(onEnded).toHaveBeenCalledTimes(1);
   });
 });

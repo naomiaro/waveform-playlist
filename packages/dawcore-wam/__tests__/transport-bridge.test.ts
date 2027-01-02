@@ -262,6 +262,19 @@ describe('createWamTransportBridge', () => {
     expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
   });
 
+  it('a position that jumps ahead with no event: tells the plugins again', () => {
+    const transport = makeMockTransport();
+    const node = makeMockNode();
+    createWamTransportBridge(transport, () => [node]);
+    transport._playing = true;
+    transport.emit('play'); // at 10 s
+    transport._seconds = 12;
+    tick(transport);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(2);
+    // bar 7 began at 12 s, which is now
+    expect(lastEvent(node).data.currentBarStarted).toBe(100);
+  });
+
   it('reads the position and the audio clock of one moment', () => {
     const transport = makeMockTransport();
     const node = makeMockNode();

@@ -5,7 +5,9 @@ import { RATE, setUp, trackWithClip, type Played } from './helpers/playing';
 
 /**
  * Edits in any order, at any time, over loops of any length: a handover after
- * the last one, what sounds is what the track holds at the position.
+ * the last one, what sounds is what the track holds at the position. Some of
+ * the plays have an end, which is moved as they go: they end there, and a loop
+ * that ends before it goes on.
  */
 
 const LONG = 100000;
@@ -107,8 +109,17 @@ function playAndEdit(seed: number, isFresh: boolean): number {
     loopEnds = [start, end];
   }
   const from = random() * 3;
-  transport.play(from);
+  const randomEnd = (position: number) => {
+    const kind = random();
+    if (kind < 0.3) return undefined;
+    // The end of the loop, for a play of its range.
+    if (kind < 0.5 && loopEnds[1] > position + 0.005) return loopEnds[1];
+    return position + 0.005 + random();
+  };
+  let playEnd = random() < 0.5 ? undefined : randomEnd(from + 0.1);
+  transport.play(from, playEnd);
   let now = 0;
+  let before = from;
   let editedAt = 0;
   let checks = 0;
   for (let step = 0; step < 60; step++) {
@@ -116,7 +127,17 @@ function playAndEdit(seed: number, isFresh: boolean): number {
     const by = isTick ? 0.025 : random() * 0.012;
     (isTick ? stall : hold)(by);
     now += by;
+    if (!transport.isPlaying()) {
+      expect(before + by, `seed ${seed}, ended at ${now} s`).toBeGreaterThan(playEnd! - EDGE);
+      expect(placesHeard(played, now)).toEqual([]);
+      return checks;
+    }
     const position = transport.getCurrentTime();
+    const [, loopEnd = Infinity] = loopEnds;
+    const isLooping = playEnd === undefined || playEnd > loopEnd + EDGE;
+    if (isLooping && before < loopEnd - EDGE) {
+      expect(position, `seed ${seed}, loop at ${now} s`).toBeLessThan(loopEnd + EDGE);
+    }
     if (random() < 0.45) {
       clips = deliver(randomEdit(random, clips, position, make));
       if (random() < 0.2) transport.setTracks([trackOf(clips)]);
@@ -132,6 +153,13 @@ function playAndEdit(seed: number, isFresh: boolean): number {
       // Close to a wrap all begins again, as far ahead as a play.
       editedAt = now + LEAD;
     }
+    if (random() < 0.06) {
+      playEnd = randomEnd(position);
+      transport.setPlayEnd(playEnd);
+    }
+    before = position;
+    // The play is over, and the next tick says so.
+    if (playEnd !== undefined && position > playEnd - EDGE) continue;
     const edges = [...loopEnds, ...clips.flatMap((c) => [c.start, c.start + c.duration])];
     if (now < LEAD - EDGE) expect([position, placesHeard(played, now)]).toEqual([from, []]);
     if (now < LEAD + EDGE || now - editedAt < HANDOVER) continue;

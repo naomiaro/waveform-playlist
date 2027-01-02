@@ -479,8 +479,10 @@ export class Transport {
       return;
     }
     const isRolling = this._isRolling();
-    // An end in the pass that is heard: the loop does not go back.
-    if (isRolling && end !== undefined && this._wraps.some((wrap) => end <= wrap.end)) {
+    // An end in the pass that is heard: the loop does not go back. In ticks: the
+    // loop's end, in seconds, is that of its tick and not the one it was given.
+    const endTick = end !== undefined ? this.timeToTick(end) : Infinity;
+    if (isRolling && this._wraps.some((wrap) => endTick <= this.timeToTick(wrap.end))) {
       this._undoWraps();
     }
     this._setEndTime(end);
@@ -704,15 +706,16 @@ export class Transport {
    * chain of its own is silent at once, as in `removeTrack()`.
    */
   setTracks(tracks: readonly PlayoutTrack[]): void {
-    // First: a volume or pan the browser refuses throws here, and what plays goes on.
+    // First: a volume or pan the browser refuses throws here, and what plays goes
+    // on. None is connected before all are built, so nothing of them is left.
     const trackNodes = new Map<TrackId, TrackNode>();
     for (const track of tracks) {
       const trackNode = new TrackNode(track.id, this._audioContext, trackPanLaw(track));
       trackNode.setVolume(track.volume);
       trackNode.setPan(track.pan);
-      trackNode.connectOutput(this._masterNode.input);
       trackNodes.set(track.id, trackNode);
     }
+    trackNodes.forEach((trackNode) => trackNode.connectOutput(this._masterNode.input));
 
     const isRolling = this._isRolling();
     // A timer held up for longer than the lookahead leaves the cursor behind
@@ -903,7 +906,9 @@ export class Transport {
     if (!this._isRolling()) return;
     const undoneAt = this._undoWraps();
     const newEnd = this._isLoopEndPassedUnheard() ? this._scheduler.loop : null;
-    const endsAt = newEnd ? this._clock.toAudioTime(this.tickToTime(newEnd.end)) : Infinity;
+    // With all scheduled up to the end and nothing after it, none is stopped there.
+    const isCut = newEnd !== null && this._scheduler.scheduledTo > newEnd.end;
+    const endsAt = isCut ? this._clock.toAudioTime(this.tickToTime(newEnd.end)) : Infinity;
     // Too near for the sources to reach the audio thread in time, or for one
     // that an edit has just replaced: all begin again, together.
     if (Math.min(undoneAt, endsAt) <= clipHandoverTime(this._audioContext)) {
@@ -922,11 +927,12 @@ export class Transport {
     this._scheduler.advance(this._clock.getTime());
   }
 
-  /** The position is before the loop's end and what is scheduled runs past it:
-   *  a loop or tempo change moved the end into that part. */
+  /** The position is before the loop's end and what is scheduled runs to it or
+   *  past it: a loop or tempo change moved the end into that part. Not so when
+   *  the play ends before the loop does: it is still being scheduled. */
   private _isLoopEndPassedUnheard(): boolean {
     const loop = this._scheduler.loop;
-    if (!loop || loop.ahead) return false;
+    if (!loop || this._scheduler.scheduledTo < loop.end) return false;
     return this._position() < this._tempoMap.ticksToSeconds(loop.end);
   }
 

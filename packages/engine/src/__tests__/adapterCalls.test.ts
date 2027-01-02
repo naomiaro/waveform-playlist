@@ -231,7 +231,7 @@ describe.each([
   describe('undo and redo', () => {
     // Rule (#812, immutability): a snapshot is a reference, so a track an undo
     // did not touch is the same object before and after and is NOT sent. Only
-    // the tracks that differ are. (Before: every track, one by one.)
+    // the tracks that differ are.
     it.each([
       ['a move', (engine: EditorEngine) => void engine.moveClip('a1', 1000 / SAMPLE_RATE)],
       ['a trim', (engine: EditorEngine) => engine.trimClip('a1', 'right', -1000 / SAMPLE_RATE)],
@@ -261,7 +261,7 @@ describe.each([
     });
 
     // Rule (#812, immutability): the order of tracks is not audible and no
-    // track object differs, so nothing is sent. (Before: every track.)
+    // track object differs, so nothing is sent.
     it('of a reorderTrack: no adapter call, one emission each way', () => {
       const { adapter, engine, states, summaries } = setup({ incremental });
       engine.reorderTrack('A', 1);
@@ -291,8 +291,8 @@ describe.each([
     });
 
     // Rule (#1436): a track that plays the same gets no call, so the one that
-    // came and the one that went are sent alone. (Before: every track, in one
-    // `setTracks`, which an adapter that cannot do that still gets.)
+    // came and the one that went are sent alone. An adapter
+    // that cannot do that gets every track, in one `setTracks`.
     it('of a transaction that removed one track and added another: those two (same count, other tracks)', () => {
       const { adapter, engine } = setup({ incremental });
       engine.beginTransaction();
@@ -389,7 +389,7 @@ describe.each([
       expect(engine.canUndo).toBe(false);
     });
 
-    // Rule (#812, immutability): only the dragged clip's track is sent back. (Before: every track.)
+    // Rule (#812, immutability): only the dragged clip's track is sent back.
     it('the same drag aborted: the dragged track is sent back, one more emission, no undo step', () => {
       const { adapter, engine, states, startOf } = setup({ incremental });
       engine.beginTransaction();

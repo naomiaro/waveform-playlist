@@ -88,7 +88,8 @@ export class Scheduler<T extends SchedulerEvent> {
   private _loopStart = 0; // integer ticks
   private _loopEnd = 0; // integer ticks
   /** The cursor is at loopEnd and the loop goes on (a tempo change moved it
-   *  there, or a time just before it): the next advance() wraps. */
+   *  there, a time just before it, or a play that ends there): the next
+   *  advance() wraps, unless the play ends there. */
   private _wrapDue = false;
   private _playEnd: number | null = null; // integer ticks; hard end bound (non-loop)
   private _onLoop: SchedulerOptions['onLoop'] | undefined;
@@ -293,6 +294,8 @@ export class Scheduler<T extends SchedulerEvent> {
     if (bound > this._rightEdge) {
       this._generateAndConsume(this._rightEdge, bound);
       this._rightEdge = bound;
+      // The play ends where the loop does: given a later end, it loops.
+      if (bound === this._loopEnd) this._wrapDue = true;
     }
   }
 
