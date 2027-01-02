@@ -97,10 +97,11 @@ function PlaylistWithDrag() {
 - **`useDragSensors()`** — Configures pointer activation. A drag starts past 3 px (`mouseDistance`). Pass `{ touchOptimized: true }` for mobile (250ms touch delay, then the same 3 px). While a trim handle or an annotation's edge is held, the view does not scroll: neither with playback nor at its border. Call the hook below the provider; dnd-kit's own `PointerSensor` does not do this.
 - **`useClipDragHandlers()`** — Returns `onDragStart`, `onDragMove`, `onDragEnd` for clip movement and boundary trimming, on the provider's arrangement (it reads it from context, so the component must be under `WebAudioProvider`; it throws elsewhere). A move is one `arrangement.moveClip()` on drop; a trim is previewed in the view while it is dragged and is one `arrangement.trimClip()` on release, so the tracks change once per drag and not per pointer move. Each is one undo step, and one made while no engine is attached is kept. From a clip drag's start to its release (or the unmount of the component that holds the handlers), `useEditorControls().undo()` / `redo()` and the undo keys do nothing, so a drag in a `DragDropProvider` of your own is covered too. To refuse a drop, do not call `onDragEnd`: the clip stays as it was. To ask first, call it later with the same event: it commits that release, until the next drag is released. The handlers leave the drag of a track alone ([its grip carries it out](#track-reordering-needs-no-wiring-here)).
 - **`onDragMove`** — Pass it on as it is. A MIDI clip keeps its beats, so its length changes where the tempo does, and the view draws its move from this handler. If you wrap it, hand on both arguments, `(event, manager) => onDragMove(event, manager)`: with the event alone the clip is drawn one pointer move behind (the drop is right either way).
-- **`ClipCollisionModifier`** — Prevents clips from overlapping on the same track. Give it the arrangement: it reads the tracks and the tempo at every move, so a clip stops where `arrangement.moveClip()` puts it on the drop. A clip still loading is a neighbour too (where its length is known from a `duration` or peaks, else at its start). The arrangement stays the same object, so a memoised `modifiers` array is not rebuilt on every edit.
+- **`ClipCollisionModifier`** — Prevents clips from overlapping on the same track. Give it the arrangement: it reads the tracks and the tempo at every move, so a clip stops where `arrangement.moveClip()` puts it on the drop, also when the timeline scrolls under the drag. A clip still loading is a neighbour too (where its length is known from a `duration` or peaks, else at its start). The arrangement stays the same object, so a memoised `modifiers` array is not rebuilt on every edit.
 - **Feedback plugin config is per-entity** — the clip components declare their own `@dnd-kit` Feedback settings (no drop animation on clip moves, no Feedback on trim handles) via `useDraggable({ plugins })`, so a plain `DragDropProvider` needs no `plugins` prop for them.
 - **`plugins={withoutAccessibility}`** — leaves out dnd-kit's `Accessibility` plugin, as `ClipInteractionProvider` does. No sensor here drags with the keyboard. The plugin adds instructions for a keyboard drag to the page and announces each drag in English with internal ids; on the clip parts, which write their own role, description and `tabindex`, it still sets `aria-grabbed` and `aria-disabled`. What a user meets instead: the clip is an option of a list, which the [keys of a focused clip](./editing-clips.md#keyboard) edit, and its header and trim handles are for the pointer only.
-- **`RestrictToHorizontalAxis`** — Constrains drag to horizontal movement only.
+- **`RestrictToHorizontalAxis`** — Constrains drag to horizontal movement only. Put it first: the modifiers after it keep the clip in its row when the page scrolls.
+- **A scroll during the drag** — near the left or right edge of the timeline a dragged clip scrolls it, and a wheel works meanwhile. dnd-kit's `event.operation.transform` is how far the clip went on the screen, without the scroll, and in pixels of the screen where a `zoom` or a `transform: scale` draws the editor larger or smaller. `onDragEnd` of `useClipDragHandlers()` counts both: leave the drop to it, do not work one out from `transform.x`.
 
 :::
 
@@ -115,6 +116,9 @@ A snap is one function: it takes an absolute timeline position in samples (of th
 ```tsx
 import type { SnapTo } from '@waveform-playlist/core';
 
+// For no snap: a place that is returned as it is stays where it is
+const noSnap = (samplePosition: number) => samplePosition;
+
 function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
   const arrangement = useArrangement();
   const axis = useTimelineAxis();
@@ -127,17 +131,15 @@ function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
     snapSamplePosition: snap, // Snaps boundary trims to the grid
   });
 
-  // Build modifiers array — snap modifier only when there is a snap
-  const modifiers = useMemo(() => {
-    const mods: Modifiers = [RestrictToHorizontalAxis];
-
-    if (snap) {
-      mods.push(SnapToGridModifier.configure({ snap, axis }));
-    }
-
-    mods.push(ClipCollisionModifier.configure({ arrangement, axis }));
-    return mods;
-  }, [snap, arrangement, axis]);
+  // The same modifiers with and without a snap
+  const modifiers = useMemo<Modifiers>(
+    () => [
+      RestrictToHorizontalAxis,
+      SnapToGridModifier.configure({ snap: snap ?? noSnap, axis }),
+      ClipCollisionModifier.configure({ arrangement, axis }),
+    ],
+    [snap, arrangement, axis]
+  );
 
   return (
     <DragDropProvider
@@ -155,6 +157,8 @@ function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
   );
 }
 ```
+
+Where the snap can be switched on and off, keep `SnapToGridModifier` in the list and give it a function that returns its argument for "off". dnd-kit puts a modifier that is added to the list later at its end, after the collision, and a clip then stops on the grid line nearest to its neighbour: short of it, or drawn over it. A drag also keeps the modifiers it began with. With the list above a snap that changes while a clip is held counts from the next move, as in `<daw-editor>`.
 
 `undefined` means no snap: `'off'`, a value that is not a `SnapTo` (with a warning in development builds), and `'smart'` at a zoom where the ruler draws no step. The function returns whole samples, but on [even bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars), where it returns the line itself. Given a function instead of a value, `useSnapFunction` returns it as it is.
 
@@ -189,11 +193,11 @@ const snap = useMemo(() => {
 The order of modifiers matters:
 
 ```
-[RestrictToHorizontalAxis, SnapToGridModifier?, ClipCollisionModifier]
+[RestrictToHorizontalAxis, SnapToGridModifier, ClipCollisionModifier]
 ```
 
 1. **RestrictToHorizontalAxis** — Applied first (efficient, constrains axis)
-2. **SnapToGridModifier** — Applied second (snaps to grid, if enabled)
+2. **SnapToGridModifier** — Applied second (snaps to grid). Leave it out only in an app that never snaps
 3. **ClipCollisionModifier** — Applied last (validates snapped position against other clips)
 
 ## Two Types of Snapping
@@ -335,10 +339,10 @@ The tracks, the engine and the axis are not options: the hook works on the arran
 
 ### `SnapToGridModifier.configure(options)`
 
-| Option | Type                                 | Description                                                                                                                                                               |
-| ------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `snap` | `(samplePosition: number) => number` | Snaps an absolute timeline position, in samples of the view, and returns the snapped one: the function of `useSnapFunction`, or your own. Keep its identity stable        |
-| `axis` | `TimelineAxis`                       | Where the clips are drawn (`useTimelineAxis()`). The samples of `snap` are at `axis.sampleRate`. Required: without it the clip does not snap, and the modifier warns once |
+| Option | Type                                 | Description                                                                                                                                                                                                     |
+| ------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `snap` | `(samplePosition: number) => number` | Snaps an absolute timeline position, in samples of the view, and returns the snapped one: the function of `useSnapFunction`, or your own. One that returns its argument moves nothing. Keep its identity stable |
+| `axis` | `TimelineAxis`                       | Where the clips are drawn (`useTimelineAxis()`). The samples of `snap` are at `axis.sampleRate`. Required: without it the clip does not snap, and the modifier warns once                                       |
 
 ## See Also
 

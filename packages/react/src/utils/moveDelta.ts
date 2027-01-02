@@ -4,7 +4,7 @@ import { secondsMoved, type TimelineAxis } from '@waveform-playlist/core';
 const WHOLE_SAMPLE_TOLERANCE = 1e-6;
 
 /**
- * The time a dropped clip moves by, from the drag's transform in pixels:
+ * The time a dropped clip moves by, from its way on the timeline in pixels (`timelineWay`):
  * whole samples of the view, as seconds.
  *
  * A pointer moves whole pixels, which are whole samples. A modifier that
@@ -20,10 +20,10 @@ const WHOLE_SAMPLE_TOLERANCE = 1e-6;
  * On even bars a pixel is no number of samples, and the clip goes where it was let go,
  * from its `start` in seconds.
  */
-export function moveDeltaSeconds(transformX: number, axis: TimelineAxis, start: number): number {
-  if (axis.timebase !== 'seconds') return secondsMoved(axis, start, transformX);
+export function moveDeltaSeconds(way: number, axis: TimelineAxis, start: number): number {
+  if (axis.timebase !== 'seconds') return secondsMoved(axis, start, way);
   const { samplesPerPixel, sampleRate } = axis;
-  const samples = transformX * samplesPerPixel;
+  const samples = way * samplesPerPixel;
   const nearest = Math.round(samples);
   if (Math.abs(samples - nearest) <= WHOLE_SAMPLE_TOLERANCE) return nearest / sampleRate;
   return (samples < 0 ? Math.floor(samples) : Math.ceil(samples)) / sampleRate;

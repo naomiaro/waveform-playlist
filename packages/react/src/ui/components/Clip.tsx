@@ -19,8 +19,10 @@ import {
 import { ClipIsOptionContext } from '../contexts/ClipIsOptionContext';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
 import { useProviderGatedDragRefs } from '../hooks/useProviderGatedDragRefs';
+import { useDrawnLeft } from '../hooks/useDrawnLeft';
 import { useFocusKeptThroughDrag } from '../hooks/useFocusKeptThroughDrag';
 import { CLIP_NAME_ATTRIBUTE } from '../utils/clipName';
+import { isDrawnToSize } from '../utils/dragOnTimeline';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
 /** The opacity of a placeholder clip when the theme sets no `placeholderClipOpacity`. */
@@ -42,7 +44,13 @@ function placeholderOpacity(theme: Partial<WaveformTheme> | undefined): number {
 // re-renders it at the new position. Declared on the entity (not the provider)
 // so it works inside ANY DragDropProvider, and because in 0.5 an entity that
 // carries its own Feedback config resets the provider-level Feedback options.
-const CLIP_MOVE_PLUGINS = [Feedback.configure({ dropAnimation: null })];
+//
+// dnd-kit lifts the clip into the top layer, out of a `scale` around the editor, and
+// counts the place of it in pixels of the screen, which a `zoom` multiplies again. So in
+// an editor that the page draws larger or smaller it lifts nothing (`useDrawnLeft`).
+const liftsClip = (source: Parameters<typeof isDrawnToSize>[0]) =>
+  isDrawnToSize(source) ? 'default' : 'none';
+const CLIP_MOVE_PLUGINS = [Feedback.configure({ dropAnimation: null, feedback: liftsClip })];
 // 'none' disables the Feedback plugin: a trim handle, and a clip that draws its
 // own move, are shown where they go by React resizing or placing the clip, not
 // by a CSS translate.
@@ -315,14 +323,21 @@ export const Clip: FunctionComponent<ClipProps> = ({
 
   const ids = clipDraggableIds(trackId, clipId, trackIndex, clipIndex);
 
+  // The same object while nothing in it changes: dnd-kit runs a drag's modifiers again for a
+  // new one, and a changed snap would count before the next move.
+  const moveData = useMemo(
+    () => ({ clipId, trackId, trackIndex, clipIndex, startSample, durationSamples }),
+    [clipId, trackId, trackIndex, clipIndex, startSample, durationSamples]
+  );
   // Main clip draggable (for moving entire clip)
   const {
     ref: clipRef,
     handleRef,
     isDragSource,
+    draggable,
   } = useDraggable({
     id: ids.move,
-    data: { clipId, trackId, trackIndex, clipIndex, startSample, durationSamples },
+    data: moveData,
     disabled: !enableDrag,
     plugins: drawsOwnMove ? NO_FEEDBACK_PLUGINS : CLIP_MOVE_PLUGINS,
   });
@@ -382,6 +397,9 @@ export const Clip: FunctionComponent<ClipProps> = ({
   // The press that moves a clip focuses its box; the drop leaves it there.
   useFocusKeptThroughDrag(containerRef, isDragSource);
 
+  // A clip that draws its own move has its place in `left`.
+  const drawn = useDrawnLeft(left, draggable, isDragSource && !drawsOwnMove);
+
   // Elevate z-index during drag (below controls z-index: 999, above other clips)
   const style = isDragSource ? { zIndex: 100 } : undefined;
 
@@ -390,7 +408,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
       ref={setContainer}
       style={style}
       className={className}
-      $left={left}
+      $left={drawn.left}
       $width={width}
       $backgroundColor={backgroundColor}
       data-clip-container="true"
@@ -417,7 +435,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
           />
         </ClipIsOptionContext>
       )}
-      <ClipViewportOriginProvider originX={left}>
+      <ClipViewportOriginProvider originX={drawn.onTimeline}>
         <ChannelsWrapper $isPlaceholder={isPlaceholder}>
           {children}
           {/* Fade overlays, at the lengths the players play them (core's

@@ -23,6 +23,14 @@ import { moveDeltaSeconds } from '../utils/moveDelta';
 import { drawsOwnMove, viewSample } from '../utils/axisSamples';
 import { trackOfDragData } from '../utils/clipDragData';
 import {
+  constrainAgain,
+  onTimelineScale,
+  onTimelineWay,
+  releasedWay,
+  timelineWay,
+  type TimelineDrag,
+} from '../ui/utils/dragOnTimeline';
+import {
   useArrangement,
   useDragGuardOptional,
   useTimelineAxis,
@@ -64,8 +72,10 @@ interface MoveDrag {
   clipId: ClipId;
   /** The last preview; `null`: none was published. */
   previewed: TrimPreview | null;
-  /** The clip's way (px) at the last preview: a change under the drag draws it anew from it. */
-  transformX: number;
+  /** The drag as dnd-kit has it now; none for an event that was made up. */
+  drag: TimelineDrag | undefined;
+  /** The clip's way (px of the timeline) at the last preview. */
+  way: number;
 }
 
 /** Whether two previews draw the same: the same times of the same clip. */
@@ -77,7 +87,7 @@ const isSamePreview = (a: TrimPreview | null, b: TrimPreview): boolean =>
 
 /** What dnd-kit passes its handlers beside the event: the drag as it is, not a snapshot. */
 interface DragSource {
-  readonly dragOperation: { readonly transform: { readonly x: number } };
+  readonly dragOperation: TimelineDrag;
 }
 
 /**
@@ -231,7 +241,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
   const trimDragRef = React.useRef<TrimDrag | null>(null);
   // The delta (seconds) of the last published preview: what the release sends.
   const lastBoundaryDeltaRef = React.useRef(0);
-  // The pointer's distance (px) from where the trim started, at the last
+  // The pointer's distance (px of the timeline) from where the trim started, at the last
   // move: a change of the tracks under the drag recomputes the preview from
   // it, so the release commits what is shown without another move (#859).
   const lastPixelDeltaRef = React.useRef<number | null>(null);
@@ -281,6 +291,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
     )
   );
   const commitOfRef = React.useRef<(event: DragEndEvent) => () => void>(() => () => {});
+  const previewMoveRef = React.useRef<(drag: MoveDrag, way: number) => void>(() => {});
 
   const onDragStart = React.useCallback(
     (event: DragStartEvent) => {
@@ -304,12 +315,11 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       if (!track) return;
       // A move needs nothing else until the drop.
       if (!data.boundary) {
-        moveDragRef.current = {
-          trackId: track.id,
-          clipId: data.clipId,
-          previewed: null,
-          transformX: 0,
-        };
+        const drag = event.operation.source?.manager?.dragOperation;
+        const move = { trackId: track.id, clipId: data.clipId, previewed: null, drag, way: 0 };
+        moveDragRef.current = move;
+        // A scroll takes the clip on with no pointer move. Until the end of this drag.
+        if (drag) onTimelineWay(drag, () => previewMoveRef.current(move, timelineWay(drag)));
         return;
       }
 
@@ -383,9 +393,9 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
     [axis, arrangement, preview]
   );
 
-  /** Publish where a clip that is drawn on its way (`drawsOwnMove`) would be dropped from `transformX` px. */
+  /** Publish where a clip that is drawn on its way (`drawsOwnMove`) would be dropped, `way` px from its place. */
   const previewMove = React.useCallback(
-    (drag: MoveDrag, transformX: number) => {
+    (drag: MoveDrag, way: number) => {
       // The drag can have ended since the pointer moved.
       if (!preview || moveDragRef.current !== drag) return;
       const track = arrangement.getTracks().find((t) => t.id === drag.trackId);
@@ -394,11 +404,11 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       const tempo = songTempoOf(arrangement);
       const spans = trackClipSpans(track.clips);
       // What `moveClip` will apply on release, also without the collision modifier.
-      const asked = moveDeltaSeconds(transformX, axis, clip.start);
+      const asked = moveDeltaSeconds(way, axis, clip.start);
       const delta = constrainClipDrag(clip, asked, spans, spans.indexOf(clip), tempo);
       const { trackId, clipId } = drag;
       const next = { trackId, clipId, ...timesAfterMove(clip, delta, tempo) };
-      drag.transformX = transformX;
+      drag.way = way;
       if (isSamePreview(drag.previewed, next)) return;
       drag.previewed = next;
       preview.publish(next);
@@ -406,16 +416,21 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
     [arrangement, preview, axis]
   );
 
-  // Audio that arrives, another tempo, or any other change under an open trim or
-  // the move of a clip that is drawn on its way can change where it ends: the preview follows at once,
-  // not at the next move.
+  React.useLayoutEffect(() => {
+    previewMoveRef.current = previewMove;
+  }, [previewMove]);
+
+  // Audio that arrives, another tempo, an edited neighbour: any change under an open trim
+  // or move can change where it ends. What is drawn follows at once, not at the next move.
   React.useEffect(
     () =>
       arrangement.subscribe(() => {
         const pixelDelta = lastPixelDeltaRef.current;
         if (trimDragRef.current && pixelDelta !== null) previewTrim(pixelDelta);
         const move = moveDragRef.current;
-        if (move?.previewed) previewMove(move, move.transformX);
+        if (!move) return;
+        constrainAgain(move.drag?.source);
+        if (move.previewed) previewMove(move, move.drag ? timelineWay(move.drag) : move.way);
       }),
     [arrangement, previewTrim, previewMove]
   );
@@ -429,10 +444,10 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
         // place in a microtask it queues after this event, so look in the one after.
         if (manager) {
           queueMicrotask(() =>
-            queueMicrotask(() => previewMove(move, manager.dragOperation.transform.x))
+            queueMicrotask(() => previewMove(move, timelineWay(manager.dragOperation)))
           );
         } else {
-          previewMove(move, event.operation.transform.x);
+          previewMove(move, timelineWay(event.operation));
         }
         return;
       }
@@ -441,7 +456,8 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       // in a microtask), so the snapshot's position.current is stale. Use event.to
       // (the pointer's current coordinates from the sensor) for the correct position.
       const currentX = event.to?.x ?? event.operation.position.current.x;
-      previewTrim(currentX - event.operation.position.initial.x);
+      const { position, source } = event.operation;
+      previewTrim((currentX - position.initial.x) / onTimelineScale(source));
     },
     [previewTrim, previewMove]
   );
@@ -492,9 +508,9 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
           : trackOfDragData(tracks, data);
         return { track, clip: track && loadedClipsOf(track).find((c) => c.id === clipId) };
       };
-      // transform.x is modifier-constrained, cached as a plain object in the snapshot.
+      // Where the modifiers held it, with the scroll under it.
       const start = find().clip?.start ?? 0;
-      const moveDelta = moveDeltaSeconds(event.operation.transform.x, axis, start);
+      const moveDelta = moveDeltaSeconds(releasedWay(event.operation), axis, start);
       return () => {
         const { track, clip } = find();
         if (!track) {

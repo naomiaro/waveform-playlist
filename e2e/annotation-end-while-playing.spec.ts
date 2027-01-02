@@ -68,7 +68,30 @@ async function holdKey(page: Page, key: string): Promise<void> {
   await page.keyboard.up(key);
 }
 
-const now = (page: Page) => page.evaluate(() => performance.now());
+interface Shown {
+  at: number;
+  seconds: number;
+}
+
+/** Records the time the React page shows, once a frame: what is heard then. A wait of the
+ *  test's sees the end of a play up to half a second late, on a busy machine later still. */
+async function followPosition(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const shown: Shown[] = [];
+    (window as unknown as { shown: Shown[] }).shown = shown;
+    const readout = document.querySelector('[aria-label="Audio position"]')!;
+    const read = () => {
+      const [hours, minutes, seconds] = readout.textContent!.split(':').map(Number);
+      shown.push({ at: performance.now(), seconds: hours * 3600 + minutes * 60 + seconds });
+      requestAnimationFrame(read);
+    };
+    read();
+  });
+}
+
+const positions = (page: Page) =>
+  page.evaluate(() => (window as unknown as { shown: Shown[] }).shown);
+const latest = (shown: Shown[]) => Math.max(...shown.map(({ seconds }) => seconds));
 
 /** Presses the handle, moves it by `px`, and returns with the button down. */
 async function dragBy(page: Page, handle: Locator, px: number): Promise<void> {
@@ -101,20 +124,20 @@ test.describe(
 
       const pause = page.getByRole('button', { name: 'Pause', exact: true });
       const play = page.getByRole('button', { name: 'Play', exact: true });
+      await followPosition(page);
       await page.getByText('0:09.240 - 0:11.920').click();
       await expect(pause).toBeVisible();
-      const startedAt = await now(page);
       await dragBy(page, handle, perSecond * 1.5);
       await page.mouse.up();
-      expect((await now(page)) - startedAt).toBeLessThan(2400);
+      expect(latest(await positions(page))).toBeLessThan(11.92);
 
       await expect(play).toBeVisible({ timeout: 10000 });
-      const stoppedAt = await now(page);
-      const played = (stoppedAt - startedAt) / 1000;
-      expect(played).toBeGreaterThan(3.8); // 2.68 s, and the 1.5 s dragged
-      expect(played).toBeLessThan(5);
-      // Heard after the old end, which was 2.68 s in.
-      expect(await loudest(page, startedAt + 3000, stoppedAt - 100)).toBeGreaterThan(0.01);
+      // To the new end, 13.42, and no farther: the old one was 11.92.
+      const shown = await positions(page);
+      expect(latest(shown)).toBeGreaterThan(13);
+      expect(latest(shown)).toBeLessThan(13.7);
+      const late = shown.filter(({ seconds }) => seconds > 12.2);
+      expect(await loudest(page, late[0].at, late[late.length - 1].at)).toBeGreaterThan(0.01);
     });
 
     test('by a held key: no source is started again', async ({ page, baseURL }) => {

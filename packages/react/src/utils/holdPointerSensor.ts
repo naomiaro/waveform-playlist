@@ -2,6 +2,8 @@ import { configurator } from '@dnd-kit/abstract';
 import { PointerActivationConstraints, PointerSensor, type Draggable } from '@dnd-kit/dom';
 import { getEventCoordinates, getFrameTransform } from '@dnd-kit/dom/utilities';
 import { movesHeldItem } from '@waveform-playlist/core';
+import { rowPlace } from '../ui/utils/dragOnTimeline';
+import { isEdge } from './heldEdge';
 import { pointerEventLike } from './pointerEventLike';
 import { viewOfPress } from './viewOfPress';
 
@@ -54,7 +56,26 @@ export class HoldPointerSensor extends PointerSensor {
     const waits = constraints?.some((c) => c instanceof PointerActivationConstraints.Delay);
     this.held = waits ? { pointerId, press: { x, y }, hold: { x, y } } : null;
     this.followRelease(press, source);
+    this.pressedRow = rowPlace(source);
     return constraints;
+  }
+
+  /** Where the row of what is pressed was at the press. */
+  private pressedRow: ReturnType<typeof rowPlace> = null;
+
+  /**
+   * The timeline can scroll between the press and the start of the drag (playback, while
+   * a finger holds): the clip is then dragged by the point that was pressed, which is
+   * somewhere else on the screen by now. An edge counts the pointer's own way only.
+   */
+  protected handleStart(source: Draggable, event: PointerEvent): void {
+    const { pressedRow, initialCoordinates } = this;
+    const row = isAlongTimeline(source.data) && !isEdge(source.data) ? rowPlace(source) : null;
+    if (pressedRow && row && initialCoordinates) {
+      const { x, y } = initialCoordinates;
+      this.initialCoordinates = { x: x + row.x - pressedRow.x, y };
+    }
+    super.handleStart(source, event);
   }
 
   protected handlePointerMove(event: PointerEvent, source: Draggable): void {
