@@ -1,3 +1,4 @@
+import { audioElementOf, mayElementPlay } from './audioElementOf';
 import { isNewElementAllowed } from './isNewElementAllowed';
 import { needsResume } from './needsResume';
 
@@ -28,6 +29,24 @@ function isNotOfThisPage(context: StartableContext): boolean {
   return typeof AudioContext === 'undefined' || !(context instanceof AudioContext);
 }
 
+/**
+ * Whether an element that plays a stream may play. In WebKit it may, as a context
+ * may, while the page captures the microphone, and an empty element may not.
+ */
+function isStreamAllowed(page: Document): boolean {
+  try {
+    const element = audioElementOf(page);
+    element.srcObject = new MediaStream();
+    const isAllowed = mayElementPlay(element);
+    // Or it waits for data for ever, and in Chromium the page's `load` event for it.
+    element.srcObject = null;
+    return isAllowed;
+  } catch {
+    // No `MediaStream`, or none that can be made empty: the other answer stands.
+    return false;
+  }
+}
+
 function mayStart(context: StartableContext): boolean {
   if (!needsResume(context)) return true;
   // One that has run may always run again. Only the context knows that: in
@@ -39,7 +58,7 @@ function mayStart(context: StartableContext): boolean {
   // nothing of another's. An offline context needs no click.
   if (isNotOfThisPage(context)) return true;
   if (typeof document === 'undefined') return true;
-  return isNewElementAllowed(document);
+  return isNewElementAllowed(document) || isStreamAllowed(document);
 }
 
 /**
@@ -61,6 +80,13 @@ function mayStart(context: StartableContext): boolean {
  * It returns when the context may start, runs already, is closed, or cannot be
  * asked about (one of another window, an offline one, no document). Give it the
  * browser's own context where a library wraps it. It changes nothing on it.
+ *
+ * In WebKit a context may start without a click while the page captures the
+ * microphone, and it returns then. There it also returns for some that may not
+ * start, and those wait as they would without it: a play by Escape, one in a
+ * frame from another site by a message at the moment of a click outside, and,
+ * more than about 5 seconds after the last click, one while another element or
+ * context of the page sounds or the captured track is disabled.
  *
  * Refused although it could start, in WebKit, and in Chromium started with
  * `--autoplay-policy=user-gesture-required`: a context that a click resumed and

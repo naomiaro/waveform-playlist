@@ -1,3 +1,5 @@
+import { audioElementOf, mayElementPlay } from './audioElementOf';
+
 /**
  * Whether the browser lets a new audio element of this page play now, with its
  * sound on. Nobody hears the element or its events, and it is let go of.
@@ -11,14 +13,5 @@
  * popup, not for the page that opened it.
  */
 export function isNewElementAllowed(page: Document): boolean {
-  // By its namespace: `createElement` of an SVG or XML page makes no audio element.
-  const element = page.createElementNS('http://www.w3.org/1999/xhtml', 'audio') as HTMLAudioElement;
-  const started = element.play() as Promise<void> | undefined;
-  // No promise: a document that plays nothing (jsdom) has no rule about it either.
-  if (!started) return true;
-  started.catch(() => {});
-  // A `play()` that is refused leaves it paused.
-  const isAllowed = !element.paused;
-  element.pause();
-  return isAllowed;
+  return mayElementPlay(audioElementOf(page));
 }

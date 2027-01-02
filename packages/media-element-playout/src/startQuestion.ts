@@ -1,9 +1,19 @@
-import { askToPlay, isNewElementAllowed } from '@waveform-playlist/core';
+import { askToPlay, askToStart, isNewElementAllowed } from '@waveform-playlist/core';
 
 /** Whether the element has found its source: its `loadstart` has come, or is on its way. */
 function hasFoundSource({ networkState }: HTMLMediaElement): boolean {
   // `HTMLMediaElement.NETWORK_IDLE` and `NETWORK_LOADING`.
   return networkState === 1 || networkState === 2;
+}
+
+/** Whether the browser lets the context start (or cannot be asked about it). */
+function mayStart(context: AudioContext): boolean {
+  try {
+    askToStart(context);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -16,6 +26,11 @@ function hasFoundSource({ networkState }: HTMLMediaElement): boolean {
  * asked (core's `askToPlay`), for it may play when a click has played it before
  * (WebKit). Only then does it send a `play` and a `pause`; a refused `play()`
  * sends nothing.
+ *
+ * A silent element (muted, or at volume 0) may play without a click, so the
+ * context it waits for decides, which may start where no element with its sound
+ * on may: one that has run before, or any while the page captures the
+ * microphone (WebKit).
  *
  * The two come as tasks. An element's `play` and `pause` alternate, so the
  * first pair to come can stand for the question's: what is left is what would
@@ -34,12 +49,14 @@ export class StartQuestion {
   constructor(private readonly _element: HTMLMediaElement) {}
 
   /**
-   * For a paused element. Rejects with what its `play()` was refused with: the
-   * autoplay policy, or a source that has failed (Firefox says that first).
+   * For a paused element, whose start waits for this context. Rejects with what
+   * its `play()` was refused with: the autoplay policy, or a source that has
+   * failed (Firefox says that first).
    */
-  async ask(): Promise<void> {
-    if (isNewElementAllowed(this._element.ownerDocument)) return;
+  async ask(context: AudioContext): Promise<void> {
     const element = this._element;
+    if (isNewElementAllowed(element.ownerDocument)) return;
+    if ((element.muted || element.volume === 0) && mayStart(context)) return;
     let refused: Promise<void> | undefined;
     const asked = askToPlay({
       get muted() {

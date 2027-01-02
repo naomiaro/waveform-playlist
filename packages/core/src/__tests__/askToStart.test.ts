@@ -22,27 +22,49 @@ class PopupContext {
   }
 }
 
-/** The page: whether a new audio element may play, and what Firefox answers for a context. */
+/** The browser's `MediaStream`. */
+class EmptyStream {}
+
+/**
+ * The page: whether a new audio element may play, whether one with a stream may
+ * (not given: the browser has no `MediaStream`), and what Firefox answers for a context.
+ */
 function pageOf({
   isElementAllowed = false,
+  isStreamAllowed,
   policy,
-}: { isElementAllowed?: boolean; policy?: (context: unknown) => unknown } = {}) {
-  const element = {
-    paused: true,
-    play() {
-      element.paused = !isElementAllowed;
-      return isElementAllowed ? Promise.resolve() : Promise.reject(new Error('refused'));
-    },
-    pause() {
-      element.paused = true;
-    },
-  };
-  const createElementNS = vi.fn(() => element);
+}: {
+  isElementAllowed?: boolean;
+  isStreamAllowed?: boolean;
+  policy?: (context: unknown) => unknown;
+} = {}) {
+  const asked: { paused: boolean; srcObject: unknown }[] = [];
+  /** What each of them had to play when it was asked. */
+  const given: unknown[] = [];
+  const createElementNS = vi.fn(() => {
+    const element = {
+      paused: true,
+      srcObject: null as unknown,
+      play() {
+        given.push(element.srcObject);
+        const isAllowed =
+          element.srcObject instanceof EmptyStream ? isStreamAllowed : isElementAllowed;
+        element.paused = !isAllowed;
+        return isAllowed ? Promise.resolve() : Promise.reject(new Error('refused'));
+      },
+      pause() {
+        element.paused = true;
+      },
+    };
+    asked.push(element);
+    return element;
+  });
   const getAutoplayPolicy = policy && vi.fn(policy);
   vi.stubGlobal('document', { createElementNS });
   vi.stubGlobal('navigator', getAutoplayPolicy ? { getAutoplayPolicy } : {});
   vi.stubGlobal('AudioContext', PageContext);
-  return { createElementNS, getAutoplayPolicy };
+  vi.stubGlobal('MediaStream', isStreamAllowed === undefined ? undefined : EmptyStream);
+  return { asked, given, createElementNS, getAutoplayPolicy };
 }
 
 const refusal = (context: AudioContext): unknown => {
@@ -117,6 +139,56 @@ describe('what it does not ask about', () => {
     pageOf();
     vi.stubGlobal('document', undefined);
     expect(refusal(suspended())).toBeNull();
+  });
+});
+
+// WebKit: while the page captures the microphone, a context starts without a
+// click, and of the elements only one that plays a stream does.
+describe('the element with a stream', () => {
+  it('may play where the empty one may not: the context may start', () => {
+    const { asked, given } = pageOf({ isStreamAllowed: true });
+    expect(refusal(suspended())).toBeNull();
+    expect(given).toEqual([null, expect.any(EmptyStream)]);
+    expect(asked.every(({ paused }) => paused)).toBe(true);
+  });
+
+  // Chromium: an element that waits for the first data of a stream holds up the
+  // `load` event of its page, and an empty stream never has any.
+  it.each([true, false])('does not keep the stream (allowed: %s)', (isStreamAllowed) => {
+    const { asked } = pageOf({ isStreamAllowed });
+    refusal(suspended());
+    expect(asked.map(({ srcObject }) => srcObject)).toEqual([null, null]);
+  });
+
+  it('is refused too: the context may not start', () => {
+    const { asked } = pageOf({ isStreamAllowed: false });
+    expect(refusal(suspended())).toMatchObject({ name: 'NotAllowedError' });
+    expect(asked).toHaveLength(2);
+  });
+
+  it('is not asked where the empty one may play', () => {
+    const { given } = pageOf({ isElementAllowed: true, isStreamAllowed: false });
+    expect(refusal(suspended())).toBeNull();
+    expect(given).toEqual([null]);
+  });
+
+  it("is not asked where Firefox's own answer is no", () => {
+    const { asked } = pageOf({ isStreamAllowed: true, policy: () => 'disallowed' });
+    expect(refusal(suspended())).toMatchObject({ name: 'NotAllowedError' });
+    expect(asked).toEqual([]);
+  });
+
+  it('cannot be made: the answer of the empty one stands', () => {
+    pageOf({ isStreamAllowed: true });
+    vi.stubGlobal(
+      'MediaStream',
+      class {
+        constructor() {
+          throw new TypeError('Illegal constructor');
+        }
+      }
+    );
+    expect(refusal(suspended())).toMatchObject({ name: 'NotAllowedError' });
   });
 });
 
