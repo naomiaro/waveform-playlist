@@ -422,4 +422,24 @@ describe('generic panel reopen (audit wave 3)', () => {
     const params = createParameterPanel.mock.calls[1][0] as Array<{ id: string; value: number }>;
     expect(params.find((p) => p.id === 'gain')?.value).toBe(0.25);
   });
+
+  it('passes the current values of a WAM plugin to the reopened panel', async () => {
+    plugin = makeMockPlugin({ withGui: false });
+    const getParameterValues = vi.fn().mockResolvedValue({
+      cutoff: { id: 'cutoff', value: 400, normalized: false },
+    });
+    Object.assign(plugin.audioNode, { getParameterValues });
+    createWamInstance.mockReset().mockResolvedValue(plugin);
+    const id = await editor.addWamPlugin(PLUGIN_URL);
+
+    await editor.openEffectGui(id, container);
+    editor.closeEffectGui(id);
+    await editor.openEffectGui(id, container);
+
+    const node = createWamParameterPanel.mock.calls[1][0];
+    await expect(node.getParameterValues(false)).resolves.toMatchObject({
+      cutoff: { value: 400 },
+    });
+    expect(getParameterValues).toHaveBeenCalledWith(false);
+  });
 });

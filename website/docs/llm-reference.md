@@ -2827,6 +2827,8 @@ interface NativeEffectInstance {
   destroyGui?: (gui: HTMLElement) => void;
   /** Parameter metadata for the generic fallback panel (WAM getParameterInfo). */
   getParameterInfo?: () => Promise<unknown>;
+  /** Current parameter values for the same panel (WAM getParameterValues). */
+  getParameterValues?: (normalized?: boolean) => Promise<unknown>;
 }
 
 /** A registered effect type. `create` must work on any BaseAudioContext so
