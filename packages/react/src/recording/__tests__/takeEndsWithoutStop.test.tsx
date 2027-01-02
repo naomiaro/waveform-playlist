@@ -606,9 +606,6 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
     const { result, hide, show } = renderHookInActivity(() =>
       useIntegratedRecording(arrangement, 'track-1')
     );
-    // The stream is granted, and the resume after it fails: the next start
-    // resumes the context itself, and waits there.
-    playoutModule.resumeGlobalAudioContext.mockRejectedValueOnce(new Error('not allowed'));
     await act(async () => {
       await result.current.requestMicAccess();
     });
@@ -652,7 +649,6 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
     const { result, hide, show } = renderHookInActivity(() =>
       useIntegratedRecording(arrangement, 'track-1')
     );
-    playoutModule.resumeGlobalAudioContext.mockRejectedValueOnce(new Error('not allowed'));
     await act(async () => {
       await result.current.requestMicAccess();
     });
@@ -691,7 +687,6 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
   const parkStartAcrossHide = async (useTrackId: () => string) => {
     const arrangement = arrangementOf('track-1', 'track-2');
     const view = renderHookInActivity(() => useIntegratedRecording(arrangement, useTrackId()));
-    playoutModule.resumeGlobalAudioContext.mockRejectedValueOnce(new Error('not allowed'));
     await act(async () => {
       await view.result.current.requestMicAccess();
     });
@@ -781,10 +776,6 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
       );
       let release!: () => void;
       const held = () => new Promise<void>((resolve) => (release = resolve));
-      if (parkedIn === 'the audio context resume') {
-        // The resume after the grant fails, so the start resumes it, and waits.
-        playoutModule.resumeGlobalAudioContext.mockRejectedValueOnce(new Error('not allowed'));
-      }
       await act(async () => {
         await result.current.requestMicAccess();
       });
@@ -850,7 +841,7 @@ describe('useIntegratedRecording: the microphone changes while a start is waitin
       () => new Promise<void>((resolve) => (release = resolve))
     );
     let starting!: Promise<boolean>;
-    act(() => {
+    await act(async () => {
       starting = view.result.current.startRecording();
     });
     return { ...view, opened, starting, release: () => release() };

@@ -106,6 +106,9 @@ export function useMicrophoneLevel(
 
       const context = getGlobalContext();
       if (needsResume(context)) {
+        // Not asked first whether it may start (core's `askToStart`): nobody
+        // waits for a meter, and where it may not this goes on once anything
+        // else has resumed the context. A refusal would end the meter.
         await context.resume();
       }
       if (!isMounted) return;

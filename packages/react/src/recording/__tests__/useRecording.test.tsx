@@ -19,7 +19,7 @@ interface MockSource {
 interface MockContext {
   state: 'running' | 'suspended' | 'interrupted';
   sampleRate: number;
-  resume: ReturnType<typeof vi.fn>;
+  resume: Mock<() => Promise<void>>;
   createMediaStreamSource: ReturnType<typeof vi.fn>;
   createAudioWorkletNode: ReturnType<typeof vi.fn>;
   rawContext: { sampleRate: number; audioWorklet: { addModule: ReturnType<typeof vi.fn> } };
@@ -28,9 +28,17 @@ interface MockContext {
 let mockWorkletNode: MockWorkletNode;
 let mockSource: MockSource;
 let mockContext: MockContext;
+/** What the browser answers when it is asked whether the context may start. */
+let isAudioAllowed = true;
 
 vi.mock('@waveform-playlist/playout', () => ({
   getGlobalContext: () => mockContext,
+  // As the real one: a context that may not start is refused, and not resumed.
+  resumeGlobalAudioContext: async () => {
+    if (mockContext.state === 'running') return;
+    if (!isAudioAllowed) throw Object.assign(new Error('refused'), { name: 'NotAllowedError' });
+    await mockContext.resume();
+  },
 }));
 
 vi.mock('@waveform-playlist/worklets', () => ({
@@ -80,6 +88,7 @@ function createMockStream(channelCount = 1): MediaStream {
 }
 
 beforeEach(() => {
+  isAudioAllowed = true;
   mockWorkletNode = {
     port: {
       // Auto-acknowledge stop synchronously — tests that need a deferred ack
@@ -423,6 +432,30 @@ describe('useRecording', () => {
       await result.current.startRecording();
     });
     expect(mockContext.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it('a start the browser refuses is over at once, and the next one records with no stop between', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockContext.state = 'suspended';
+    isAudioAllowed = false;
+    const { result } = renderHook(() => useRecording(createMockStream(1)));
+    const start = async () => {
+      let started: boolean | undefined;
+      await act(async () => {
+        started = await result.current.startRecording();
+      });
+      return started;
+    };
+    expect(await start()).toBe(false);
+    expect(result.current.error?.name).toBe('NotAllowedError');
+    expect(result.current.isRecording).toBe(false);
+    expect(mockContext.resume).not.toHaveBeenCalled();
+    expect(mockContext.createMediaStreamSource).not.toHaveBeenCalled();
+
+    isAudioAllowed = true;
+    expect(await start()).toBe(true);
+    expect(result.current.error).toBeNull();
+    expect(result.current.isRecording).toBe(true);
   });
 
   it('a start made after a hide and a show replaces one still parked from before (#947)', async () => {

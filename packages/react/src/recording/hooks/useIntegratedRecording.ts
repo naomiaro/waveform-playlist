@@ -208,9 +208,6 @@ export function useIntegratedRecording(
 ): UseIntegratedRecordingReturn {
   const { audioConstraints, ...recordingOptions } = options;
 
-  // True once this hook has resumed the audio context. Nothing draws it, so
-  // it is a ref: as state it gave startRecording a new identity.
-  const audioResumedRef = useRef(false);
   const [hookError, setHookError] = useState<HookError | null>(null);
   const [lostTake, setLostTake] = useState<LostTake | null>(null);
 
@@ -414,11 +411,9 @@ export function useIntegratedRecording(
         }
         setHookError(null);
         setLostTake(null);
-        // Resume audio context if needed
-        if (!audioResumedRef.current) {
-          await resumeGlobalAudioContext();
-          audioResumedRef.current = true;
-        }
+        // Here as well as in useRecording: `error` puts this hook's own first, and
+        // one of the meter would hide a refusal that came from there.
+        await resumeGlobalAudioContext();
         if (isStale()) return false;
 
         setRecordingTrackId(trackId);
@@ -578,8 +573,7 @@ export function useIntegratedRecording(
       // itself: an unplugged one ends its stream, useMicrophoneAccess clears
       // it, and the app asks again.
       await requestAccess(undefined, audioConstraintsRef.current);
-      await resumeGlobalAudioContext();
-      audioResumedRef.current = true;
+      await resumeIfAllowed();
     } catch (err) {
       setHookError({ what: 'microphone', error: toError(err) });
     }
@@ -597,8 +591,7 @@ export function useIntegratedRecording(
         setHookError(null);
         resetPeak();
         await requestAccess(deviceId, audioConstraintsRef.current);
-        await resumeGlobalAudioContext();
-        audioResumedRef.current = true;
+        await resumeIfAllowed();
       } catch (err) {
         setHookError({ what: 'microphone', error: toError(err) });
       }
@@ -654,6 +647,20 @@ export function useIntegratedRecording(
     requestMicAccess,
     changeDevice,
   };
+}
+
+/**
+ * For a microphone that was just opened. Where the browser does not let audio
+ * start yet that is no failure: the microphone is open, and the start of a take
+ * asks again and reports it. Not asked earlier: in Chromium and WebKit an open
+ * microphone lets audio start without a click.
+ */
+async function resumeIfAllowed(): Promise<void> {
+  try {
+    await resumeGlobalAudioContext();
+  } catch (err) {
+    if (toError(err).name !== 'NotAllowedError') throw err;
+  }
 }
 
 /** An error of the hook's own, and what a screen reader is told that it is about: with `null` nothing, or it was told already. */

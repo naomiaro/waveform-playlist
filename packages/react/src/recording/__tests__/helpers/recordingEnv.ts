@@ -10,7 +10,7 @@
 //     (await import('./helpers/recordingEnv')).playoutModule);
 //
 // and calls `resetRecordingEnv()` in `beforeEach`.
-import { vi } from 'vitest';
+import { vi, type Mock } from 'vitest';
 
 export interface MockNode {
   port: {
@@ -45,7 +45,7 @@ export interface MockToneContext {
   state: string;
   sampleRate: number;
   lookAhead: number;
-  resume: ReturnType<typeof vi.fn>;
+  resume: Mock<() => Promise<void>>;
   createMediaStreamSource: ReturnType<typeof vi.fn>;
   createAudioWorkletNode: ReturnType<typeof vi.fn>;
   rawContext: {
@@ -64,6 +64,8 @@ export const env = {} as {
   getUserMedia: ReturnType<typeof vi.fn>;
   /** The device the fake browser opens for a request that names none. */
   defaultDeviceId: string;
+  /** What the browser answers when it is asked whether `context` may start. */
+  isAudioAllowed: boolean;
 };
 
 export const DEFAULT_SAMPLE_RATE = 48000;
@@ -89,6 +91,7 @@ export function resetRecordingEnv(sampleRate = DEFAULT_SAMPLE_RATE): void {
   };
   env.rawAudioContext = { outputLatency: 0, sampleRate };
   env.defaultDeviceId = 'dev-a';
+  env.isAudioAllowed = true;
   // As the browsers measured on #945: the stream's track reports the device it
   // opened, the requested one or the default.
   env.getUserMedia = vi.fn(async (constraints?: MediaStreamConstraints) =>
@@ -107,10 +110,19 @@ export function resetRecordingEnv(sampleRate = DEFAULT_SAMPLE_RATE): void {
   });
 }
 
+export const AUDIO_REFUSAL = 'The browser does not let audio start now';
+
 export const playoutModule = {
   getGlobalContext: () => env.context,
   getGlobalAudioContext: () => env.rawAudioContext,
-  resumeGlobalAudioContext: vi.fn(() => Promise.resolve()),
+  // As the real one: a context that may not start is refused, and not resumed.
+  resumeGlobalAudioContext: vi.fn(async () => {
+    if (env.context.state === 'running') return;
+    if (!env.isAudioAllowed) {
+      throw Object.assign(new Error(AUDIO_REFUSAL), { name: 'NotAllowedError' });
+    }
+    await env.context.resume();
+  }),
 };
 
 export const workletsModule = {
