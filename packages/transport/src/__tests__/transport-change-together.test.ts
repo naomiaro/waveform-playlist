@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClipTrack } from '@waveform-playlist/core';
+import { clipHandoverTime, type ClipTrack } from '@waveform-playlist/core';
 import { startLead } from '../core/start-lead';
 import { TrackNode } from '../audio/track-node';
 import { heardAt, RATE, setUp, trackWithClip, type Played } from './helpers/playing';
@@ -523,6 +523,33 @@ describe('a play with an end, and a loop', () => {
     expectHeard(0, 1, (time) => (time < 0.5 ? 1.5 : 0.5) + time);
   });
 
+  it.each([
+    ['switched off and on once it is passed', true],
+    ['switched on once it is passed', false],
+  ])('that end at one place, the loop %s: the play goes on', (_, isBefore) => {
+    const { transport, goTo, play, expectHeard } = playing();
+    transport.setLoopSeconds(isBefore, 1, 2);
+    play(2);
+    goTo(0.35);
+    if (isBefore) transport.setLoopSeconds(false, 1, 2);
+    transport.setPlayEnd(4);
+    goTo(0.8);
+    transport.setLoopSeconds(true, 1, 2);
+    goTo(1.3);
+    expectHeard(0, 1.3, (time) => 1.5 + time);
+  });
+
+  it('that end at one place, and a tempo after it: with a later end, it loops', () => {
+    const { transport, goTo, play, expectHeard } = playing();
+    transport.setLoopSeconds(true, 1, 2);
+    play(2);
+    goTo(0.35);
+    transport.setTempo(90, transport.timeToTick(3));
+    transport.setPlayEnd(4);
+    goTo(1);
+    expectHeard(0, 1, (time) => (time < 0.5 ? 1.5 : 0.5) + time);
+  });
+
   it('that end at one place, and a tempo that brings the end of the loop nearer: it loops', () => {
     const later = { ...trackWithClip(1.95, 1), id: 'later' };
     const { transport, played, goTo, play, expectHeard } = playing([...tracksWithClip(), later]);
@@ -620,4 +647,26 @@ describe('a tempo change during a play', () => {
       expect(times).toEqual(clips.map(() => 1));
     }
   );
+
+  it('an edit that takes over just before a loop goes back to the start of the clip', () => {
+    const { context, transport, goTo, play, expectHeard } = playing();
+    play();
+    goTo(0.3);
+    transport.setTracks(tracksWithClip());
+    const takesOver = clipHandoverTime(context as unknown as AudioContext) - LEAD;
+    const end = Math.round((1.5 + takesOver) * 1920 + 1) / 1920;
+    transport.setLoopSeconds(true, 0, end);
+    goTo(0.8);
+    expectHeard(0, 0.8, (time) => (time < end - 1.5 ? 1.5 + time : 1.5 + time - end));
+  });
+
+  it('the same clip in two tracks is heard in both', () => {
+    const { transport, played, goTo, play } = playing();
+    const shared = { ...trackWithClip(0, 1).clips[0], start: 2, offset: 2, duration: 1 };
+    const withIt = ['x', 'y'].map((id) => ({ ...trackWithClip(0, 1), id, clips: [shared] }));
+    transport.setTracks(withIt as ClipTrack[]);
+    play();
+    goTo(0.7);
+    expect(played.filter((sound) => sounds(sound) && sound.offset === 2)).toHaveLength(2);
+  });
 });

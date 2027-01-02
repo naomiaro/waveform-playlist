@@ -140,7 +140,7 @@ export class Scheduler<T extends SchedulerEvent> {
     assertValidLoopRange('Scheduler.setLoop', enabled, startTick, endTick, 'tick');
     const end = Math.round(endTick);
     // Set again with the same end, it still goes back there.
-    this._wrapDue &&= this._loopEnabled && enabled && end === this._loopEnd;
+    this._wrapDue &&= this._loopEnabled && end === this._loopEnd;
     this._loopEnabled = enabled;
     this._loopStart = Math.round(startTick);
     this._loopEnd = end;

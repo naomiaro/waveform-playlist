@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clipHandoverTime, type AudioClip, type ClipTrack } from '@waveform-playlist/core';
 import type { Transport } from '../transport';
+import { startLead } from '../core/start-lead';
 import { RATE, setUp, trackWithClip } from './helpers/playing';
 
 /**
@@ -87,9 +88,16 @@ const EDITS: Readonly<Record<string, Edit>> = {
 const clipsIn = (tracks: Tracks) =>
   tracks.flatMap((t) => t.clips.map((c) => Math.floor(c.offset / APART))).sort((a, b) => a - b);
 
-/** Plays three tracks, and compares what sounds with what the edits say. */
-function playing() {
+const LOOP_START = 0.2;
+
+/** Plays three tracks, and compares what sounds with what the edits say. `wrapsIn`:
+ *  a loop goes back to its start so long after the first edit. */
+function playing(wrapsIn = Infinity) {
   const page = setUp(0);
+  const wrapsAt = 0.5 + wrapsIn;
+  if (wrapsIn < Infinity) {
+    page.transport.setLoopSeconds(true, LOOP_START, wrapsAt - startLead({}));
+  }
   let tracks: Tracks = [track('a', clip(1)), track('b', clip(2)), track('c', clip(3))];
   page.transport.setTracks(tracks);
   page.transport.play(0);
@@ -128,7 +136,31 @@ function playing() {
     }
     expect(heard(to)).toEqual(clipsIn(tracks));
   };
-  return { ...page, edit, expectHeard };
+  /**
+   * With a loop: an edit that is not heard yet when the loop goes back can be heard
+   * from there. What both lists have sounds once all the same, at its place.
+   */
+  const expectHeardInLoop = (to: number) => {
+    for (let time = from + 1e-5; time < to; time += 0.0007) {
+      if (Math.abs(time - wrapsAt) < 0.0005) continue;
+      const was = heardFrom.filter(({ at }) => at <= time).length - 1;
+      const may = time < wrapsAt ? [heardFrom[was]] : heardFrom.slice(was);
+      const sounds = heard(time);
+      const at = `at ${((time - from) * 1000).toFixed(1)} ms, wrap at ${wrapsIn * 1000} ms`;
+      const always = [1, 2, 3].filter((name) => may.every(({ clips }) => clips.includes(name)));
+      expect(sounds, at).toEqual(expect.arrayContaining(always));
+      expect(new Set(sounds).size, `${at}, twice: ${sounds}`).toBe(sounds.length);
+      expect(
+        may.flatMap(({ clips }) => clips),
+        at
+      ).toEqual(expect.arrayContaining(sounds));
+      const place = time < wrapsAt ? time - startLead({}) : LOOP_START + time - wrapsAt;
+      for (const p of page.played.filter((p) => p.start <= time && time < p.end)) {
+        if (p.isConnected()) expect((p.offset + time - p.start) % APART, at).toBeCloseTo(place, 2);
+      }
+    }
+  };
+  return { ...page, edit, expectHeard, expectHeardInLoop };
 }
 
 const GAPS_MS = [0, 4, 8, 12, 16, 20, 24, 28, 34, 40];
@@ -144,6 +176,24 @@ describe('two edits close to each other', () => {
         hold(gap / 1000);
         edit(EDITS[second]);
         expectHeard(context.currentTime + 0.1);
+      }
+    }
+  );
+});
+
+describe('two edits close to each other, and to the end of a loop', () => {
+  it.each(names.flatMap((first) => names.map((second) => [first, second])))(
+    '%s, then %s',
+    (first, second) => {
+      for (const gap of [0, 8, 16, 24, 34]) {
+        for (const wrapsIn of [0.005, 0.012, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08]) {
+          const { edit, hold, stall, expectHeardInLoop, context } = playing(wrapsIn);
+          edit(EDITS[first]);
+          hold(gap / 1000);
+          edit(EDITS[second]);
+          stall(0.025);
+          expectHeardInLoop(context.currentTime + 0.1);
+        }
       }
     }
   );

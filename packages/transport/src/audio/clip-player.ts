@@ -96,9 +96,6 @@ export interface ScheduledPass {
 /** Context times closer than this are one: a rounding apart, far less than a sample. */
 const SAME_TIME = 1e-6;
 
-/** Far less than a tick: what two conversions of one time can differ by. */
-const ROUNDING_TICKS = 1e-6;
-
 type PlayableClip = AudioClip & { readonly audioBuffer: AudioBuffer };
 
 /** A MIDI clip's source is its notes, not a buffer (#1096), as in the Tone adapter. */
@@ -387,7 +384,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         if (cursorTick < firstTick) continue;
         if (cursorTick >= (toTick as number)) continue;
 
-        if (this._isScheduled(trackId, clip, clipTick)) continue;
+        if (this._isScheduled(clip, clipTick)) continue;
 
         // A clip's times are seconds: the same place on a timeline and in
         // a buffer of any sample rate, so nothing is converted here. A clip
@@ -408,24 +405,18 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
    */
   private _firstTickOf(fromTick: Tick): number {
     if (fromTick !== this._windowEnd.tick) return fromTick;
-    const exact = this._tempoMap.secondsToTicksExact(this._windowEnd.seconds);
-    return Math.min(fromTick, Math.round(exact + ROUNDING_TICKS));
+    return this._tempoMap.secondsToTicks(this._windowEnd.seconds);
   }
 
   /** Whether a clip has its source for the pass that is scheduled: after a tempo
-   *  change it can be found a second time, by a rounding. */
-  private _isScheduled(trackId: TrackId, clip: TrackClip, clipTick: number): boolean {
+   *  change it can be found a second time, by a rounding. One that is part-way in by
+   *  then is of the pass before. */
+  private _isScheduled(clip: TrackClip, clipTick: number): boolean {
     const due = this._tempoMap.ticksToSeconds(clipTick);
-    const isNear = ({ startsAt, elapsed }: ActiveSource) =>
-      Math.abs(startsAt - elapsed - this._toAudioTime(due)) <
-      this._tempoMap.ticksToSeconds(clipTick + 2) - due;
-    const trackNode = this._trackNodes.get(trackId);
+    const twoTicks = this._tempoMap.ticksToSeconds(clipTick + 2) - due;
+    const startsAt = this._toAudioTime(due);
     return [...this._activeSources.values()].some(
-      (info) =>
-        info.clip === clip &&
-        info.trackNode === trackNode &&
-        info.leavesAt === undefined &&
-        isNear(info)
+      (info) => info.clip === clip && Math.abs(info.startsAt - info.elapsed - startsAt) < twoTicks
     );
   }
 
