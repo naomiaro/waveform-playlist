@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { NativePlayoutAdapter } from '../adapter';
 import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
-import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import { EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
 
 function createMockSource() {
   return {
@@ -131,6 +131,57 @@ describe('NativePlayoutAdapter', () => {
     const adapter = new NativePlayoutAdapter(ctx);
     await adapter.init();
     expect(ctx.resume).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a start the browser may refuse', () => {
+    /** The page: what is asked of it and of the context, in order. */
+    function pageOf(ctx: AudioContext, policy: 'allowed' | 'disallowed') {
+      const done: unknown[] = [];
+      const getAutoplayPolicy = (asked: unknown) => {
+        done.push(asked === ctx ? 'asked' : asked);
+        return policy;
+      };
+      vi.stubGlobal('navigator', { getAutoplayPolicy });
+      vi.stubGlobal('document', {});
+      const { resume } = ctx;
+      ctx.resume = vi.fn(() => {
+        done.push('resume');
+        return resume.call(ctx);
+      });
+      return done;
+    }
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    // A click counts for the task it is in: nothing may be awaited on the way.
+    it('init asks the browser and resumes in the task it is called in, in that order', async () => {
+      const ctx = mockAudioContext();
+      const done = pageOf(ctx, 'allowed');
+      const engine = new EditorEngine({ adapter: new NativePlayoutAdapter(ctx) });
+      const started = engine.init();
+      expect(done).toEqual(['asked', 'resume']);
+      await started;
+      engine.dispose();
+    });
+
+    it('init rejects where it is refused, and does not resume', async () => {
+      const ctx = mockAudioContext();
+      const done = pageOf(ctx, 'disallowed');
+      const adapter = new NativePlayoutAdapter(ctx);
+      await expect(adapter.init()).rejects.toMatchObject({ name: 'NotAllowedError' });
+      expect(done).toEqual(['asked']);
+    });
+
+    it('init asks again the next time, and starts once it may', async () => {
+      const ctx = mockAudioContext();
+      pageOf(ctx, 'disallowed');
+      const adapter = new NativePlayoutAdapter(ctx);
+      await expect(adapter.init()).rejects.toMatchObject({ name: 'NotAllowedError' });
+      pageOf(ctx, 'allowed');
+      await adapter.init();
+      expect(ctx.state).toBe('running');
+    });
   });
 
   it('init warmup loop polls (setTimeout, not rAF) until currentTime advances', async () => {

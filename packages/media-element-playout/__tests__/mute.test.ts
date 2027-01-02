@@ -47,6 +47,8 @@ const settle = () => vi.advanceTimersByTimeAsync(20);
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('Audio', FakeAudio);
+  // The page, asked whether the context of a muted element may start.
+  vi.stubGlobal('document', new FakeAudio().ownerDocument);
 });
 afterEach(() => {
   FakeAudio.isRefusing = false;

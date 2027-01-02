@@ -1,4 +1,4 @@
-import { GivenLatencies } from '@waveform-playlist/core';
+import { askToStart, GivenLatencies } from '@waveform-playlist/core';
 import type {
   LatencyOptions,
   MusicalTime,
@@ -73,6 +73,8 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     }
     // Not only `suspended`: WebKit says `interrupted`, before a gesture too.
     if (this._audioContext.state !== 'running') {
+      // A refused `resume()` stays pending. In this task, which can be a click's.
+      askToStart(this._audioContext);
       await this._audioContext.resume();
       // Safari's audio thread may not be ready to output audio immediately
       // after resume() resolves. Wait for currentTime to advance past the

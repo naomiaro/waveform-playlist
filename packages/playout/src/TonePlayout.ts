@@ -10,7 +10,8 @@ import {
   getContext,
   BaseContext,
 } from 'tone';
-import { gainToDb, type DecidedPanLaw } from '@waveform-playlist/core';
+import { askToStart, gainToDb, type DecidedPanLaw } from '@waveform-playlist/core';
+import { browserContext } from './audioContext';
 import { ToneTrack, ToneTrackOptions, type ClipInfo } from './ToneTrack';
 import { MidiToneTrack, MidiToneTrackOptions } from './MidiToneTrack';
 import type { PlayableTrack } from './MidiToneTrack';
@@ -86,6 +87,8 @@ export class TonePlayout {
   async init(): Promise<void> {
     if (this.isInitialized) return;
 
+    // A refused resume stays pending. In this task, which can be a click's.
+    askToStart(browserContext(getContext().rawContext as AudioContext));
     await start();
     this.isInitialized = true;
   }
