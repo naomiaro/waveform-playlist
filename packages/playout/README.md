@@ -38,6 +38,8 @@ engine.play(0);
 
 `createToneAdapter()` eagerly creates the shared global Tone.js context before building its audio graph, so `adapter.audioContext` is guaranteed to be the same context the playout's nodes are on.
 
+`adapter.init()` starts that context. It rejects with an error named `NotAllowedError` when the browser does not let it start, mostly without a click.
+
 ### Options
 
 | Option             | Default       | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |

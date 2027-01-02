@@ -82,6 +82,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   FakeAudio.isRefusing = false;
   vi.stubGlobal('Audio', FakeAudio);
+  // The page, asked whether the context of a muted element may start.
+  vi.stubGlobal('document', new FakeAudio().ownerDocument);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -231,6 +233,22 @@ describe('a start the browser refuses while its AudioContext stays pending', () 
     expect(element).toMatchObject(sound);
     expect(await events()).toEqual(['playrejected:false']);
     expect(element).toMatchObject(sound);
+  });
+
+  // Without a click: a context that has run may always run again, and a muted element play.
+  it('is none for a muted element whose context has run before', async () => {
+    const { playout, context, events, answer } = setup();
+    context.currentTime = 2;
+    FakeAudio.last.muted = true;
+    FakeAudio.last.isUnlocked = true;
+    await events();
+    FakeAudio.isRefusing = true;
+    const play = vi.spyOn(FakeAudio.last, 'play');
+    playout.play();
+    expect(await events()).toEqual([]);
+    expect(play).not.toHaveBeenCalled();
+    await answer();
+    expect(await events()).toEqual(['play:true']);
   });
 
   it('keeps what the page did on the element just before', async () => {

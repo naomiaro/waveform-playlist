@@ -978,13 +978,17 @@ The `PlayoutAdapter` interface connects the engine to any audio backend. The eng
 
 ```typescript
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import { askToStart } from '@waveform-playlist/core';
 import type { MusicalTime, PlayoutTrack } from '@waveform-playlist/core';
 
 class MyAudioAdapter implements PlayoutAdapter {
   readonly audioContext = new AudioContext();
 
   async init(): Promise<void> {
-    // Resume the audio context, load worklets, etc.
+    // First, with nothing awaited before it: throws when the browser refuses
+    askToStart(this.audioContext);
+    await this.audioContext.resume();
+    // Load worklets, etc.
   }
 
   setTracks(tracks: readonly PlayoutTrack[]): void {
@@ -1069,6 +1073,8 @@ const engine = new EditorEngine({
 });
 ```
 
+`init()` is called before the first play, and before every play whose audio context does not run. See [When the browser refuses to start the audio](#when-the-browser-refuses-to-start-the-audio) for the line with `askToStart`.
+
 `addTrack(track)`, `removeTrack(trackId)` and `updateTrack(trackId, track)` are optional. When the adapter has them, the engine calls them for a change to one track, and for each track that an undo or a redo brings back, takes away or changes; otherwise it calls `setTracks` with every track. An added track may belong anywhere in the order of the tracks: the order is not audible, and the adapter is not told it. The tracks an adapter receives carry the current mix in their `volume`, `muted`, `soloed` and `pan` fields.
 
 `play()`, and a `seek()` while it plays, tell every source to start at one time a little ahead, not "now": the audio thread can render a block between two starts, and the later source is then that much late until it ends. Ahead by the buffer of the context (`baseLatency || UNREPORTED_BASE_LATENCY_SECONDS`, core's 15 ms for Firefox, which reports 0) and the time the calls take: the native adapter adds 10 ms. Let `getCurrentTime()` rest at the start until then, so that the playhead and a take follow what is heard, or report the time as the adapter's `lookAhead`.
@@ -1078,6 +1084,18 @@ An audio clip that is edited while its track plays reaches the adapter through `
 `removeTrack` is the same edit as an update that takes all the track's clips: let what sounds of it play to `clipHandoverTime(audioContext)`, and take the track's nodes apart when its last source has ended. A track can be replaced by another one, or a clip moved off it just before, and the sound has to go on until the other track takes over. Silence a track that has or had effects of its own at once, before its chain is disconnected, or its end is heard without them; replaced during a play, such a track leaves about 20 to 35 ms of silence, longer on a busy page. For a clip that only goes, pass `playsToHandover` just the sources that an edit before told to stop at its handover, not those that stop at the end of a loop's pass by then, or it sounds on past the end of the loop, where a clip of the other track begins. A pause, a stop and a seek stop the sources that are leaving, too. A `setTracks` during a play is a removal and an addition of each track, all at one `clipHandoverTime(audioContext)`. When `addTrack` brings the same id back within that time, two tracks of that id exist for a moment: keep them apart.
 
 The clips and the loop reach the adapter in seconds, and again when a tempo moves them, so an adapter that plays audio alone needs no `setMusicalTime`. The notes of a MIDI clip are in beats: core's `timedNotes(clip, tempo)` gives their seconds. With `setMusicalTime`, the engine tells the adapter the lists when it is built, before the tracks, and before each change, placed in beats (core's `tempoOf(time)` converts with them). An adapter that counts ticks works out its own: core's `tickOfBeatUnits(beatUnits(beat), ppqn)`. Throw for a list you cannot play: the change is then made nowhere. The engine calls it with `null` when it lets go of the adapter; keep what is there. Your app can also call it on an adapter it holds, but should not while an engine uses the adapter: the arrangement would not know.
+
+### When the browser refuses to start the audio
+
+A browser starts an `AudioContext` only after a click or a key press in the page. Without one it leaves the promise of `resume()` pending: it does not reject, and nobody is told. An adapter that only awaits `resume()` then leaves the editor waiting, with a Pause button and no sound.
+
+core's `askToStart(audioContext)` asks the browser first and throws an error named `NotAllowedError` when the context may not start. Call it right before `resume()`, with nothing awaited before it, so that it is still part of the click. The play then ends at once and is reported: `WebAudioProvider` calls [`onPlayRefused`](/docs/react/api/providers/web-audio-provider#onplayrefused), and `<daw-editor>` sends `daw-error` with `operation: 'play'`. The next press of Play asks again. `NativePlayoutAdapter` and `createToneAdapter()` do this already.
+
+Give it the browser's own `AudioContext`, not the object of a library that wraps it. It does nothing for a context that runs, is closed or has run before, for an offline one and, except in Firefox, for one of another window.
+
+It refuses one play that could have started, in WebKit and in Chromium started with `--autoplay-policy=user-gesture-required` (not the default): a click resumed the context, it was suspended before any audio had run (`currentTime` is still 0), and more than about 5 seconds later it is started without a click. Let the context run for a moment before you suspend it, until `currentTime` is above 0. A few refusals are not found, all in WebKit, where the play then waits: a player in a frame from another site that a message from the outer page starts in the moment of a click there; a play by the Escape key; and a play without a click more than about 5 seconds after the last one, while another element or audio context of the page sounds, or while the page has the microphone open with its track disabled. (With the track on, WebKit lets audio start without a click, and `askToStart` too.)
+
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after the question, and stays so when the sound has stopped: an app that shows the state there sets it itself, at the start and at the end of a play. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself: set it once the play runs.
 
 :::tip Built-in adapter
 The `@waveform-playlist/playout` package provides `createToneAdapter()` — a production `PlayoutAdapter` built on Tone.js. In React, `useToneAdapter` from `@dawcore/react/tone-adapter` makes one for `WebAudioProvider`.
@@ -1669,7 +1687,7 @@ interface Arrangement {
 ```typescript
 interface PlayoutAdapter {
   readonly audioContext: AudioContext;
-  init(): Promise<void>;
+  init(): Promise<void>; // askToStart(audioContext), then resume(): rejects when the browser refuses
   setTracks(tracks: readonly PlayoutTrack[]): void; // PlayoutTrack: a ClipTrack without core's TRACK_VIEW_FIELDS
   addTrack?(track: PlayoutTrack): void;
   removeTrack?(trackId: TrackId): void;

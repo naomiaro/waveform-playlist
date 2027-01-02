@@ -152,7 +152,7 @@ grep -rnE "<WebAudioProvider|audioBuffer" src
 | `onPlayRefused`, the player's `on('playrejected')`    | not sent | the browser's `NotAllowedError` |
 | The first press of `PlayPauseButton`                  | pauses   | plays                           |
 
-It asks with the sound on. In WebKit that refuses one play that started in v20.0: a new muted player, played without a click, whose context was resumed by a click before and suspended since. Start such a player in a click.
+It asks with the sound on, so a muted player needs a click too, unless its context may start without one (it has run before, or, in WebKit, the page has the microphone open). In WebKit that still refuses one muted play that started in v20.0: without a click, more than about 5 seconds after its context was resumed in one and suspended before any audio had run. Let the context run for a moment first.
 
 **Find:** listeners on the audio element itself, where the player has an `audioContext` (`getTrack(id).element`, or an `HTMLAudioElement` you gave `@waveform-playlist/media-element-playout`), also set as properties (`onplay`), and tests that count its `play()` calls. With no recent click the element itself is asked: it gets two `volumechange` events when it is muted, two when it is at volume 0 and four when it is both, and in WebKit, when a click has played it before, a `play` and a `pause`, often with a `playing` or `waiting` between them, before the real `play`. The player's own `on('play')` and `on('pause')` do not send those. A test that replaces `HTMLMediaElement.prototype.play` also sees the `play()` of the new element, and a test's stand-in for an audio element needs an `ownerDocument` whose `createElementNS('http://www.w3.org/1999/xhtml', 'audio')` gives another.
 
@@ -165,6 +165,56 @@ grep -rnE "addEventListener\(['\"](play|playing|pause|volumechange)['\"]|\.on(pl
 ```tsx
 const { isPlaying } = useIsPlaying();
 ```
+
+## `WebAudioProvider` reports a play the browser refuses
+
+**Packages:** `@waveform-playlist/playout`, `@dawcore/transport`, `@waveform-playlist/core`.
+
+`WebAudioProvider` started without a click or a key press (`play()` from an effect or a timer) waited for the audio context, which the browser leaves pending then: the button said Pause, nothing was heard, `onPlayRefused` was not called, and the first press of the button only ended the wait. Both adapters now ask the browser first. Needs `@waveform-playlist/playout` or `@dawcore/transport` from the same release: `@dawcore/react` also accepts an older one, which does not ask.
+
+| `play()` with no user gesture and an audio context that has not run | In v20.0                                         | Now                              |
+| ------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------- |
+| `useIsPlaying().isStarting`                                         | `true`, until something else let the audio start | `false` at once                  |
+| `onPlayRefused`                                                     | not called                                       | an error named `NotAllowedError` |
+| The first press of `PlayPauseButton`                                | ends the wait                                    | plays                            |
+| A click elsewhere in the page that resumes the audio context        | the play that waited starts                      | nothing starts: the play is over |
+
+In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, this refuses one play that started in v20.0: your app resumed the context in a click and suspended it before any audio had run, and starts a play more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
+
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after the first press of Play, and stays so when the sound has stopped; in v20.0 it stayed `'none'`. An app that shows the state there sets it itself, from `useIsPlaying()`. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself: set it once the play runs.
+
+**Find:** a `play()` that is not called from a click or a key press, and adapters of your own (`createAdapter`) that resume their context:
+
+```bash
+grep -rnE "\bplay\(|createAdapter|PlayoutAdapter|\.resume\(\)" src
+```
+
+**Replace with:** for a play without a click, show in `onPlayRefused` that a press of Play is needed:
+
+```tsx
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  onPlayRefused={(error) => {
+    if (error.name === 'NotAllowedError') showPressPlayHint();
+  }}
+>
+```
+
+An app that relied on the first click anywhere to start the play that waited calls `play()` in that click.
+
+In an adapter of your own, ask right before the context is resumed, with nothing awaited before it:
+
+```ts
+import { askToStart } from '@waveform-playlist/core';
+
+async init() {
+  askToStart(this.audioContext);
+  await this.audioContext.resume();
+}
+```
+
+Tests that run one of the two adapters on a stand-in for a suspended `AudioContext`, in a DOM whose `HTMLMediaElement.prototype.play` they replace, have the play refused when the element's `paused` stays `true`: give the stand-in `state: 'running'`, or a `currentTime` above 0.
 
 ## A track removed during a play is heard 20 to 35 ms longer
 
@@ -206,7 +256,7 @@ grep -rnwE "setTracks|addTrack|removeTrack|trackEffects" src
 
 The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The beats are announced (`countIn`) when they were.
 
-A change of every track during playback (an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, 20 to 35 ms later; what sounds of a track with effects is silent until then. Nor does a loop or an end that is changed shortly before the loop goes back.
+A change of every track during playback (an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, 20 to 35 ms later; what sounds of a track with effects is silent until then, and all the time when such calls follow each other at every frame: use `arrangement.updateTrack()` for those. Nor does a loop or an end that is changed shortly before the loop goes back.
 
 **Find:** an app that plays with a `NativePlayoutAdapter`, and its tests that expect the playback time to have moved by exactly the time since the call:
 
