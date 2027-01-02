@@ -362,7 +362,7 @@ scale-mode           String    temporal 'temporal' | 'beats': minutes:seconds or
 timeline-axis        String    time     'time' | 'beats': what is evenly spaced, time or bars ('beats' needs import '@dawcore/components/beats-axis'; samples-per-pixel is then the zoom at 120 bpm)
 snap-to              String    off      Snap value of every snap site, in both scale modes (the SnapTo union, see Snap Subdivisions)
 bpm                  Number    120      The tempo of the arrangement played, 120 when it has none (set: changes the arrangement there is; one handed in keeps its own)
-eager-resume         String    —        Resume the AudioContext on the first pointerdown/keydown: bare attribute = on the editor, "document", or a CSS selector
+eager-resume         String    —        Resume the AudioContext on the first click, tap or key press: bare attribute = on the editor, "document", or a CSS selector
 ```
 
 The timeline has no end (#851): playback rolls until `stop()` or `pause()` (a `play(start, end)` stops at its end), the editor always fills its area (the ruler with `timescale`, the controls column and the playhead are drawn with no tracks), and the timeline is drawn one to two visible widths past the further of the visible right edge and the playhead (core's `endlessTimelineEnd`, in pixels). There is no attribute for a stop at the end of the audio or for the filled layout.
