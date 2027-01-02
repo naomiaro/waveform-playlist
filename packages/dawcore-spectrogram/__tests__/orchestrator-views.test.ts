@@ -96,6 +96,23 @@ describe('SpectrogramOrchestrator: views', () => {
     expect(ready).toHaveBeenCalledTimes(1);
   });
 
+  it('a draw on screen in its own view goes on when a canvas comes on screen in another', async () => {
+    const { orch, mockPool, register, draws } = setup();
+    let answer = () => {};
+    mockPool.computeFFT.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve({ cacheKey: 'k' })))
+    );
+    register('right', 9, { viewBounds: () => showing(9000) });
+    orch.setViewport(shared());
+    await settle();
+    register('left', 0);
+    await settle();
+    expect(mockPool.abortGeneration).not.toHaveBeenCalled();
+    answer();
+    await settle();
+    expect(draws()).toEqual([['right'], ['left']]);
+  });
+
   it('a clip may begin elsewhere in another view: no warning of its layout', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { register } = setup();

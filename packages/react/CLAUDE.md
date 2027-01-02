@@ -232,11 +232,8 @@ Read before touching `src/spectrogram` or `ui`'s `SpectrogramChannel`.
 - Spectrogram Integration Context
 - Single-Call Canvas Registration
 - SpectrogramChannel Index vs ChannelIndex
-- Provider Owns the Worker Pool
-- Worker Pool Architecture (in `@dawcore/spectrogram`)
+- The Orchestrator Draws, the Provider Says What There Is
 - Overscan Buffer (1.5x Viewport)
-- Three-Tier Rendering Pipeline (React Provider)
-- What Is Drawn Stays Drawn
 - The Device Pixel Ratio Comes From the App Provider
 - Spectrogram Menu Items Outside the Scroll Container
 - Settings Modal Form Is a Draft
