@@ -5915,6 +5915,9 @@ interface SpectrogramData {
 }
 
 // From @dawcore/spectrogram
+// What createSpectrogramWorker(worker) and createSpectrogramWorkerPool(createWorker, poolSize = 2) return.
+// A pool computes the channels of a clip at the same time: poolSize workers at the start (32 at most), and
+// one for each further channel of the audio.
 interface SpectrogramWorkerApi {
   computeFFT(
     params: SpectrogramWorkerFFTParams,
@@ -5973,6 +5976,17 @@ interface SpectrogramOrchestrator extends EventTarget {
   //   setViewport() with another range or zoom, and when the look of this track changed
   // 'viewport-error' { trackId, generation, error }: once per track and pass
 }
+// In px on the timeline: what is on screen, and the range around it that is drawn next
+interface ViewportBounds {
+  readonly visibleStartPx: number;
+  readonly visibleEndPx: number;
+  readonly bufferStartPx: number;
+  readonly bufferEndPx: number;
+}
+interface ViewportState extends ViewportBounds {
+  readonly samplesPerPixel: number;
+  readonly sampleRate?: number; // the rate samplesPerPixel counts samples at; omitted: that of each clip's audio
+}
 interface ClipRegistration {
   readonly clipId: ClipId;
   readonly trackId: TrackId;
@@ -5999,7 +6013,7 @@ interface CanvasRegistration {
   readonly part?: { readonly offsetSamples: number; readonly durationSamples: number };
   // What its view shows, one function per view; omitted: the range of setViewport()
   readonly viewBounds?: () => ViewportBounds;
-  readonly segments?: readonly ClipSegment[];
+  readonly segments?: readonly ClipSegment[]; // in seconds from the clip's start; read at each draw
   readonly onDrawn?: () => void; // once, when the canvas is drawn for the first time
 }
 
