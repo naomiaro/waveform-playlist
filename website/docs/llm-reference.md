@@ -4312,7 +4312,7 @@ interface UseIntegratedRecordingReturn {
    *  component hidden or unmounted mid-take) is added the same way; one that is
    *  lost at an unmount is a console warning only. */
   stopRecording: () => Promise<void>;
-  // Both return with no error where the browser lets no audio start yet (no click)
+  // Both need no click. They return once the microphone is open, or with the reason in `error`
   requestMicAccess: () => Promise<void>; // Refused while recording (would record silence)
   changeDevice: (deviceId: string) => Promise<void>; // Refused while recording
 }
@@ -7397,8 +7397,9 @@ function askToPlay(
  *  NotAllowedError when it may not (mostly no user gesture), where resume() would stay pending and
  *  say nothing. Call it right before resume(), with nothing awaited before it: the `init()` of a
  *  PlayoutAdapter of your own is `askToStart(this.audioContext); await this.audioContext.resume();`.
- *  Returns for a context that runs, is closed, has run before (currentTime > 0), is offline, or (but
- *  for Firefox) is another window's, and in WebKit while the page captures the microphone. Takes the browser's own context, not a library's wrapper. */
+ *  Returns for a context that runs, is closed or is offline, or (but for Firefox, which is asked)
+ *  has run before (currentTime > 0) or is another window's, and while the page captures the
+ *  microphone. Takes the browser's own context, not a library's wrapper. */
 function askToStart(context: Pick<BaseAudioContext, 'state' | 'currentTime'>): void;
 
 /** Whether a new audio element of this page may play now, with its sound on. */

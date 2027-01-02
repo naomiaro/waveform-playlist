@@ -1536,8 +1536,8 @@ interface UseIntegratedRecordingReturn {
    *  A take that ends by itself (microphone unplugged, component hidden or
    *  unmounted mid-take) is added the same way. */
   stopRecording: () => Promise<void>;
-  /** Both open a microphone. They need no click for the audio: where the browser lets
-   *  none start yet they return with no error, and startRecording() reports it. */
+  /** Both open a microphone, and need no click. They return once it is open, or with
+   *  the reason in `error`. */
   requestMicAccess: () => Promise<void>;
   changeDevice: (deviceId: string) => Promise<void>;
 

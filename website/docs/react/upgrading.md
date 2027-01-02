@@ -152,7 +152,7 @@ grep -rnE "<WebAudioProvider|audioBuffer" src
 | `onPlayRefused`, the player's `on('playrejected')`    | not sent | the browser's `NotAllowedError` |
 | The first press of `PlayPauseButton`                  | pauses   | plays                           |
 
-It asks with the sound on, so a muted player needs a click too, unless its context may start without one (it has run before, or, in WebKit, the page has the microphone open). In WebKit that still refuses one muted play that started in v20.0: without a click, more than about 5 seconds after its context was resumed in one and suspended before any audio had run. Let the context run for a moment first.
+It asks with the sound on, so a muted player needs a click too, unless its context may start without one (it has run before, or the page has the microphone open). In WebKit that still refuses one muted play that started in v20.0: without a click, more than about 5 seconds after its context was resumed in one and suspended before any audio had run. Let the context run for a moment first.
 
 **Find:** listeners on the audio element itself, where the player has an `audioContext` (`getTrack(id).element`, or an `HTMLAudioElement` you gave `@waveform-playlist/media-element-playout`), also set as properties (`onplay`), and tests that count its `play()` calls. With no recent click the element itself is asked: it gets two `volumechange` events when it is muted, two when it is at volume 0 and four when it is both, and in WebKit, when a click has played it before, a `play` and a `pause`, often with a `playing` or `waiting` between them, before the real `play`. The player's own `on('play')` and `on('pause')` do not send those. A test that replaces `HTMLMediaElement.prototype.play` also sees the `play()` of the new element, and a test's stand-in for an audio element needs an `ownerDocument` whose `createElementNS('http://www.w3.org/1999/xhtml', 'audio')` gives another.
 
@@ -220,7 +220,7 @@ Tests that run one of the two adapters on a stand-in for a suspended `AudioConte
 
 **Packages:** `@dawcore/react` (`/recording`), `@waveform-playlist/playout`.
 
-`startRecording()` without a click or a key press (from an effect, a timer or a MIDI pedal) waited for the audio context where the browser lets no audio start, with nothing said: a later press of Record did nothing until Stop was pressed, and with `useRecording` alone nothing helped. In our runs that was Firefox with a microphone permission it does not keep, and Chromium, Firefox and WebKit with a stream of the app's own (in Chromium and WebKit an open microphone lets audio start without a click). Now the take is refused.
+`startRecording()` without a click or a key press (from an effect, a timer or a MIDI pedal) waited for the audio context where the browser lets no audio start, with nothing said: a later press of Record did nothing until Stop was pressed, and with `useRecording` alone nothing helped. In our runs, with fake devices, that was a stream of the app's own, in Chromium, Firefox and WebKit: an open microphone lets audio start without a click. Now the take is refused.
 
 | `startRecording()` where no audio may start                       | In v20.0                                | Now                                                 |
 | ----------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------- |
@@ -230,7 +230,7 @@ Tests that run one of the two adapters on a stand-in for a suspended `AudioConte
 | The track of the take                                             | cannot be removed (`arrangement.takes`) | is free                                             |
 | The next press of Record                                          | does nothing                            | records                                             |
 | Something else in the page lets the audio start (a play, a click) | the take that waited starts             | nothing starts: the take is over                    |
-| `requestMicAccess()` and `changeDevice()`                         | never return, with the microphone open  | return, with no `error`                             |
+| `requestMicAccess()` and `changeDevice()`, microphone denied      | never return, with `error` set          | return, with `error` set                            |
 
 The level meter still waits, and moves once the audio runs.
 

@@ -526,13 +526,13 @@ The hook keeps no copy of the tracks: it reads the arrangement when the take sta
 | A clip of the track cannot be made from its audio | `Cannot start recording: a clip on "<name>" cannot be made from its audio (<reason>). Correct or remove the clip.`                                         |
 | No microphone is open                             | `No microphone stream available`                                                                                                                           |
 | The open microphone has ended                     | `The microphone stream has ended (the device was disconnected or its permission revoked).`                                                                 |
-| The browser lets no audio start, without a click  | `[waveform-playlist] The browser does not let audio start now: it needs a click or a key press first`                                                      |
+| The browser lets no audio start, without a click  | `[waveform-playlist] The browser does not let audio start now: usually it needs a click or a key press first`                                              |
 
 ### A Take Without a Click
 
-Start a take in a click or a key press. From a timer, an effect or a MIDI pedal the browser may let no audio start. In our runs Firefox did not when it does not keep the microphone permission, and no browser did for a stream of the app's own; in Chromium and WebKit an open microphone lets audio start without a click. The take is refused then, with an error named `NotAllowedError`: it is over, also when something else lets the audio start later, and the next press of Record starts a new one.
+Start a take in a click or a key press. From a timer, an effect or a MIDI pedal the browser may let no audio start. An open microphone lets it start: in our runs, with fake devices in Chromium, Firefox and WebKit, such a take recorded. A stream of the app's own does not. The take is refused then, with an error named `NotAllowedError`: it is over, also when something else lets the audio start later, and the next press of Record starts a new one.
 
-`requestMicAccess()` and `changeDevice()` need no click for the audio: they return with the microphone open and no `error`, and the level meter moves once the audio runs.
+`requestMicAccess()` and `changeDevice()` need no click. They return once the microphone is open, or with the reason in `error` when it is not. The level meter of a stream of the app's own moves once the audio runs.
 
 A browser that denies the microphone gives a `NotAllowedError` too. `stream` tells the two apart, and a screen reader hears "Microphone not available: …" for that one and "Recording failed: …" for the refused take:
 

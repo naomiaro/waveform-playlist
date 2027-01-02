@@ -193,12 +193,11 @@ export interface UseIntegratedRecordingReturn {
    *  microphone is unplugged (`error` then says so), and when the component
    *  using the hook unmounts or is hidden mid-take. */
   stopRecording: () => Promise<void>;
-  /** Open the default microphone. Where the browser does not let audio start yet
-   *  (no click) it returns with the microphone open and no `error`:
-   *  `startRecording()` reports that. */
+  /** Open the default microphone; no click is needed. `error` says why when it
+   *  could not be opened. */
   requestMicAccess: () => Promise<void>;
-  /** Open this microphone in place of the one that is open; with audio that may
-   *  not start yet as `requestMicAccess()`. */
+  /** Open this microphone in place of the one that is open, as
+   *  `requestMicAccess()` does. */
   changeDevice: (deviceId: string) => Promise<void>;
 }
 
@@ -660,10 +659,9 @@ export function useIntegratedRecording(
 }
 
 /**
- * For a microphone that was just opened. Where the browser does not let audio
- * start yet that is no failure: the microphone is open, and the start of a take
- * asks again and reports it. Not asked earlier: in Chromium and WebKit an open
- * microphone lets audio start without a click.
+ * After the request for a microphone. An open one lets audio start without a
+ * click, so this is not asked earlier. One that was denied does not, and its own
+ * error is the one to show. The start of a take asks again and reports it.
  */
 async function resumeIfAllowed(): Promise<void> {
   try {

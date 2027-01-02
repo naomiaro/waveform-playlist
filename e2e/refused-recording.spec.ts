@@ -4,7 +4,7 @@
  * without a Stop before it. The browser itself refuses here: it leaves the
  * `resume()` of the audio context pending and says nothing.
  *
- * Chromium lets audio start without a click while the page has a microphone
+ * A browser lets audio start without a click while the page has a microphone
  * open, so these record a stream of the page's own, which it refuses.
  *
  * As in refused-play.spec.ts, nothing may be asked of the page through Playwright

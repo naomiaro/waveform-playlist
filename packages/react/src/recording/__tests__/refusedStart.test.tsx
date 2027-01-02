@@ -97,8 +97,8 @@ describe.each(Object.entries(OPENINGS))('%s where audio may not start yet', (_, 
     expect(heard).toEqual([]);
   });
 
-  // An open microphone lets audio start without a click in Chromium and WebKit,
-  // and a resume asked before it was open stays pending there.
+  // An open microphone lets audio start without a click, and a resume asked
+  // before it was open stays pending.
   it('asks for the audio only once the microphone is open', async () => {
     const { result } = await mount();
     let openMicrophone = (_stream: MediaStream) => {};
