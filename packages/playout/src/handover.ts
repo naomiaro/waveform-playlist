@@ -24,14 +24,13 @@ export function atOneHandover(edits: () => void): void {
 }
 
 /** The sources of the clips that are off their track and still sound, by context. */
-const leavingSources = new WeakMap<object, Set<ActiveSources>>();
+const leavingSources = new WeakMap<object, readonly ActiveSources[]>();
 
-/** Keeps a clip's sources for `sourcesToHandover()`. Returns what ends that. */
-export function keepLeaving(sources: ActiveSources): () => void {
+/** Keeps a clip's sources for `sourcesToHandover()`, and lets those go that have ended. */
+export function keepLeaving(sources: ActiveSources): void {
   const { rawContext } = getContext();
-  const leaving = leavingSources.get(rawContext) ?? new Set();
-  leavingSources.set(rawContext, leaving.add(sources));
-  return () => void leaving.delete(sources);
+  const before = leavingSources.get(rawContext) ?? [];
+  leavingSources.set(rawContext, [...before.filter(({ size }) => size > 0), sources]);
 }
 
 /**
@@ -40,5 +39,5 @@ export function keepLeaving(sources: ActiveSources): () => void {
  */
 export function sourcesToHandover(): readonly StartedSource[] {
   const leaving = leavingSources.get(getContext().rawContext) ?? [];
-  return [...leaving].flatMap(({ timesToHandover }) => timesToHandover);
+  return leaving.flatMap(({ timesToHandover }) => timesToHandover);
 }

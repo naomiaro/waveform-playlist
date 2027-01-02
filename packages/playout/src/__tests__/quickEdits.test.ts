@@ -2,6 +2,8 @@ import type { FakeAudioNode } from './helpers/realTone';
 import './helpers/realTone';
 import { describe, expect, it } from 'vitest';
 import { clipHandoverTime } from '@waveform-playlist/core';
+import type { ActiveSources } from '../activeSources';
+import { keepLeaving, sourcesToHandover } from '../handover';
 import { createToneAdapter, type ToneAdapter } from '../TonePlayoutAdapter';
 import { newPage } from './helpers/song';
 
@@ -199,4 +201,18 @@ describe('edits at each frame for a second', () => {
       expectHeard();
     }
   });
+});
+
+it('the sources of a clip that is gone are let go once they have ended', async () => {
+  await newPage();
+  const times = { startsAt: 1, elapsed: 0, stopsAt: 2 };
+  const clipWith = (size: number) =>
+    ({ size, timesToHandover: [times] }) as unknown as ActiveSources;
+  const first = { ...clipWith(1) } as { size: number };
+  keepLeaving(first as ActiveSources);
+  keepLeaving(clipWith(1));
+  expect(sourcesToHandover()).toHaveLength(2);
+  first.size = 0;
+  keepLeaving(clipWith(1));
+  expect(sourcesToHandover()).toHaveLength(2);
 });
