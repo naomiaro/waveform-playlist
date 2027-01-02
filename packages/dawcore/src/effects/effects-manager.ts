@@ -513,7 +513,10 @@ export class EffectsManager {
       );
     }
     return wamModule.createWamParameterPanel(
-      { getParameterInfo: () => entry.instance.getParameterInfo!() },
+      {
+        getParameterInfo: () => entry.instance.getParameterInfo!(),
+        getParameterValues: entry.instance.getParameterValues,
+      },
       { onParamChange: onChange }
     );
   }
@@ -691,6 +694,9 @@ export class EffectsManager {
           },
           getState: () => plugin.getState(),
           getParameterInfo: () => plugin.getParameterInfo(),
+          ...(node.getParameterValues
+            ? { getParameterValues: (normalized) => node.getParameterValues!(normalized) }
+            : {}),
           ...(plugin.createGui ? { createGui: () => plugin.createGui!() } : {}),
           ...(plugin.destroyGui
             ? { destroyGui: (gui: HTMLElement) => plugin.destroyGui!(gui) }
