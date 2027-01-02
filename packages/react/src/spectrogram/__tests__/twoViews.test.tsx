@@ -86,7 +86,8 @@ function tracks(fftSizes = { t1: 2048, t2: 2048 }) {
       name: id,
       kind: 'audio',
       renderMode: 'spectrogram',
-      spectrogramConfig: { fftSize: fftSizes[id] },
+      // So many frames that no FFT goes to the workers together with another.
+      spectrogramConfig: { fftSize: fftSizes[id], hopSize: 8 },
       clips: [
         {
           id: clipId,

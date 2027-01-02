@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SpectrogramOrchestrator } from '../src/orchestrator/SpectrogramOrchestrator';
 import type { SpectrogramConfig } from '@waveform-playlist/core';
-import { makeOrchestratorWithMockPool, type MockPool } from './helpers/orchestratorTestUtils';
+import {
+  ONE_BY_ONE,
+  makeOrchestratorWithMockPool,
+  type MockPool,
+} from './helpers/orchestratorTestUtils';
 import { SpectrogramAbortError } from '../src/worker';
 
 const defaultConfig: SpectrogramConfig = { fftSize: 2048, frequencyScale: 'mel' };
@@ -112,6 +116,7 @@ describe('SpectrogramOrchestrator — render loop (#558)', () => {
       Promise.reject(new Error('cache-miss: key "k" not found (cache has 0 entries)'))
     );
 
+    orch.setConfig(ONE_BY_ONE);
     registerClipAndCanvas(orch, 0);
     orch.registerClip({
       clipId: 'c2',

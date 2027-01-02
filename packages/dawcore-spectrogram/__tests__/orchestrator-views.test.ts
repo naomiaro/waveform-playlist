@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRegistration, ViewportState } from '../src/orchestrator/registrations';
 import type { ViewportBounds } from '../src';
-import { makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
+import { ONE_BY_ONE, makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
 
 const showing = (from: number): ViewportBounds => ({
   visibleStartPx: from,
@@ -14,7 +14,7 @@ const showing = (from: number): ViewportBounds => ({
 const shared = (from = 0): ViewportState => ({ ...showing(from), samplesPerPixel: 10 });
 
 function setup() {
-  const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256 });
+  const { orch, mockPool } = makeOrchestratorWithMockPool(ONE_BY_ONE);
   const clip = {
     audio: {},
     clipId: 'c',
@@ -219,9 +219,9 @@ describe('SpectrogramOrchestrator: canvases', () => {
     orch.setViewport(shared());
     await settle();
     mockPool.abortGeneration.mockClear();
-    orch.setConfig({ fftSize: 256 });
+    orch.setConfig(ONE_BY_ONE);
     orch.setColorMap('viridis');
-    orch.setTrackSettings('t', { config: { fftSize: 256 }, colorMap: 'viridis' });
+    orch.setTrackSettings('t', { config: ONE_BY_ONE, colorMap: 'viridis' });
     await settle();
     expect(mockPool.computeFFT).toHaveBeenCalledTimes(1);
     expect(mockPool.abortGeneration).not.toHaveBeenCalled();

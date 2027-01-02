@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { makeOrchestratorWithMockPool } from './helpers/orchestratorTestUtils';
+import { ONE_BY_ONE, makeOrchestratorWithMockPool } from './helpers/orchestratorTestUtils';
 
 /**
  * A canvas whose clip has no audio: removed while a pass that has begun still comes to
@@ -37,7 +37,7 @@ const canvas = (clipId: string) => ({
 
 /** Two clips; the pass waits in the computation of the first. */
 async function passInFirstClip() {
-  const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256 });
+  const { orch, mockPool } = makeOrchestratorWithMockPool(ONE_BY_ONE);
   const answers: Array<() => void> = [];
   mockPool.computeFFT.mockImplementation(
     () => new Promise((resolve) => answers.push(() => resolve({ cacheKey: 'k' })))

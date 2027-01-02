@@ -54,6 +54,12 @@ export function fftRequest(
   };
 }
 
+/** How many frames the worker computes for a request. */
+export function framesOf({ config, sampleRange }: SpectrogramWorkerFFTParams): number {
+  const { start, end } = sampleRange!;
+  return (end - start) / (config.hopSize ?? (config.fftSize ?? SPECTROGRAM_DEFAULTS.fftSize) / 4);
+}
+
 /** The draw of the canvases of one channel. */
 export function drawRequest(
   canvases: readonly CanvasEntry[],

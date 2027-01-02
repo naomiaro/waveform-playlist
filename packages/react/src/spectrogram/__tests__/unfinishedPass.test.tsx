@@ -84,7 +84,8 @@ function tracks(fftSizes: { t1: number; t2: number }) {
       name: id,
       kind: 'audio',
       renderMode: 'spectrogram',
-      spectrogramConfig: { fftSize: fftSizes[id] },
+      // So many frames that no FFT goes to the workers together with another.
+      spectrogramConfig: { fftSize: fftSizes[id], hopSize: 8 },
       clips: [
         {
           id: clipId,
@@ -687,7 +688,7 @@ describe('SpectrogramProvider: the order over all clips', () => {
     });
     await settle();
     workers.clear();
-    const look = { ...t2, clips: [], spectrogramConfig: { fftSize: 1024 } };
+    const look = { ...t2, clips: [], spectrogramConfig: { fftSize: 1024, hopSize: 8 } };
     fake.timeline = { tracks: [both, look], isReady: true };
     view.rerender(ui());
     await settle();

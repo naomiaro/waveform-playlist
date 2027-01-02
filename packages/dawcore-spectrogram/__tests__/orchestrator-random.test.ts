@@ -26,7 +26,11 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 async function play(seed: number): Promise<unknown[]> {
   const random = randomFrom(seed);
   const pick = <T>(from: readonly T[]) => from[Math.floor(random() * from.length)];
-  const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256 });
+  const { orch, mockPool } = makeOrchestratorWithMockPool({
+    fftSize: 256,
+    // Groups that go to the workers one by one, a few at once, and eight.
+    hopSize: [2, 24, 128][seed % 3],
+  });
 
   const held: Array<{ key: string; answer: () => void; drop: () => void }> = [];
   const hold = <T>(key: string, value: T) =>

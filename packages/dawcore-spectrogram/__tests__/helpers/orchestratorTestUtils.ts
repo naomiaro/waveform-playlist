@@ -37,6 +37,9 @@ export function makeMockPool(): MockPool {
   };
 }
 
+/** So many frames that no group goes to the workers together with another. */
+export const ONE_BY_ONE: SpectrogramConfig = { fftSize: 256, hopSize: 2 };
+
 /** Orchestrator wired to a mock pool via the test-only `pool` seam. */
 export function makeOrchestratorWithMockPool(
   config: SpectrogramConfig,

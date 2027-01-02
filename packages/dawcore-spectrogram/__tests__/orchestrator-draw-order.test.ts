@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { holdsUpScreen, isSameBounds, type Tier } from '../src/orchestrator/draw-order';
 import type { ViewportState } from '../src/orchestrator/registrations';
 import { SpectrogramAbortError } from '../src/worker';
-import { clipOfAudio, makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
+import {
+  ONE_BY_ONE,
+  clipOfAudio,
+  makeOrchestratorWithMockPool,
+  settle,
+} from './helpers/orchestratorTestUtils';
 
 /** 1000 px on screen from 0, and a buffer up to `bufferEnd`. */
 const showing = (bufferEndPx = 1000, from = 0): ViewportState => ({
@@ -18,7 +23,7 @@ const showing = (bufferEndPx = 1000, from = 0): ViewportState => ({
 
 /** Clips by id: `a1` is on track `a`. Each has `chunks` chunks from `left`. */
 function setup(clips: Record<string, { left: number; chunks: number }>) {
-  const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256 });
+  const { orch, mockPool } = makeOrchestratorWithMockPool(ONE_BY_ONE);
   const asked: Array<{ clipId: string; answer(): void; fail(err: Error): void }> = [];
   mockPool.computeFFT.mockImplementation(
     ({ clipId: audio }: { clipId: string }) =>
