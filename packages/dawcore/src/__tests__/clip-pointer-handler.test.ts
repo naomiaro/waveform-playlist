@@ -1629,6 +1629,9 @@ describe('ClipPointerHandler: edge scroll and timeline scroll (#1427)', () => {
     const { engine, handler, send } = setup(0, 0, scale);
     handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', 'right'), send('pointerdown', 300));
     handler.onPointerMove(send('pointermove', 340));
+    // A scroll of the timeline is no part of a trim, whatever is read at the next move.
+    scrollLeft = 30;
+    handler.onPointerMove(send('pointermove', 340));
     handler.onPointerUp(send('pointerup', 340));
     const expectedSeconds = Math.round((40 / scale) * 1024) / 48000;
     expect(engine.trimClip).toHaveBeenCalledWith('clip-1', 'right', expectedSeconds);
