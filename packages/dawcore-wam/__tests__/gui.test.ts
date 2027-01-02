@@ -278,4 +278,37 @@ describe('createWamParameterPanel', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await expect(createWamParameterPanel({} as any)).rejects.toThrow(/getParameterInfo/);
   });
+
+  it('starts the sliders and readouts at the current values of the node', async () => {
+    const node = {
+      ...makeNode({
+        cutoff: { id: 'cutoff', minValue: 20, maxValue: 20000, defaultValue: 1000, units: 'Hz' },
+        gain: { id: 'gain', minValue: 0, maxValue: 2, defaultValue: 1 },
+        missing: { id: 'missing', minValue: 0, maxValue: 10, defaultValue: 4 },
+      }),
+      getParameterValues: vi.fn().mockResolvedValue({
+        cutoff: { id: 'cutoff', value: 3500, normalized: false },
+        gain: { id: 'gain', value: 0, normalized: false },
+      }),
+    };
+
+    const panel = await createWamParameterPanel(node);
+
+    expect(node.getParameterValues).toHaveBeenCalledWith(false);
+    expect(slidersOf(panel).map((s) => s.value)).toEqual(['3500', '0', '4']);
+    expect(panel.querySelector('.daw-param-value')?.textContent).toBe('3500 Hz');
+  });
+
+  it('shows the default values when getParameterValues rejects', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const node = {
+      ...makeNode({ cutoff: { id: 'cutoff', minValue: 20, maxValue: 20000, defaultValue: 1000 } }),
+      getParameterValues: vi.fn().mockRejectedValue(new Error('values unavailable')),
+    };
+
+    const panel = await createWamParameterPanel(node);
+
+    expect(slidersOf(panel)[0].value).toBe('1000');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('values unavailable'));
+  });
 });
