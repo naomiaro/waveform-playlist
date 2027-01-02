@@ -146,7 +146,7 @@ export class TonePlayout {
    * Removes a track. The others sound again when it was the last one soloed.
    * For what sounds of an audio track that is the same edit as
    * `replaceTrackClips(trackId, [])`: it is heard until the others take over,
-   * some 20 ms, and the track is disposed then. One that has or had effects of
+   * 20 to 35 ms, and the track is disposed then. One that has or had effects of
    * its own is silent at once: its chain can be taken apart before or after this
    * call, and the rest would be heard without it.
    */
