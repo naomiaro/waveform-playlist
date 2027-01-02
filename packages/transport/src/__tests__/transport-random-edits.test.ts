@@ -7,7 +7,8 @@ import { RATE, setUp, trackWithClip, type Played } from './helpers/playing';
  * Edits of two tracks in any order, at any time, over loops of any length: what
  * sounds is what the tracks hold at the position, and until an edit takes over
  * what they held before it. Some of the plays have an end, which is moved as
- * they go: they end there, and a loop that ends before it goes on. The tempo
+ * they go: they end there, and a loop that ends before it goes on. A track can
+ * get another id, which takes it out and puts a new one in. The tempo
  * changes, which moves the loop. In some of them the metronome clicks.
  */
 
@@ -123,8 +124,9 @@ function playAndEdit(seed: number, isFresh: boolean): number {
   const make = clipMaker();
   const { context, transport, played, stall, hold } = setUp(0);
   const deliver = (list: Clips) => (isFresh ? list.map((clip) => ({ ...clip })) : list);
+  let ids = ['a', 'b'];
   const tracksOf = (lists: Lists): ClipTrack[] =>
-    lists.map((clips, i) => ({ ...trackWithClip(0, 1), id: 'ab'[i], clips: [...clips] }));
+    lists.map((clips, i) => ({ ...trackWithClip(0, 1), id: ids[i], clips: [...clips] }));
   const randomClips = () =>
     Array.from({ length: 1 + Math.floor(random() * 2) }, () =>
       make(random() * 5, 0.1 + random() * 3)
@@ -159,9 +161,6 @@ function playAndEdit(seed: number, isFresh: boolean): number {
   let before = from;
   /** What is heard from when on; the last one is how the tracks are. */
   let heardFrom = [{ at: 0, lists }];
-  /** Clips an edit has put at the position. One that is edited again before it
-   *  is heard waits for that edit too. */
-  let waiting = new Set<string>();
   /** All may begin again until then. */
   let quietUntil = LEAD + EDGE;
   /** Clicks that are scheduled keep the time of the old tempo, and of the old loop. */
@@ -175,6 +174,8 @@ function playAndEdit(seed: number, isFresh: boolean): number {
   const edit = (position: number) => {
     const old = lists;
     const [a, b] = old;
+    const before = ids;
+    if (random() < 0.15) ids = random() < 0.5 ? [`a${now}`, ids[1]] : [ids[0], `b${now}`];
     const kind = random();
     if (kind < 0.2) lists = moveClip(random, old);
     else if (kind < 0.6) lists = [randomEdit(random, a, position, make), b];
@@ -182,28 +183,23 @@ function playAndEdit(seed: number, isFresh: boolean): number {
     lists = [deliver(lists[0]), deliver(lists[1])];
     const at = clipHandoverTime(context as unknown as AudioContext);
     const tracks = tracksOf(lists);
+    const tell = (i: number) => {
+      if (before[i] !== ids[i]) {
+        transport.removeTrack(before[i]);
+        transport.addTrack(tracks[i]);
+      } else if (old[i] !== lists[i]) transport.updateTrack(ids[i], tracks[i]);
+    };
     if (random() < 0.25) transport.setTracks(tracks);
     else if (random() < 0.1) {
-      transport.removeTrack('a');
+      transport.removeTrack(before[0]);
       transport.addTrack(tracks[0]);
-      if (b !== lists[1]) transport.updateTrack('b', tracks[1]);
+      tell(1);
     } else {
-      tracks.forEach((track, i) => {
-        if (old[i] !== lists[i]) transport.updateTrack(track.id, track);
-      });
+      [0, 1].forEach(tell);
     }
     // Before all begins there is nothing to take over from.
     if (now < quietUntil) quietUntil = at + EDGE;
     heardFrom = [...heardFrom, { at, lists }];
-    const isAt = ({ start, duration }: AudioClip, time: number) =>
-      start < time && time < start + duration;
-    const were = old
-      .flat()
-      .filter((clip) => isAt(clip, position - EDGE) && isAt(clip, position + HANDOVER));
-    const arrived = lists
-      .flat()
-      .filter((clip) => isAt(clip, position + HANDOVER) && !were.some(({ id }) => id === clip.id));
-    waiting = new Set([...waiting, ...arrived.map(({ id }) => id)]);
   };
   /** All may begin again, as the tracks are, or an edit still has to take over. */
   const beginAgain = () => {
@@ -285,40 +281,31 @@ function playAndEdit(seed: number, isFresh: boolean): number {
     const isPending = heardFrom[heardFrom.length - 1].at > now - EDGE / 10;
     if (!isPending) {
       heardFrom = heardFrom.slice(-1);
-      waiting.clear();
       const clips = lists.flat();
       const edges = clips.flatMap((c) => [c.start, c.start + c.duration]);
       if (!isAtLoopEdge && !edges.some((edge) => near(edge, position, EDGE))) {
         checks++;
         expect(placesHeard(played, now), say('sounds')).toEqual(placesWanted(clips, position));
       }
-    } else if (!loopEnds.some((edge) => near(edge, position, HANDOVER + EDGE))) {
-      // Each clip that is there all the time is heard once, as the edit says that is heard.
+    } else if (!isAtLoopEdge) {
+      // Each clip of the edit that is heard sounds once, whatever the later ones say.
       const isHeard = heardFrom.filter(({ at }) => at <= now);
       heardFrom = [isHeard[isHeard.length - 1], ...heardFrom.slice(isHeard.length)];
       const pending = heardFrom.map((edited) => edited.lists.flat());
       if (near(heardFrom[1]?.at ?? Infinity, now, EDGE)) continue;
       const places = placesHeard(played, now);
-      const isSteady = (id: string) =>
-        pending.every((clips) =>
-          clips.some(
-            (c) =>
-              c.id === id &&
-              c.start < position - HANDOVER - EDGE &&
-              position + HANDOVER + EDGE < c.start + c.duration
-          )
-        );
+      // One that waits for its own start is another matter: an edit can take it back.
+      const isInside = ({ start, duration }: AudioClip) =>
+        start < position - HANDOVER - EDGE && position < start + duration - EDGE;
       for (const clip of pending[0]) {
         const place = placeIn(clip, position);
         // The halves of a split, trimmed over each other, play the same.
         const isOne = pending.every(
           (clips) => clips.filter((c) => near(placeIn(c, position), place, 0.01)).length < 2
         );
-        if (!isOne || !isSteady(clip.id)) continue;
+        if (!isOne || !isInside(clip)) continue;
         checks++;
         const times = places.filter((heard) => near(heard, place, 0.005)).length;
-        if (times > 0) waiting.delete(clip.id);
-        if (waiting.has(clip.id)) continue;
         expect(times, say(`${clip.id} between edits`)).toBe(1);
       }
     }

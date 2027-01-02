@@ -97,41 +97,25 @@ export interface StartedSource {
 /** Two context times closer than this are one: far less than a sample. */
 const SAME_TIME = 1e-6;
 
-/** A pass that begins this soon is heard now: a player can round its clock to a sample. */
-const NOW_SECONDS = 1e-4;
-
 /**
- * Whether a source of a clip that an edit changed plays on to the handover. One
- * that has not begun is stopped at once, or the beginning of a clip that is gone
- * is heard for a moment. The exception carries on a sound: it begins mid-clip
- * at the time another source that leaves stops at, that of a loop's pass
- * before or of an edit just before.
+ * Whether a source of a clip that an edit changed plays on to the handover of
+ * that edit. What is heard up to there is the song as it was, and from there on
+ * the song as it is now.
  *
- * @param trackSources - What can carry it on. Those an edit just before has told
- * to stop at its handover, of every track: what took over there can be on
- * another track than what it took over from. And those that leave its own track,
- * which count at the end of a loop too: not for a source this edit removes with
- * no clip in its place, since one of another track may take over there. Never
- * those of a clip that plays on: at the end of a loop they stop as well, and
- * nothing of a deleted clip carries them on.
+ * One that has begun does. So does one that is to begin inside its clip before
+ * then: an edit just before, a loop that goes back or a play has put it there,
+ * and without it there would be silence, for ever when such edits follow each
+ * other. One that is to begin at the handover or later is not needed: the new
+ * source begins there. Nor is one that waits for its clip's own start, or the
+ * beginning of a clip that is gone would be heard for a moment.
  */
 export function playsToHandover(
-  source: StartedSource,
-  trackSources: readonly StartedSource[],
+  { startsAt, elapsed }: Pick<StartedSource, 'startsAt' | 'elapsed'>,
+  handover: number,
   currentTime: number
 ): boolean {
-  // Back from source to source, each once: with clips that overlap in a short
-  // loop there are many ways back.
-  const reached = new Set([source]);
-  for (const { startsAt, elapsed } of reached) {
-    const isMidClip = elapsed > SAME_TIME;
-    if (startsAt <= currentTime + (isMidClip ? NOW_SECONDS : 0)) return true;
-    if (!isMidClip) continue;
-    for (const before of trackSources) {
-      if (Math.abs(before.stopsAt - startsAt) < SAME_TIME) reached.add(before);
-    }
-  }
-  return false;
+  const isInsideClip = elapsed > SAME_TIME;
+  return isInsideClip ? startsAt < handover - SAME_TIME : startsAt <= currentTime;
 }
 
 /** Where a clip joins one pass of a play, in context times. */
@@ -142,26 +126,25 @@ export interface ClipJoin {
   readonly passBegins: number;
   /** When a loop goes back, if it does. */
   readonly passEnds?: number;
-  readonly currentTime: number;
   readonly handover: number;
   /** The sources of the track that an edit has told to stop, at the handover or before. */
   readonly leaving: readonly StartedSource[];
 }
 
 /**
- * When the source of a clip that is new in a running play starts: when the last
- * source it takes over from stops, and at the handover when the position is
- * inside of the clip now. Else at the clip's own start, however near, so that
- * its attack is heard, or at the wrap that brings the position into it. A start
- * only a few milliseconds ahead can still reach the audio thread too late: the
- * clip is then heard from its start and is that much late until it ends.
+ * When the source of a clip that is new in a running play starts. One that the
+ * pass begins inside of: with the pass, and not before the handover, up to which
+ * the song is heard as it was. Else at the clip's own start, however near, so
+ * that its attack is heard, or when the last source of its track stops that it
+ * takes over from. A start only a few milliseconds ahead can still reach the
+ * audio thread too late: the clip is then heard from its start and is that much
+ * late until it ends.
  */
 export function clipJoinTime(join: ClipJoin): number {
-  const { clipStartsAt, passBegins, passEnds = Infinity, currentTime, handover, leaving } = join;
+  const { clipStartsAt, passBegins, passEnds = Infinity, handover, leaving } = join;
+  if (clipStartsAt < passBegins - SAME_TIME) return Math.max(passBegins, handover);
   const takesOverAt = leaving
     .filter(({ startsAt }) => startsAt < passEnds - SAME_TIME)
     .map(({ stopsAt }) => stopsAt);
-  const isInsideNow =
-    clipStartsAt < passBegins - SAME_TIME && passBegins <= currentTime + NOW_SECONDS;
-  return Math.max(clipStartsAt, passBegins, isInsideNow ? handover : passBegins, ...takesOverAt);
+  return Math.max(clipStartsAt, passBegins, ...takesOverAt);
 }

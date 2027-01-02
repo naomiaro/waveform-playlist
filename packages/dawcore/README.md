@@ -995,7 +995,7 @@ grep -rnE "regenerate-peaks|regeneratePeaks" src
 
 ### A track removed during a play is heard 20 to 35 ms longer
 
-What sounds of it plays on to one time a little ahead (20 ms and the audio context's `baseLatency`, or 35 ms where it reports none, as in Firefox), so that a track that takes its place follows without a gap. In 0.0.42 it stopped at once. A track that has effects, or had some, still does, and so does every track at a pause, a stop and a seek.
+What sounds of it plays on to one time a little ahead (20 ms and the audio context's `baseLatency`, or 35 ms where it reports none, as in Firefox), so that a track that takes its place follows without a gap. In 0.0.42 it stopped at once. A clip that is deleted plays on to the same time. That holds for what is about to sound, too: when a loop goes back into it before then, it is heard from there for the rest of the time. A track that has effects, or had some, still does, and so does every track at a pause, a stop and a seek.
 
 The effects of a removed track are disposed after the track has left the adapter, and the editor does not call `disconnectTrackEffects` for it any more. An adapter of your own drops the chain with the track.
 

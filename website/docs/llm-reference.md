@@ -253,8 +253,9 @@ function clipHandoverTime(context: {
 // It is 20 ms and the context's baseLatency ahead. What counts for a context that reports none (Firefox):
 const UNREPORTED_BASE_LATENCY_SECONDS = 0.015;
 
-// Whether an old source plays to the handover (else stop it at once: it has not begun), and when
-// a new clip starts in one pass of the play. All in context times.
+// Whether an old source plays to the handover (else stop it at once), and when a new clip starts in
+// one pass of the play. Up to the handover the song is heard as it was, from there on as it is now.
+// All in context times.
 interface StartedSource {
   readonly startsAt: number;
   readonly stopsAt: number; // Infinity: it was not told to stop
@@ -264,15 +265,14 @@ interface ClipJoin {
   readonly clipStartsAt: number; // when the clip's own start is heard in this pass
   readonly passBegins: number; // now, for the pass that is heard
   readonly passEnds?: number; // when a loop goes back
-  readonly currentTime: number;
   readonly handover: number;
   readonly leaving: readonly StartedSource[]; // the sources that an edit has told to stop
 }
 function playsToHandover(
-  source: StartedSource,
-  trackSources: readonly StartedSource[], // those an edit just before told to stop at its handover, of every track; and those that leave this track now, unless the edit only removes the clip
+  source: Pick<StartedSource, 'startsAt' | 'elapsed'>,
+  handover: number, // that of this edit
   currentTime: number
-): boolean;
+): boolean; // it has begun, or is to begin inside its clip before the handover
 function clipJoinTime(join: ClipJoin): number;
 // Where a clip's fades are drawn, in both editors: whole pixels, 0 for none. On even bars `xAt` is the
 // pixel of a part (0 to 1) of the fade's time, for fadeCurvePaths.

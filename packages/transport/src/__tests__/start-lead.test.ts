@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UNREPORTED_BASE_LATENCY_SECONDS, type ClipTrack } from '@waveform-playlist/core';
+import {
+  clipHandoverTime,
+  UNREPORTED_BASE_LATENCY_SECONDS,
+  type ClipTrack,
+} from '@waveform-playlist/core';
+import type { Transport } from '../transport';
 import { startLead } from '../core/start-lead';
 import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
 import { heardAt, RATE, setUp, trackWithClip } from './helpers/playing';
@@ -190,14 +195,53 @@ describe('before the sound of a play begins', () => {
     transport.stop();
   });
 
-  it('a track that is changed is heard changed from the beginning, once', () => {
-    const { transport, played, advanceTo } = setUp(0);
+  it('a track that is changed is heard as it was until the change takes over, and never longer', () => {
+    const { context, transport, played, advanceTo } = setUp(0);
     transport.play(1);
+    const handover = clipHandoverTime(context as unknown as AudioContext);
     const track = trackWithClip(0, 8);
     transport.updateTrack('track', { ...track, clips: [{ ...track.clips[0], offset: 3 }] });
     advanceTo(1);
-    expect(heardAt(played, startsAt(0))).toEqual([4]);
-    expect(heardAt(played, 1)).toEqual([rounded(4 + 1 - startsAt(0))]);
+    const began = startsAt(0);
+    expect(handover - began).toBeLessThan(0.011);
+    expect(heardAt(played, began)).toEqual([1]);
+    expect(heardAt(played, handover - 1e-5)).toEqual([rounded(1 + handover - 1e-5 - began)]);
+    expect(heardAt(played, handover)).toEqual([rounded(4 + handover - began)]);
+    expect(heardAt(played, 1)).toEqual([rounded(4 + 1 - began)]);
+    transport.stop();
+  });
+
+  it('a clip that is deleted is heard for the rest of the handover, 10 ms, and no longer', () => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.play(1);
+    transport.updateTrack('track', { ...trackWithClip(0, 8), clips: [] });
+    advanceTo(1);
+    const [{ start, end }] = played;
+    expect(played).toHaveLength(1);
+    expect(start).toBe(startsAt(0));
+    expect(end - start).toBeLessThan(0.011);
+    transport.stop();
+  });
+
+  it.each<[string, (transport: Transport) => void]>([
+    ['no tracks', (transport) => transport.setTracks([])],
+    ['a stop', (transport) => transport.stop()],
+    ['a pause', (transport) => transport.pause()],
+  ])('after an edit then, %s: what was planned for it goes too', (kind, end) => {
+    const { context, transport, played, hold, advanceTo } = setUp(0);
+    transport.play(1);
+    hold(0.004);
+    transport.updateTrack('track', trackWithClip(0, 7));
+    expect(played).toHaveLength(2);
+    const handover = clipHandoverTime(context as unknown as AudioContext);
+    hold(0.004);
+    end(transport);
+    advanceTo(0.5);
+    const isHeard = played.filter((sound) => sound.end > sound.start);
+    // Only a play that goes on has something to hand over from.
+    expect(isHeard.map((sound) => sound.end)).toEqual(
+      kind === 'no tracks' ? [expect.closeTo(handover, 9)] : []
+    );
     transport.stop();
   });
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  clipHandoverTime,
   createClipFromSeconds,
   createTrack,
   type AudioClip,
@@ -221,8 +222,8 @@ describe('Transport: an edit of a track that plays', () => {
     expect(heardAt(played, NOW + 0.001)).toEqual([]);
   });
 
-  it('a clip added in the wait for the bar that ends a count-in begins on the bar', () => {
-    const { transport, played, goTo, edit } = playing(clip(15, 1));
+  it('a clip added in the wait for the bar that ends a count-in is at its place, from the handover', () => {
+    const { context, transport, played, goTo, edit } = playing(clip(15, 1));
     transport.stop();
     transport.setCountIn(true);
     transport.setCountInMode('always');
@@ -233,11 +234,12 @@ describe('Transport: an edit of a track that plays', () => {
     // A bar of clicks; the timeline is scheduled one timer tick before its end.
     goTo(1.9752);
     expect(transport.isCountingIn()).toBe(true);
+    const handover = clipHandoverTime(context as unknown as AudioContext);
     edit(clip(15, 1), clip(2, 6));
     const song = played.filter(({ offset }) => offset !== undefined);
     expect(song).toHaveLength(1);
-    expect(song[0].start).toBeCloseTo(2, 9);
-    expect(song[0].offset).toBeCloseTo(FROM, 9);
+    expect(song[0].start).toBeCloseTo(handover, 9);
+    expect(song[0].offset).toBeCloseTo(FROM + handover - 2, 9);
   });
 
   it('a clip dropped ahead plays once when an end is put before it and taken away', () => {
@@ -333,22 +335,28 @@ describe('Transport: an edit of a track that plays', () => {
       transport.setLoopSeconds(true, 2.5, 3.5);
       goTo(0.4902);
       edit(clip(2, 1.1));
-      const [, , after] = played;
-      expect(after).toMatchObject({ offset: expect.closeTo(2.5, 6) });
-      expect(after.start).toBeCloseTo(0.5, 6);
-      expect(heardAt(played, 0.505)).toHaveLength(1);
+      // As it was up to the handover, and as it is from there.
+      const [, before, after] = played;
+      expect(before.start).toBeCloseTo(0.5, 6);
+      expect(before.end).toBe(after.start);
+      for (let time = 0.5 + 1e-5; time < 0.6; time += STEP) {
+        expect(heardAt(played, time)).toEqual([expect.closeTo(2 + time, 5)]);
+      }
     });
   });
 
-  it('a clip deleted just before a wrap is not heard after it, whatever else plays up to there', () => {
+  it('a clip deleted just before a wrap into it is heard after it until the handover, and no longer', () => {
     // The one spans the loop's start, the other its end.
     const [deleted, kept] = [clip(2, 1), clip(3.1, 6)];
-    const { transport, played, goTo, edit } = playing(deleted, kept);
+    const { context, transport, played, goTo, edit } = playing(deleted, kept);
     transport.setLoopSeconds(true, 2.5, 3.5);
     goTo(0.4902);
-    expect(heardAt(played, 0.501)).toEqual([expect.closeTo(2.501, 5)]);
+    const handover = clipHandoverTime(context as unknown as AudioContext);
+    expect(handover - 0.4902).toBeLessThan(0.0351);
     edit(kept);
-    for (let time = 0.5; time < 0.6; time += STEP) expect(heardAt(played, time)).toEqual([]);
+    for (let time = 0.5 + 1e-5; time < 0.6; time += STEP) {
+      expect(heardAt(played, time)).toHaveLength(time < handover ? 1 : 0);
+    }
   });
 
   it('a deleted clip that begins where another one ends is not heard', () => {
@@ -381,6 +389,15 @@ describe('Transport: an edit of a track that plays', () => {
     expect(played[before]).toMatchObject({ offset: 3.495 });
     expect(played[before].start).toBeCloseTo(0.495, 5);
     expect(played[before].end).toBeCloseTo(0.5, 6);
+  });
+
+  it('a clip that begins where the one it replaces ends of itself is heard from its start', () => {
+    const { played, goTo, edit } = playing(clip(2, 1.41), clip(15, 1));
+    goTo(NOW);
+    edit(clip(3.41, 1), clip(15, 1));
+    expect(played).toHaveLength(2);
+    expect(played[1].offset).toBeCloseTo(3.41, 5);
+    expect(played[1].start).toBeCloseTo(0.41, 5);
   });
 
   it('a clip that begins exactly at the position loses nothing', () => {

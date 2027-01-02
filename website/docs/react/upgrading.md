@@ -220,7 +220,7 @@ Tests that run one of the two adapters on a stand-in for a suspended `AudioConte
 
 **Packages:** `@waveform-playlist/playout`.
 
-With `useToneAdapter`, what sounds of a removed track plays on to one time a little ahead (20 ms and the audio context's `baseLatency`, or 35 ms where it reports none, as in Firefox), so that a track that takes its place follows without a gap. In v20.0 it stopped at once. A track for which `trackEffects` gives a function still does, and so does every track at a pause, a stop and a seek.
+With `useToneAdapter`, what sounds of a removed track plays on to one time a little ahead (20 ms and the audio context's `baseLatency`, or 35 ms where it reports none, as in Firefox), so that a track that takes its place follows without a gap. In v20.0 it stopped at once. A clip that is deleted plays on to the same time. That holds for what is about to sound, too: when a loop goes back into it before then, it is heard from there for the rest of the time. A track for which `trackEffects` gives a function still does, and so does every track at a pause, a stop and a seek.
 
 An audio track that loses its last clip keeps its effects: `trackEffects` is not called again when it gets a clip.
 
