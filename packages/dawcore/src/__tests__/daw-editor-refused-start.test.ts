@@ -29,7 +29,7 @@ async function setup() {
   Object.assign(context, { state: 'suspended', currentTime: 0 });
   context.resume.mockImplementation(async () => {
     // As the browser: a refused `resume()` never settles.
-    if (page.policy === 'disallowed') return new Promise(() => {});
+    if (page.policy === 'disallowed') await new Promise(() => {});
     Object.assign(context, { state: 'running', currentTime: 1 });
   });
   const editor = document.createElement('daw-editor') as DawEditorElement;
@@ -40,7 +40,7 @@ async function setup() {
   for (const name of EVENTS) {
     editor.addEventListener(name, (event) => {
       const { operation, error } = (event as CustomEvent<DawErrorDetail | null>).detail ?? {};
-      told.push(operation ? `${name} ${operation} ${error.name}` : name);
+      told.push(operation ? `${name} ${operation} ${(error as Error).name}` : name);
     });
   }
   return { editor, page, told };
