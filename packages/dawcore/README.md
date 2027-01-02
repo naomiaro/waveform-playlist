@@ -1015,7 +1015,7 @@ A play that waited also started by itself once something else let the audio run:
 
 In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, one play is refused that started in 0.0.42: the page resumed the context in a click and suspended it before any audio had run, and plays more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
 
-In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after the first press of Play, and stays so when the sound has stopped; in 0.0.42 it stayed `'none'`. A page that shows the state there sets it itself, at `daw-play`, `daw-pause` and `daw-stop`.
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after the first press of Play, and stays so when the sound has stopped; in 0.0.42 it stayed `'none'`. A page that shows the state there sets it itself, at `daw-play`, `daw-pause` and `daw-stop`. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself.
 
 **Find:** a `play()` that is not called from a click or a key press, `eager-resume` beside one, and an adapter of your own that resumes its context:
 

@@ -152,7 +152,7 @@ grep -rnE "<WebAudioProvider|audioBuffer" src
 | `onPlayRefused`, the player's `on('playrejected')`    | not sent | the browser's `NotAllowedError` |
 | The first press of `PlayPauseButton`                  | pauses   | plays                           |
 
-It asks with the sound on, so a muted player needs a click too, unless its context may start without one (it has run before, or, in WebKit, the page has the microphone open).
+It asks with the sound on, so a muted player needs a click too, unless its context may start without one (it has run before, or, in WebKit, the page has the microphone open). In WebKit that still refuses one muted play that started in v20.0: without a click, more than about 5 seconds after its context was resumed in one and suspended before any audio had run. Let the context run for a moment first.
 
 **Find:** listeners on the audio element itself, where the player has an `audioContext` (`getTrack(id).element`, or an `HTMLAudioElement` you gave `@waveform-playlist/media-element-playout`), also set as properties (`onplay`), and tests that count its `play()` calls. With no recent click the element itself is asked: it gets two `volumechange` events when it is muted, two when it is at volume 0 and four when it is both, and in WebKit, when a click has played it before, a `play` and a `pause`, often with a `playing` or `waiting` between them, before the real `play`. The player's own `on('play')` and `on('pause')` do not send those. A test that replaces `HTMLMediaElement.prototype.play` also sees the `play()` of the new element, and a test's stand-in for an audio element needs an `ownerDocument` whose `createElementNS('http://www.w3.org/1999/xhtml', 'audio')` gives another.
 
@@ -181,7 +181,7 @@ const { isPlaying } = useIsPlaying();
 
 In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, this refuses one play that started in v20.0: your app resumed the context in a click and suspended it before any audio had run, and starts a play more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
 
-In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after the first press of Play, and stays so when the sound has stopped; in v20.0 it stayed `'none'`. An app that shows the state there sets it itself, from `useIsPlaying()`.
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after the first press of Play, and stays so when the sound has stopped; in v20.0 it stayed `'none'`. An app that shows the state there sets it itself, from `useIsPlaying()`. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself: set it once the play runs.
 
 **Find:** a `play()` that is not called from a click or a key press, and adapters of your own (`createAdapter`) that resume their context:
 
