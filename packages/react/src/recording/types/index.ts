@@ -51,7 +51,8 @@ export interface UseRecordingReturn {
   // Controls
   /** Start capturing. Resolves `true` when the capture pipeline actually
    *  started, `false` when it could not (no stream, already recording,
-   *  worklet/module failure, unmounted). Callers that synchronize playback
+   *  worklet/module failure, unmounted, or no click where the browser lets no
+   *  audio start without one: `error.name` is `NotAllowedError`). Callers that synchronize playback
    *  with recording should check the result before starting playback. */
   startRecording: () => Promise<boolean>;
   stopRecording: () => Promise<AudioBuffer | null>;

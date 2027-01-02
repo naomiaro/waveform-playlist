@@ -172,7 +172,9 @@ export interface UseIntegratedRecordingReturn {
    *  the selected id, for a MIDI track, and for a track that holds a clip whose
    *  audio is not loaded (still loading, failed to load, or a clip that cannot
    *  be made from it); then, when no microphone is open or the open one has
-   *  ended.
+   *  ended; and last, where the browser lets no audio start without a click
+   *  (`error.name` is `NotAllowedError`, with `stream` open): that take is over,
+   *  and the next start asks again.
    *  `options.clipName` names the take (`StartRecordingOptions`). */
   startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
   /** Stop the take and add it to the track it was started on, with one
@@ -190,7 +192,12 @@ export interface UseIntegratedRecordingReturn {
    *  microphone is unplugged (`error` then says so), and when the component
    *  using the hook unmounts or is hidden mid-take. */
   stopRecording: () => Promise<void>;
+  /** Open the default microphone. Where the browser does not let audio start yet
+   *  (no click) it returns with the microphone open and no `error`:
+   *  `startRecording()` reports that. */
   requestMicAccess: () => Promise<void>;
+  /** Open this microphone in place of the one that is open; with audio that may
+   *  not start yet as `requestMicAccess()`. */
   changeDevice: (deviceId: string) => Promise<void>;
 }
 

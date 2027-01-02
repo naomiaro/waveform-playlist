@@ -4297,7 +4297,9 @@ interface UseIntegratedRecordingReturn {
    *  #1203), while the playlist plays (start the take, then play()), when the arrangement holds no track of the selected id,
    *  for a MIDI track, and for a track holding a clip whose audio is not loaded
    *  (still loading, failed, or a clip that cannot be made from it); then, when
-   *  no microphone is open or the open one has ended.
+   *  no microphone is open or the open one has ended; last, when the browser lets no
+   *  audio start without a click (error.name 'NotAllowedError' with `stream` open; a denied
+   *  microphone has the same name, with `stream` null). That take is over: start again in a click.
    *  options.clipName names the take: the clip is saved with it, trimmed, else
    *  'Recording' (core's recordedClipName, as <daw-editor>). */
   startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
@@ -4310,6 +4312,7 @@ interface UseIntegratedRecordingReturn {
    *  component hidden or unmounted mid-take) is added the same way; one that is
    *  lost at an unmount is a console warning only. */
   stopRecording: () => Promise<void>;
+  // Both return with no error where the browser lets no audio start yet (no click)
   requestMicAccess: () => Promise<void>; // Refused while recording (would record silence)
   changeDevice: (deviceId: string) => Promise<void>; // Refused while recording
 }
@@ -4327,7 +4330,7 @@ interface UseRecordingReturn {
    *  the next start resets both. */
   progress: RecordingProgressSource;
   audioBuffer: AudioBuffer | null;
-  startRecording: () => Promise<boolean>;
+  startRecording: () => Promise<boolean>; // false with a NotAllowedError in `error` where no audio may start without a click
   stopRecording: () => Promise<AudioBuffer | null>;
   error: Error | null;
 }

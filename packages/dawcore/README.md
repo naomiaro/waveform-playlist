@@ -445,7 +445,7 @@ A recorded take has no clip element; its engine clip id is the `clipId` in `daw-
 
 During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, trimmed, default "Recording…"; the clip is saved with the same name, default "Recording"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
 
-A take starts at rest, at the playhead: to record elsewhere, call `editor.seekTo()` first. With no track selected and no `trackId` option it is refused with a `daw-recording-error` whose `trackId` is `null`; with no stream, or one whose microphone has ended, also while the take is starting, with one that says so. While the editor plays, or a play still waits for the audio context, `startRecording()` is refused, with and without `overdub`: playback goes on, nothing is recorded, and the call resolves with a console warning and a `daw-recording-error` (`Cannot start recording: the playlist is playing. …`). `<daw-record-button>` is unavailable (`aria-disabled="true"`) meanwhile, and during a take, when it is drawn as recording and not dimmed. Paused playback is not playing. To hear the other tracks, start the take with `overdub: true`, or call `play()` after `startRecording()`; `play()` before it is refused.
+A take starts at rest, at the playhead: to record elsewhere, call `editor.seekTo()` first. With no track selected and no `trackId` option it is refused with a `daw-recording-error` whose `trackId` is `null`; with no stream, or one whose microphone has ended, also while the take is starting, with one that says so. Start it in a click or a key press: where the browser lets no audio start without one, the take is refused with a `daw-recording-error` whose `error.name` is `NotAllowedError`, and the next press records. While the editor plays, or a play still waits for the audio context, `startRecording()` is refused, with and without `overdub`: playback goes on, nothing is recorded, and the call resolves with a console warning and a `daw-recording-error` (`Cannot start recording: the playlist is playing. …`). `<daw-record-button>` is unavailable (`aria-disabled="true"`) meanwhile, and during a take, when it is drawn as recording and not dimmed. Paused playback is not playing. To hear the other tracks, start the take with `overdub: true`, or call `play()` after `startRecording()`; `play()` before it is refused.
 
 A take cannot be paused. The Play/Pause button is unavailable meanwhile. `pause()`, Space, `stop()`, the Stop button, Escape and `stopRecording()` all end and save the take and stop the playback that runs with it, and the playhead returns to where the take began. So does a play that reaches its end, a page that pauses or stops `editor.engine` itself, and a playback that fails (reported with `daw-error`). The playhead cannot be moved during a take: clicks, drags, `seekTo()`, `setSelection()`, `0` and `play(time)` elsewhere do nothing, and a loop that is on does not wrap until the take is over.
 
@@ -644,7 +644,7 @@ Methods:
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(clipId)`, `updateClip(clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Screen readers: `announce(message, options?)` says a message of your own (`{ assertive: true }` interrupts: for failures only); the editor announces its edits, loads, stops, exports and takes itself
 - Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)` (the cursor moves to its start, and a running play goes on over it)
-- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a start with no track selected (`trackId: null`), one with no stream or with one that has ended (core's `microphoneRefusal`), one while the editor plays, a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()` (stops the playback that runs with the take too, and resolves once its clip is on the track). The track of a take cannot be removed until then: `removeTrack()` throws and its remove button is unavailable. Options include `overdub` (start playback with the take) and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
+- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a start with no track selected (`trackId: null`), one with no stream or with one that has ended (core's `microphoneRefusal`), one while the editor plays, one without a click where the browser lets no audio start (`error.name` is `NotAllowedError`), a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()` (stops the playback that runs with the take too, and resolves once its clip is on the track). The track of a take cannot be removed until then: `removeTrack()` throws and its remove button is unavailable. Options include `overdub` (start playback with the take) and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
 - Effects & export: the master-chain effects API (see [Effects](#effects)), `getEffectsState()` / `setEffectsState(entries)`, `openEffectGui()` / `closeEffectGui()`, `exportAudio(options?)`
 
 #### Even time or even bars
@@ -889,7 +889,7 @@ The changes since 0.0.42.
 
 ### Install `@waveform-playlist/core` 15.1
 
-`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, `createEdgeScroll`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
+`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, `askToStart`, `createEdgeScroll`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
 
 **Find** the version in `package.json`: `"@waveform-playlist/core"`.
 
@@ -1032,6 +1032,28 @@ editor.addEventListener('daw-error', ({ detail }) => {
 ```
 
 In an adapter of your own, call core's `askToStart(audioContext)` right before `resume()` in its `init()`, with nothing awaited before it.
+
+### `startRecording()` reports a take the browser refuses
+
+A take without a click or a key press (`editor.startRecording()` from a timer or a MIDI pedal) waited for the audio context where the browser lets no audio start, with no event: `isRecording` was `true`, nothing was recorded, and the record button did nothing until Stop was pressed. In our runs that was Firefox with a microphone permission it does not keep, and Chromium, Firefox and WebKit with a stream of the page's own (in Chromium and WebKit an open microphone lets audio start without a click). Now the take ends at once: `daw-recording-error` with an `error` whose `name` is `NotAllowedError`, a screen reader hears "Recording failed: …", and the next press records.
+
+A take that waited also started by itself once something else let the audio run: `eager-resume`, or a play. It is over now. A page that relied on the first click to start it calls `editor.startRecording()` in that click.
+
+In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, one take of a stream of the page's own is refused that started in 0.0.42: the page resumed the context in a click and suspended it before any audio had run, and starts the take more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
+
+**Find:** a `startRecording()` that is not called from a click or a key press, and `eager-resume` beside one:
+
+```bash
+grep -rnE --exclude-dir=node_modules "startRecording\(|eager-resume" .
+```
+
+**Replace with:** for a take without a click, tell the user that a press of Record is needed:
+
+```js
+editor.addEventListener('daw-recording-error', ({ detail }) => {
+  if (detail.error.name === 'NotAllowedError') showPressRecordHint();
+});
+```
 
 ### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
 

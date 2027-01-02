@@ -160,7 +160,7 @@ AudioBufferSourceNode (native, one-shot, created per play/loop)
 
 **Location:** `getGlobalAudioContext()` from `src/audioContext.ts`
 
-**Critical:** Context must be resumed on user interaction via `resumeGlobalAudioContext()`
+**Critical:** Context must be resumed on user interaction via `resumeGlobalAudioContext()`. It asks the browser first (core's `askToStart`) and rejects with its `NotAllowedError`, where the browser's own `resume()` stays pending.
 
 **Rule:** Always use `getGlobalAudioContext()` — never `new AudioContext()`. Firefox blocks AudioContexts created before user gesture. The global context is shared with Tone.js and properly resumed via `Tone.start()` on first play. This applies to SoundFont loading, recording, monitoring, and any feature needing audio processing.
 
