@@ -268,9 +268,8 @@ export class DawSpectrogramElement extends LitElement {
       return;
     }
 
-    // Where a canvas is on the timeline, by the tracks: its clip can move (while
-    // it is held for that, this is still the old place), and its picture lies
-    // beside the clip's start while an edge is held.
+    // Where a canvas is on the timeline: its clip can move (also while it is held
+    // for that), and its picture lies beside the clip's start while an edge is held.
     const placeOf = (canvas: HTMLCanvasElement) => this.originX + (this._lefts.get(canvas) ?? 0);
     const part = editor._heldSpectrogramPart?.(this.clipId);
     this._registeredLayer = top.id;

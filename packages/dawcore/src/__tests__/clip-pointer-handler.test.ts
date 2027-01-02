@@ -1,10 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'lit';
 import { ClipPointerHandler } from '../interactions/clip-pointer-handler';
 import { renderClipFades } from '../interactions/clip-fade-overlay';
 import type { ClipEngineContract, ClipPointerHost } from '../interactions/clip-pointer-handler';
 import { songTempo } from './helpers/song-tempo';
-import type { ArrangementTrack } from '@waveform-playlist/core';
+import { EDGE_SCROLL_STEP, type ArrangementTrack } from '@waveform-playlist/core';
 import { drawnHost } from './helpers/even-bars';
 
 // ---------------------------------------------------------------------------
@@ -95,6 +95,7 @@ function createMockHost(
     }),
     _editPastAdapter: (_during: string, edit: () => void) => edit(),
     _pressClip: vi.fn(),
+    _syncScroll: vi.fn(),
     events,
     ...overrides,
   };
@@ -1360,4 +1361,300 @@ describe('the fade drawings during a trim preview', () => {
     handler.onPointerMove(pointerEvent('pointermove', { clientX: 40 }));
     expect([width('in'), width('out')]).toEqual(['60px', '20px']);
   });
+});
+
+describe('ClipPointerHandler: edge scroll and timeline scroll (#1427)', () => {
+  const AREA_LEFT = 100;
+  const AREA_WIDTH = 500;
+  const AREA_TOP = 100;
+  const AREA_HEIGHT = 300;
+  const CONTENT_WIDTH = 2000;
+
+  let scrollLeft = 0;
+  let pageScrollTop = 0;
+
+  beforeEach(() => {
+    scrollLeft = 0;
+    pageScrollTop = 0;
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    vi.stubGlobal('visualViewport', {
+      offsetTop: 0,
+      offsetLeft: 0,
+      width: 900,
+      height: 500,
+    });
+    const page = document.scrollingElement!;
+    Object.defineProperty(page, 'clientWidth', { value: 900, configurable: true });
+    Object.defineProperty(page, 'clientHeight', { value: 500, configurable: true });
+    Object.defineProperty(page, 'scrollWidth', { value: 900, configurable: true });
+    Object.defineProperty(page, 'scrollHeight', { value: 2000, configurable: true });
+    Object.defineProperty(page, 'scrollTop', {
+      get: () => pageScrollTop,
+      set: (top: number) => {
+        pageScrollTop = top;
+      },
+      configurable: true,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  const frame = () => vi.advanceTimersToNextFrame();
+
+  function setup(initialStart = 0, initialScrollLeft = 0, scale = 1) {
+    scrollLeft = initialScrollLeft;
+    const engine = createMockEngine();
+    const clip = {
+      id: 'clip-1',
+      start: initialStart,
+      duration: 1,
+      offset: 0,
+      sourceDuration: 4,
+      gain: 1,
+    };
+    engine.getState.mockReturnValue({ tracks: [{ id: 'track-1', clips: [clip] }] });
+    vi.mocked(engine.getClipBounds).mockReturnValue({
+      offset: 0,
+      duration: 1,
+      start: initialStart,
+      sourceDuration: 4,
+    });
+
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadow = shadowHost.attachShadow({ mode: 'open' });
+
+    const ruler = document.createElement('div');
+    ruler.className = 'ruler-viewport';
+    ruler.getBoundingClientRect = () =>
+      ({
+        top: AREA_TOP - 30,
+        bottom: AREA_TOP,
+        height: 30,
+        left: AREA_LEFT,
+        right: AREA_LEFT + AREA_WIDTH,
+        width: AREA_WIDTH,
+      }) as DOMRect;
+    shadow.appendChild(ruler);
+
+    const scrollArea = document.createElement('div');
+    scrollArea.className = 'scroll-area';
+    scrollArea.style.overflowX = 'auto';
+    scrollArea.style.overflowY = 'hidden';
+    scrollArea.getBoundingClientRect = () =>
+      ({
+        top: AREA_TOP,
+        bottom: AREA_TOP + AREA_HEIGHT,
+        height: AREA_HEIGHT,
+        left: AREA_LEFT,
+        right: AREA_LEFT + AREA_WIDTH,
+        width: AREA_WIDTH,
+      }) as DOMRect;
+    Object.defineProperty(scrollArea, 'clientWidth', { value: AREA_WIDTH, configurable: true });
+    Object.defineProperty(scrollArea, 'clientHeight', { value: AREA_HEIGHT, configurable: true });
+    Object.defineProperty(scrollArea, 'scrollWidth', { value: CONTENT_WIDTH, configurable: true });
+    Object.defineProperty(scrollArea, 'scrollHeight', { value: AREA_HEIGHT, configurable: true });
+    Object.defineProperty(scrollArea, 'scrollLeft', {
+      get: () => scrollLeft,
+      set: (left: number) => {
+        scrollLeft = left;
+      },
+      configurable: true,
+    });
+
+    const timeline = document.createElement('div');
+    timeline.className = 'timeline';
+    timeline.getBoundingClientRect = () =>
+      ({
+        top: AREA_TOP,
+        bottom: AREA_TOP + AREA_HEIGHT,
+        height: AREA_HEIGHT,
+        left: AREA_LEFT - scrollLeft * scale,
+        right: AREA_LEFT + (CONTENT_WIDTH - scrollLeft) * scale,
+        width: CONTENT_WIDTH * scale,
+      }) as DOMRect;
+    Object.defineProperty(timeline, 'offsetWidth', { value: CONTENT_WIDTH });
+    scrollArea.appendChild(timeline);
+
+    const container = document.createElement('div');
+    container.className = 'clip-container';
+    container.dataset.clipId = 'clip-1';
+    container.style.left = '200px';
+    container.style.width = '400px';
+    container.getBoundingClientRect = () =>
+      ({
+        top: AREA_TOP,
+        bottom: AREA_TOP + 100,
+        height: 100,
+        left: 200,
+        right: 600,
+        width: 400,
+      }) as DOMRect;
+    timeline.appendChild(container);
+    shadow.appendChild(scrollArea);
+
+    const host = createMockHost(engine, { shadowRoot: shadow });
+    const handler = new ClipPointerHandler(host);
+    const send = (type: string, clientX: number, clientY = AREA_TOP + 100) =>
+      new PointerEvent(type, { clientX, clientY, pointerId: 1, bubbles: true });
+
+    return { engine, host, handler, container, send };
+  }
+
+  it('held near the right edge scrolls the timeline, syncs ruler, moves preview, and commits the total delta', () => {
+    const { engine, host, handler, container, send } = setup();
+    const header = makeClipEl('clip-1', 'track-1');
+    // Press at x = 300, drag to right edge x = 600 (+300 px pointer delta).
+    handler.tryHandle(header, send('pointerdown', 300));
+    handler.onPointerMove(send('pointermove', 600));
+    expect(scrollLeft).toBe(0);
+
+    frame();
+    expect(scrollLeft).toBe(EDGE_SCROLL_STEP);
+    expect(host._syncScroll).toHaveBeenCalledTimes(1);
+    // Preview includes pointer delta (300) + scrolled distance (25) in the same frame.
+    expect(parseFloat(container.style.left)).toBe(200 + 300 + EDGE_SCROLL_STEP);
+
+    for (let i = 0; i < 3; i++) frame();
+    expect(scrollLeft).toBe(EDGE_SCROLL_STEP * 4);
+    expect(parseFloat(container.style.left)).toBe(200 + 300 + EDGE_SCROLL_STEP * 4);
+
+    handler.onPointerUp(send('pointerup', 600));
+    const expectedSeconds = Math.round((300 + EDGE_SCROLL_STEP * 4) * 1024) / 48000;
+    expect(engine.moveClip).toHaveBeenCalledWith('clip-1', expectedSeconds);
+
+    // No further frames after release.
+    expect(vi.getTimerCount()).toBe(0);
+    frame();
+    expect(scrollLeft).toBe(EDGE_SCROLL_STEP * 4);
+  });
+
+  it('held near the left edge scrolls left and moves the clip left by pointer + scroll', () => {
+    const { engine, handler, send } = setup(10, 400);
+    const header = makeClipEl('clip-1', 'track-1');
+    handler.tryHandle(header, send('pointerdown', 300));
+    handler.onPointerMove(send('pointermove', AREA_LEFT));
+
+    frame();
+    frame();
+    expect(scrollLeft).toBe(400 - EDGE_SCROLL_STEP * 2);
+
+    handler.onPointerUp(send('pointerup', AREA_LEFT));
+    const expectedSeconds = Math.round((-200 - EDGE_SCROLL_STEP * 2) * 1024) / 48000;
+    expect(engine.moveClip).toHaveBeenCalledWith('clip-1', expectedSeconds);
+  });
+
+  it('held near the bottom of the window scrolls the page when the scroll area has no vertical overflow', () => {
+    const { handler, send } = setup();
+    const header = makeClipEl('clip-1', 'track-1');
+    handler.tryHandle(header, send('pointerdown', 300, AREA_TOP + 100));
+    handler.onPointerMove(send('pointermove', 320, 500));
+
+    frame();
+    expect(pageScrollTop).toBe(EDGE_SCROLL_STEP);
+    expect(scrollLeft).toBe(0);
+    handler.onPointerCancel(send('pointercancel', 320, 500));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('held over the ruler near the right edge still scrolls the timeline sideways', () => {
+    const { handler, send } = setup();
+    const header = makeClipEl('clip-1', 'track-1');
+    handler.tryHandle(header, send('pointerdown', 300, AREA_TOP + 50));
+    handler.onPointerMove(send('pointermove', AREA_LEFT + AREA_WIDTH, AREA_TOP - 15));
+
+    frame();
+    expect(scrollLeft).toBe(EDGE_SCROLL_STEP);
+    handler.onPointerCancel(send('pointercancel', AREA_LEFT + AREA_WIDTH, AREA_TOP - 15));
+  });
+
+  it('counts an external horizontal scroll on the next frame and on pointerup', () => {
+    const { engine, handler, container, send } = setup();
+    const header = makeClipEl('clip-1', 'track-1');
+    handler.tryHandle(header, send('pointerdown', 300));
+    handler.onPointerMove(send('pointermove', 320));
+    expect(parseFloat(container.style.left)).toBe(220);
+
+    // Wheel or scrollbar scrolls the timeline without a pointermove.
+    scrollLeft = 150;
+    frame();
+    expect(parseFloat(container.style.left)).toBe(200 + 20 + 150);
+
+    // Another scroll before pointerup (no frame in between).
+    scrollLeft = 200;
+    handler.onPointerUp(send('pointerup', 0));
+    const expectedSeconds = Math.round((20 + 200) * 1024) / 48000;
+    expect(engine.moveClip).toHaveBeenCalledWith('clip-1', expectedSeconds);
+  });
+
+  it('a frame in which neither the pointer nor the timeline moved draws nothing', () => {
+    const { host, handler, container, send } = setup();
+    const draws = vi.spyOn(host, '_drawnBox');
+    handler.tryHandle(makeClipEl('clip-1', 'track-1'), send('pointerdown', 300));
+    handler.onPointerMove(send('pointermove', 320));
+    expect(draws).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 5; i++) frame();
+    expect(draws).toHaveBeenCalledTimes(1);
+
+    // A change of the arrangement draws at once, a scroll in the next frame.
+    vi.mocked(host.arrangement.subscribe).mock.calls[0][0]({} as never);
+    expect(draws).toHaveBeenCalledTimes(2);
+    scrollLeft = 7;
+    frame();
+    expect(draws).toHaveBeenCalledTimes(3);
+    expect(parseFloat(container.style.left)).toBe(200 + 20 + 7);
+    frame();
+    expect(draws).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([0.5, 2])('in an editor drawn at a scale of %s', (scale) => {
+    const { engine, handler, container, send } = setup(0, 0, scale);
+    handler.tryHandle(makeClipEl('clip-1', 'track-1'), send('pointerdown', 300));
+    handler.onPointerMove(send('pointermove', 340));
+    expect(parseFloat(container.style.left)).toBe(200 + 40 / scale);
+    // A scroll is counted in the editor's own pixels.
+    scrollLeft = 30;
+    frame();
+    expect(parseFloat(container.style.left)).toBe(200 + 40 / scale + 30);
+    handler.onPointerUp(send('pointerup', 340));
+    const expectedSeconds = Math.round((40 / scale + 30) * 1024) / 48000;
+    expect(engine.moveClip).toHaveBeenCalledWith('clip-1', expectedSeconds);
+  });
+
+  it.each([0.5, 2])('a trim in an editor drawn at a scale of %s', (scale) => {
+    const { engine, handler, send } = setup(0, 0, scale);
+    handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', 'right'), send('pointerdown', 300));
+    handler.onPointerMove(send('pointermove', 340));
+    // A scroll of the timeline is no part of a trim, whatever is read at the next move.
+    scrollLeft = 30;
+    handler.onPointerMove(send('pointermove', 340));
+    handler.onPointerUp(send('pointerup', 340));
+    const expectedSeconds = Math.round((40 / scale) * 1024) / 48000;
+    expect(engine.trimClip).toHaveBeenCalledWith('clip-1', 'right', expectedSeconds);
+  });
+
+  it.each(['left', 'right'] as const)(
+    'trim %s does not scroll near an edge and ignores timeline scroll',
+    (edge) => {
+      const { engine, handler, send } = setup(5, 200);
+      const boundary = makeBoundaryEl('clip-1', 'track-1', edge);
+      handler.tryHandle(boundary, send('pointerdown', 300, AREA_TOP + 100));
+      handler.onPointerMove(send('pointermove', AREA_LEFT + AREA_WIDTH, 500));
+
+      expect(vi.getTimerCount()).toBe(0);
+      frame();
+      expect(scrollLeft).toBe(200);
+      expect(pageScrollTop).toBe(0);
+
+      // Even if timeline scrolls externally, trim uses pointer movement only.
+      scrollLeft = 350;
+      handler.onPointerUp(send('pointerup', AREA_LEFT + AREA_WIDTH, 500));
+      const expectedSeconds = Math.round(300 * 1024) / 48000;
+      expect(engine.trimClip).toHaveBeenCalledWith('clip-1', edge, expectedSeconds);
+    }
+  );
 });
