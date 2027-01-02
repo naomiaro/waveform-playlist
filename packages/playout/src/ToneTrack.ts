@@ -1,7 +1,6 @@
 import { Volume, Gain, ToneAudioNode, connect, getDestination, getContext } from 'tone';
 import {
   Track,
-  clipHandoverTime,
   clipJoinTime,
   gainToDb,
   isSameClipSound,
@@ -19,6 +18,8 @@ import {
 import { ActiveSources } from './activeSources';
 import type { RunningStretch, SongEvent } from './songPlay';
 import { songTempo } from './songTempo';
+import { handoverTime } from './handover';
+import { setGainNow } from './setGainNow';
 
 /**
  * Wires a track's effects, PRE-FADER (#660): connect `trackInput` through
@@ -349,8 +350,8 @@ export class ToneTrack {
       }
     }
 
-    const { currentTime, rawContext } = getContext();
-    const handover = clipHandoverTime(rawContext as AudioContext);
+    const { currentTime } = getContext();
+    const handover = handoverTime();
     const gone = this.scheduledClips.filter((scheduled) => !kept.has(scheduled));
     gone.forEach((scheduled) => this.takeOff(scheduled));
     this.scheduledClips = [...kept];
@@ -541,7 +542,7 @@ export class ToneTrack {
 
   setVolume(gain: number): void {
     this.track.gain = gain;
-    this.volumeNode.volume.value = gainToDb(gain);
+    setGainNow(this.volumeNode.volume, gainToDb(gain));
   }
 
   setPan(pan: number): void {
@@ -551,15 +552,7 @@ export class ToneTrack {
 
   setMute(muted: boolean): void {
     this.track.muted = muted;
-    const value = muted ? 0 : 1;
-    // Use setValueAtTime on the raw AudioParam to ensure the value is applied
-    // even when the AudioContext is suspended. Setting .gain.value on the Tone.js
-    // Signal wrapper doesn't propagate to the underlying AudioParam until the
-    // context resumes, causing a brief audio glitch (e.g., all tracks audible
-    // before solo muting takes effect). `Gain.input` is the native GainNode
-    // (public Tone API), so no private field is involved.
-    this.muteGain.input.gain.setValueAtTime(value, 0);
-    this.muteGain.gain.value = value;
+    setGainNow(this.muteGain.gain, muted ? 0 : 1);
   }
 
   setSolo(soloed: boolean): void {

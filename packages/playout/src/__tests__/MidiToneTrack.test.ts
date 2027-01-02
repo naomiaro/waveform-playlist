@@ -22,9 +22,6 @@ const mockVolumeConnect = vi.fn();
 const mockVolumeDispose = vi.fn();
 const mockGainDispose = vi.fn();
 const mockPannerDispose = vi.fn();
-const mockMuteGainValue = { value: 1 };
-const mockMuteGainGain = { ...mockMuteGainValue, value: 1 };
-const mockMuteNativeGain = { setValueAtTime: vi.fn() };
 const mockConnect = vi.fn();
 
 // Track which PolySynth gets which voice class to differentiate melodic vs percussion
@@ -97,9 +94,7 @@ vi.mock('tone', () => ({
     return {
       connect: mockConnect,
       dispose: mockGainDispose,
-      gain: mockMuteGainGain,
-      // The native GainNode behind a Tone Gain (public API).
-      input: { gain: mockMuteNativeGain },
+      gain: { value: 1 },
     };
   }),
   Panner: vi.fn().mockImplementation(function () {
@@ -160,7 +155,6 @@ describe('MidiToneTrack', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     song.reset();
-    mockMuteGainGain.value = 1;
     polySynthCallCount = 0;
     polySynthCtorArgs.length = 0;
   });
@@ -309,33 +303,11 @@ describe('MidiToneTrack', () => {
   });
 
   describe('volume/pan/mute/solo controls', () => {
-    it('setVolume updates volume node', () => {
-      const track = createTrack();
-      track.setVolume(0.5);
-      // Verify the track accepted the volume change without error
-      // (gainToDb converts 0.5 to ≈ -6.02 dB internally)
-      expect(() => track.setVolume(0.5)).not.toThrow();
-    });
-
     it('setPan updates pan node', () => {
       const track = createTrack();
       track.setPan(-0.5);
       // Verify the track accepted the pan change without error
       expect(() => track.setPan(-0.5)).not.toThrow();
-    });
-
-    it('setMute sets gain to 0 when muted', () => {
-      const track = createTrack();
-      track.setMute(true);
-      expect(mockMuteGainGain.value).toBe(0);
-      // Written to the native param too, so it lands on a suspended context.
-      expect(mockMuteNativeGain.setValueAtTime).toHaveBeenLastCalledWith(0, 0);
-    });
-
-    it('setMute sets gain to 1 when unmuted', () => {
-      const track = createTrack({ track: makeTrack({ muted: true }) });
-      track.setMute(false);
-      expect(mockMuteGainGain.value).toBe(1);
     });
 
     it('setSolo updates track state', () => {

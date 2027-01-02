@@ -19,6 +19,7 @@ import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TonePlayout } from './TonePlayout';
 import type { EffectsFunction } from './TonePlayout';
 import type { ClipInfo, ToneTrack, TrackEffectsFunction } from './ToneTrack';
+import { atOneHandover } from './handover';
 import { midiTrackParts } from './midiTrackParts';
 import { prepareMidiRender } from './midiRender';
 import { songTempo } from './songTempo';
@@ -259,12 +260,16 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   }
 
   // Adds one track, to a song that may be playing: its clips join the play once
-  // the track is there and its solo counts. A MIDI track has no handover; its
-  // notes are started from the position.
+  // the track is there and its solo counts.
   function addTrackToSong(p: TonePlayout, track: PlayoutTrack): void {
     addTrackToPlayout(p, track, _isPlaying);
     p.applyInitialSoloState();
-    if (!_isPlaying) return;
+    if (_isPlaying) startInPlay(p, track);
+  }
+
+  // A track that was added without its clips gets them at the handover. A MIDI
+  // track has none; its notes are started from the position.
+  function startInPlay(p: TonePlayout, track: PlayoutTrack): void {
     if (trackKind(track) === 'midi') p.resumeTrackMidPlayback(track.id);
     else replaceAudioClips(p, track);
   }
@@ -367,30 +372,24 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
         buildPlayout(tracks);
         return;
       }
-      playout.silenceRemovedTracks();
-      // Incremental: diff by track ID — only remove/add what changed
-      const newTrackIds = new Set(tracks.map((t) => t.id));
-      const oldTrackIds = new Set(playout.heldTrackIds());
-
-      // Remove tracks no longer present
-      for (const id of oldTrackIds) {
-        if (!newTrackIds.has(id)) {
-          playout.takeOutTrack(id);
-        }
-      }
-      // Add or replace tracks
-      for (const track of tracks) {
-        if (oldTrackIds.has(track.id)) {
-          playout.takeOutTrack(track.id);
-        }
-        addTrackToPlayout(playout, track);
-      }
-      playout.applyInitialSoloState();
-      // Resume mid-clip sources if playing
-      if (_isPlaying) {
+      // Every track is built again. Building takes long: what is heard sounds on
+      // meanwhile, and then each track takes over from the one it was.
+      const p = playout;
+      const ends = p.takeOutTracks();
+      try {
+        for (const track of tracks) addTrackToPlayout(p, track, _isPlaying);
+        p.applyInitialSoloState();
+        if (!_isPlaying) return;
         for (const track of tracks) {
-          playout.resumeTrackMidPlayback(track.id);
+          const end = ends.get(track.id);
+          ends.delete(track.id);
+          atOneHandover(() => {
+            end?.();
+            startInPlay(p, track);
+          });
         }
+      } finally {
+        ends.forEach((end) => end());
       }
     },
 

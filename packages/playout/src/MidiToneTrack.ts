@@ -22,6 +22,7 @@ import {
 } from '@waveform-playlist/core';
 import type { TrackEffectsFunction } from './ToneTrack';
 import { scheduleClipNotes, type ScheduledNotes } from './midiPart';
+import { setGainNow } from './setGainNow';
 
 /**
  * Shared interface for tracks managed by TonePlayout.
@@ -376,7 +377,7 @@ export class MidiToneTrack implements PlayableTrack {
 
   setVolume(gain: number): void {
     this.track.gain = gain;
-    this.volumeNode.volume.value = gainToDb(gain);
+    setGainNow(this.volumeNode.volume, gainToDb(gain));
   }
 
   setPan(pan: number): void {
@@ -386,10 +387,7 @@ export class MidiToneTrack implements PlayableTrack {
 
   setMute(muted: boolean): void {
     this.track.muted = muted;
-    const value = muted ? 0 : 1;
-    // Native param behind the Tone Gain (see ToneTrack.setMute).
-    this.muteGain.input.gain.setValueAtTime(value, 0);
-    this.muteGain.gain.value = value;
+    setGainNow(this.muteGain.gain, muted ? 0 : 1);
   }
 
   setSolo(soloed: boolean): void {

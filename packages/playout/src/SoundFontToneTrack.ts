@@ -11,6 +11,7 @@ import type { PlayableTrack, MidiClipInfo } from './MidiToneTrack';
 import type { SoundFontCache, SoundFontSample } from './SoundFontCache';
 import { scheduleClipNotes, type ScheduledNotes } from './midiPart';
 import { ActiveSources } from './activeSources';
+import { setGainNow } from './setGainNow';
 
 export interface SoundFontToneTrackOptions {
   clips: MidiClipInfo[];
@@ -358,7 +359,7 @@ export class SoundFontToneTrack implements PlayableTrack {
 
   setVolume(gain: number): void {
     this.track.gain = gain;
-    this.volumeNode.volume.value = gainToDb(gain);
+    setGainNow(this.volumeNode.volume, gainToDb(gain));
   }
 
   setPan(pan: number): void {
@@ -368,10 +369,7 @@ export class SoundFontToneTrack implements PlayableTrack {
 
   setMute(muted: boolean): void {
     this.track.muted = muted;
-    const value = muted ? 0 : 1;
-    // Native param behind the Tone Gain (see ToneTrack.setMute).
-    this.muteGain.input.gain.setValueAtTime(value, 0);
-    this.muteGain.gain.value = value;
+    setGainNow(this.muteGain.gain, muted ? 0 : 1);
   }
 
   setSolo(soloed: boolean): void {
