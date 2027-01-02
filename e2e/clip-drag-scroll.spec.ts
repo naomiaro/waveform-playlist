@@ -190,6 +190,51 @@ test.describe('a clip dragged while the timeline scrolls', { tag: '@react' }, ()
     expect(Math.abs((await clipAt(page, CLAPS)).down)).toBeLessThanOrEqual(1);
     await expectDroppedWhereDrawn(page, CLAPS);
   });
+
+  for (const [name, style] of [
+    ['scale(0.5)', { transform: 'scale(0.5)' }],
+    ['scale(2)', { transform: 'scale(2)' }],
+    ['zoom: 0.5', { zoom: '0.5' }],
+    ['zoom: 2', { zoom: '2' }],
+  ] as const) {
+    test(`in an editor drawn with ${name} stays at the pointer and lands there`, async ({
+      page,
+    }) => {
+      await page
+        .locator(VIEW)
+        .first()
+        .evaluate(
+          (view, style) =>
+            Object.assign(view.parentElement!.style, { transformOrigin: '0 0', ...style }),
+          style
+        );
+      const scale = Number(/[\d.]+/.exec(name)![0]);
+      const from = await clipAt(page, CLAPS);
+      const { x, y } = await press(page, CLAPS, 20);
+      const { left: pressed, scrolled } = await clipAt(page, CLAPS);
+      expect(pressed).toBe(from.left);
+      await page.mouse.move(x - 50, y, { steps: 6 });
+      await wheel(page, 60);
+      // `left` is in pixels of the screen, what was scrolled in pixels of the timeline.
+      const held = await expectDroppedWhereDrawn(page, CLAPS);
+      const way = -50 + (held.scrolled - scrolled) * scale;
+      expect(held.scrolled).toBeGreaterThan(scrolled);
+      expect(Math.abs(held.left - from.left - way)).toBeLessThanOrEqual(1.5);
+
+      const handle = page.locator(`[data-clip-option="${CLAPS}"] [data-boundary-edge="left"]`);
+      const edge = (await handle.boundingBox())!;
+      const before = await clipAt(page, CLAPS);
+      const [edgeX, edgeY] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
+      await page.mouse.move(edgeX, edgeY);
+      await page.mouse.down();
+      await page.mouse.move(edgeX + 30, edgeY, { steps: 6 });
+      await page.waitForTimeout(100);
+      await page.mouse.up();
+      await expect
+        .poll(async () => Math.abs((await clipAt(page, CLAPS)).left - before.left - 30))
+        .toBeLessThanOrEqual(1.5);
+    });
+  }
 });
 
 test.describe('a dragged track', { tag: '@react' }, () => {
