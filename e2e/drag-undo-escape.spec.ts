@@ -56,8 +56,10 @@ test.describe('React: undo and Escape during a clip drag (#848)', { tag: '@react
       );
     });
 
+  /** In the middle of the view: a clip that is moved near an edge goes on with the scroll too. */
   async function pressHeader(page: Page) {
     const header = lastClip(page).locator('[data-clip-id]:not([data-boundary-edge])');
+    await header.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
     const box = await boxOf(header);
     const point = { x: box.x + Math.min(40, box.width / 2), y: box.y + box.height / 2 };
     await page.mouse.move(point.x, point.y);

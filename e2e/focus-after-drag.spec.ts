@@ -9,9 +9,12 @@ const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
  * handle, puts the focus on that clip in both editors (#1113).
  */
 
-/** Presses `handle` and moves the pointer by `dx`, `dy`, slowly enough for dnd-kit. */
+/**
+ * Presses `handle`, in the middle of the view (a clip that is moved near an edge goes on with
+ * the scroll too), and moves the pointer by `dx`, `dy`, slowly enough for dnd-kit.
+ */
 async function dragBy(page: Page, handle: Locator, dx: number, dy = 0): Promise<void> {
-  await handle.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await handle.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
   const box = (await handle.boundingBox())!;
   const [x, y] = [box.x + Math.min(40, box.width / 2), box.y + box.height / 2];
   await page.mouse.move(x, y);

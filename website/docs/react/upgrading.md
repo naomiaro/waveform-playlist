@@ -122,13 +122,13 @@ A clip that was dragged to the edge of the view, or scrolled with a wheel meanwh
 
 This is so under `ClipInteractionProvider`, and under a `DragDropProvider` of your own that has the handlers of `useClipDragHandlers()`. `ClipCollisionModifier` and `SnapToGridModifier` return where the clip goes on the screen: after a scroll that is not how far it goes on the timeline, and `y` is not 0 when the page has scrolled.
 
-**Find:** an app that adds the scroll itself, or a modifier or handler of its own that reads the clip's place from `transform`.
+**Find:** a browser test that drags a clip which is near the left or right edge of the view and expects it to go only as far as the pointer; an app that adds the scroll itself; a modifier or handler of its own that reads the clip's place from `transform`.
 
 ```bash
 grep -rnE "transform\.(x|y)|scrollLeft" src
 ```
 
-**Replace with:** nothing where `onDragEnd` of `useClipDragHandlers()` makes the drop. Take out a correction for the scroll, or it counts twice. In a `modifiers` list, `RestrictToHorizontalAxis` comes before `SnapToGridModifier` and `ClipCollisionModifier`, as in the [Custom Drag Setup guide](/docs/react/guides/custom-drag-setup).
+**Replace with:** nothing where `onDragEnd` of `useClipDragHandlers()` makes the drop. In such a test, scroll the clip into the middle of the view first. Take out a correction for the scroll, or it counts twice. In a `modifiers` list, `RestrictToHorizontalAxis` comes before `SnapToGridModifier` and `ClipCollisionModifier`, as in the [Custom Drag Setup guide](/docs/react/guides/custom-drag-setup).
 
 ## Before the adapter exists, the sample rate is that of the audio in the tracks
 
