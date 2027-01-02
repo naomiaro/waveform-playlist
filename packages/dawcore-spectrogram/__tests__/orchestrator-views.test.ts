@@ -105,6 +105,7 @@ describe('SpectrogramOrchestrator: views', () => {
     register('right', 9, { viewBounds: () => showing(9000) });
     orch.setViewport(shared());
     await settle();
+    mockPool.abortGeneration.mockClear();
     register('left', 0);
     await settle();
     expect(mockPool.abortGeneration).not.toHaveBeenCalled();
