@@ -87,7 +87,7 @@ describe('what it does with the answer', () => {
     // An `Error`, also where a `DOMException` is none (jsdom).
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).name).toBe('NotAllowedError');
-    expect((error as Error).message).toContain('needs a click or a key press first');
+    expect((error as Error).message).toContain('usually it needs a click or a key press first');
   });
 
   it('returns nothing where the page may play', () => {
@@ -105,13 +105,18 @@ describe('what it does not ask about', () => {
   it.each([
     ['one that runs', { state: 'running' }],
     ['a closed one, which fails by itself', { state: 'closed' }],
-    // WebKit: a click that started it is forgotten by a new element after some seconds.
-    ['one that has run before', { currentTime: 0.003 }],
   ])('%s', (_name, more) => {
     const { createElementNS, getAutoplayPolicy } = pageOf({ policy: () => 'disallowed' });
     expect(refusal(suspended(more))).toBeNull();
     expect(createElementNS).not.toHaveBeenCalled();
     expect(getAutoplayPolicy).not.toHaveBeenCalled();
+  });
+
+  // WebKit: a click that started it is forgotten by a new element after some seconds.
+  it('one that has run before, where the browser has no answer of its own', () => {
+    const { createElementNS } = pageOf();
+    expect(refusal(suspended({ currentTime: 0.003 }))).toBeNull();
+    expect(createElementNS).not.toHaveBeenCalled();
   });
 
   it("another window's: a click there says nothing of this page", () => {
@@ -200,6 +205,24 @@ describe("Firefox's own answer", () => {
     const refused = pageOf({ isElementAllowed: true, policy: () => 'disallowed' });
     expect(refusal(suspended())).toMatchObject({ name: 'NotAllowedError' });
     expect(refused.createElementNS).not.toHaveBeenCalled();
+  });
+
+  // It ran while the page had the microphone open, and that is closed again:
+  // Firefox leaves its `resume()` pending, where the other two start it.
+  it('goes before a context that has run, both ways', () => {
+    pageOf({ policy: () => 'disallowed' });
+    expect(refusal(suspended({ currentTime: 3 }))).toMatchObject({ name: 'NotAllowedError' });
+    pageOf({ policy: () => 'allowed' });
+    expect(refusal(suspended({ currentTime: 3 }))).toBeNull();
+  });
+
+  it('is none for a wrapper: one that has run may run again', () => {
+    pageOf({
+      policy: () => {
+        throw new TypeError('not an AudioContext');
+      },
+    });
+    expect(refusal(suspended({ currentTime: 3 }))).toBeNull();
   });
 
   it('is asked for with the context, not with its type', () => {

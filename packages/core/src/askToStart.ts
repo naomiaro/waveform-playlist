@@ -49,11 +49,13 @@ function isStreamAllowed(page: Document): boolean {
 
 function mayStart(context: StartableContext): boolean {
   if (!needsResume(context)) return true;
-  // One that has run may always run again. Only the context knows that: in
-  // WebKit, 5 seconds after the click that started it, a new element is refused.
-  if (context.currentTime > 0) return true;
+  // First, also for one that has run: Firefox does not start it again when it ran
+  // by an open microphone that is closed since.
   const policy = policyOf(context);
   if (policy !== null) return policy === 'allowed';
+  // Elsewhere one that has run may always run again. Only the context knows that:
+  // in WebKit, 5 seconds after the click that started it, a new element is refused.
+  if (context.currentTime > 0) return true;
   // A click counts for the page it was made in, and this page's element says
   // nothing of another's. An offline context needs no click.
   if (isNotOfThisPage(context)) return true;
@@ -78,15 +80,16 @@ function mayStart(context: StartableContext): boolean {
  * ```
  *
  * It returns when the context may start, runs already, is closed, or cannot be
- * asked about (one of another window, an offline one, no document). Give it the
+ * asked about (one of another window, an offline one, no document;
+ * Firefox is asked about one of another window too). Give it the
  * browser's own context where a library wraps it. It changes nothing on it.
  *
- * In WebKit a context may start without a click while the page captures the
- * microphone, and it returns then. There it also returns for some that may not
- * start, and those wait as they would without it: a play by Escape, one in a
- * frame from another site by a message at the moment of a click outside, and,
- * more than about 5 seconds after the last click, one while another element or
- * context of the page sounds or the captured track is disabled.
+ * A context may start without a click while the page captures the microphone,
+ * and it returns then. In WebKit it also returns for some that may not start,
+ * and those wait as they would without it: a play by Escape, one in a frame
+ * from another site by a message at the moment of a click outside, and, more
+ * than about 5 seconds after the last click, one while another element or
+ * context of the page sounds.
  *
  * Refused although it could start, in WebKit, and in Chromium started with
  * `--autoplay-policy=user-gesture-required`: a context that a click resumed and
@@ -97,7 +100,7 @@ function mayStart(context: StartableContext): boolean {
 export function askToStart(context: StartableContext): void {
   if (mayStart(context)) return;
   const error = new Error(
-    '[waveform-playlist] The browser does not let audio start now: it needs a click or a key press first'
+    '[waveform-playlist] The browser does not let audio start now: usually it needs a click or a key press first'
   );
   error.name = 'NotAllowedError';
   throw error;
