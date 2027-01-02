@@ -719,9 +719,17 @@ describe('TrackReorderHandler: the preview is the layout the drop gives (#615)',
           },
           configurable: true,
         });
-        // Move vertically past threshold and horizontally to the left edge of the controls column.
-        send('pointermove', 20, 5);
+        // To the left over the names, which are in the left zone, and to the right edge.
+        for (const clientX of [60, 5, 595, 600]) {
+          send('pointermove', 20, clientX);
+          frame();
+        }
+        expect(scrollLeft).toBe(300);
+        // The drag scrolls down all the same.
+        expect(scrolled).toBe(0);
+        send('pointermove', AREA - 50, 5);
         frame();
+        expect(scrolled).toBe(EDGE_SCROLL_STEP);
         expect(scrollLeft).toBe(300);
       });
     });

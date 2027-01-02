@@ -19,8 +19,18 @@ export const EDGE_SCROLL_STEP = 25;
 /** How far beside a scroller, in pixels, the pointer still scrolls it. */
 const SIDE_TOLERANCE = 10;
 
+/** An `overflow-x` or `overflow-y` that lets an element scroll that way. */
+const SCROLLS = /auto|scroll/;
+
 /** A place in the viewport: `clientX` and `clientY`. */
 export interface EdgeScrollPointer {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** A step of a drag: what it scrolls, and how far (0: not that way). */
+interface Step {
+  readonly scroller: Element;
   readonly x: number;
   readonly y: number;
 }
@@ -41,9 +51,6 @@ export interface EdgeScrollBox {
   readonly right: number;
 }
 
-/** Which axes `createEdgeScroll` may scroll: `'both'` by default. */
-export type EdgeScrollAxis = 'x' | 'y' | 'both';
-
 export interface EdgeScrollOptions {
   /**
    * Where `element` is on the screen, for one that scrolls and has parts of it
@@ -52,10 +59,10 @@ export interface EdgeScrollOptions {
    */
   readonly shownPart?: () => EdgeScrollBox;
   /**
-   * Which way to scroll: `'both'` by default (as in dnd-kit's `AutoScroller`),
-   * or `'y'` / `'x'` to restrict to one axis.
+   * The one way the drag scrolls: sideways or up and down, for something that is
+   * dragged along one axis. Both ways when left out.
    */
-  readonly axis?: EdgeScrollAxis;
+  readonly axis?: 'x' | 'y';
 }
 
 /**
@@ -65,13 +72,16 @@ export interface EdgeScrollOptions {
  * it off), that has it in its zone and that is not at its end, else the page. A
  * scroller the pointer leaves goes on while it is being scrolled. Only the ways
  * the pointer has moved: a press in a zone scrolls nothing by itself.
+ *
+ * In a corner the way that is being scrolled goes on: a scroller that would not
+ * go that way is passed over, until nothing goes that way any more.
  */
 export function createEdgeScroll(
   element: Element,
   pointer: EdgeScrollPointer,
   options: EdgeScrollOptions = {}
 ): EdgeScroll {
-  const axis: EdgeScrollAxis = options.axis ?? 'both';
+  const { axis } = options;
   let at = pointer;
   // Out of the window the pointer is over nothing: over what it was over last.
   let lastShown = pointer;
@@ -79,7 +89,9 @@ export function createEdgeScroll(
   let hasMovedDown = false;
   let hasMovedLeft = false;
   let hasMovedRight = false;
-  let scrolling: Element | null = null;
+  /** The last step, while the scroll goes on. */
+  let last: Step | null = null;
+  let hasMovedSince = false;
 
   /** Where a scroller is on the screen: the page is the window. */
   const shownPart = (scroller: Element): EdgeScrollBox => {
@@ -90,7 +102,7 @@ export function createEdgeScroll(
 
   const stepY = (scroller: Element, box: EdgeScrollBox): number => {
     if (axis === 'x') return 0;
-    if (!isPage(scroller) && !canScrollOverflow(scroller, 'overflowY')) return 0;
+    if (!isPage(scroller) && !SCROLLS.test(getComputedStyle(scroller).overflowY)) return 0;
     if (at.x < box.left - SIDE_TOLERANCE || at.x > box.right + SIDE_TOLERANCE) return 0;
     const zone = (box.bottom - box.top) * EDGE_SCROLL_ZONE;
     if (!(zone > 0)) return 0;
@@ -105,13 +117,12 @@ export function createEdgeScroll(
 
   const stepX = (scroller: Element, box: EdgeScrollBox): number => {
     if (axis === 'y') return 0;
-    if (!isPage(scroller) && !canScrollOverflow(scroller, 'overflowX')) return 0;
+    if (!isPage(scroller) && !SCROLLS.test(getComputedStyle(scroller).overflowX)) return 0;
     if (at.y < box.top - SIDE_TOLERANCE || at.y > box.bottom + SIDE_TOLERANCE) return 0;
     const zone = (box.right - box.left) * EDGE_SCROLL_ZONE;
     if (!(zone > 0)) return 0;
     const { scrollLeft, clientWidth, scrollWidth } = scroller;
     const range = scrollWidth - clientWidth;
-    if (!(range > 0)) return 0;
     const isRtl = getComputedStyle(scroller).direction === 'rtl';
     // `scrollLeft` has fractions and the two widths have none.
     const isAtLeft = isRtl ? scrollLeft <= -range + 1 : scrollLeft <= 0;
@@ -122,43 +133,53 @@ export function createEdgeScroll(
     return before > 0 && hasMovedLeft && !isAtLeft ? (-EDGE_SCROLL_STEP * before) / zone : 0;
   };
 
+  /**
+   * The step of the innermost scroller that has one and goes the ways `previous`
+   * goes. `kept`, the one being scrolled, needs no pointer over it.
+   */
+  const findStep = (previous: Step | null, kept: Element | undefined): Step | null => {
+    const scrollers = scrollersOf(element);
+    const isUnderPointer = (scroller: Element) =>
+      isPage(scroller) || contains(shownPart(scroller), lastShown);
+    for (const [index, scroller] of scrollers.entries()) {
+      if (scroller !== kept && !scrollers.slice(index).every(isUnderPointer)) continue;
+      const box = shownPart(scroller);
+      const x = stepX(scroller, box);
+      const y = stepY(scroller, box);
+      if (x === 0 && y === 0) continue;
+      if ((previous?.x && x === 0) || (previous?.y && y === 0)) continue;
+      return { scroller, x, y };
+    }
+    return null;
+  };
+
   return {
     move(next) {
       hasMovedUp ||= next.y < at.y;
       hasMovedDown ||= next.y > at.y;
       hasMovedLeft ||= next.x < at.x;
       hasMovedRight ||= next.x > at.x;
+      hasMovedSince = true;
       at = next;
       if (contains(windowOf(element), next)) lastShown = next;
     },
     step() {
-      const scrollers = scrollersOf(element, axis);
-      const isUnderPointer = (scroller: Element) =>
-        isPage(scroller) || contains(shownPart(scroller), lastShown);
-      for (const [index, scroller] of scrollers.entries()) {
-        const isOver = scroller === scrolling || scrollers.slice(index).every(isUnderPointer);
-        if (!isOver) continue;
-        const box = shownPart(scroller);
-        const byX = stepX(scroller, box);
-        const byY = stepY(scroller, box);
-        if (byX === 0 && byY === 0) continue;
-        // `scroll-behavior: smooth` would start anew in every frame. Not in every DOM of a test.
-        scroller.scrollTo?.({
-          ...(byX ? { left: scroller.scrollLeft + byX } : {}),
-          ...(byY ? { top: scroller.scrollTop + byY } : {}),
-          behavior: 'instant',
-        });
-        scrolling = scroller;
-        return true;
-      }
-      scrolling = null;
-      return false;
+      const kept = last?.scroller;
+      // Nothing goes on the way it went: it starts anew. After a move that is, as
+      // in dnd-kit, with what is under the pointer only.
+      last = findStep(last, kept) ?? findStep(null, hasMovedSince ? undefined : kept);
+      hasMovedSince = false;
+      if (!last) return false;
+      const { scroller, x, y } = last;
+      // `scroll-behavior: smooth` would start anew in every frame. Not in every DOM of a test.
+      scroller.scrollTo?.({
+        ...(x ? { left: scroller.scrollLeft + x } : {}),
+        ...(y ? { top: scroller.scrollTop + y } : {}),
+        behavior: 'instant',
+      });
+      return true;
     },
   };
-}
-
-function canScrollOverflow(element: Element, property: 'overflowX' | 'overflowY'): boolean {
-  return /auto|scroll/.test(getComputedStyle(element)[property]);
 }
 
 function contains(
@@ -186,15 +207,13 @@ function windowOf({ ownerDocument }: Element): EdgeScrollBox {
 }
 
 /** From the inside out, the page last. */
-function scrollersOf(element: Element, axis: EdgeScrollAxis): readonly Element[] {
+function scrollersOf(element: Element): readonly Element[] {
   const { scrollingElement } = element.ownerDocument;
   const found: Element[] = [];
   for (let el: Element | null = element; el; el = drawnParent(el)) {
     if (givesOverflowToPage(el)) break;
     const { overflowX, overflowY, position } = getComputedStyle(el);
-    const scrollsY = axis !== 'x' && /auto|scroll/.test(overflowY);
-    const scrollsX = axis !== 'y' && /auto|scroll/.test(overflowX);
-    if (scrollsX || scrollsY) found.push(el);
+    if (SCROLLS.test(overflowX) || SCROLLS.test(overflowY)) found.push(el);
     // It does not move with what is around it.
     if (position === 'fixed' || position === 'sticky') break;
   }
