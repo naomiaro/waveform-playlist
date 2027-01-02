@@ -2385,6 +2385,10 @@ export class DawEditorElement
     v.scrollSelector = '.scroll-area';
     // Only the empty grid is sized from the area's height (_emptyGridHeight).
     v.rendersOnHeightChange = () => this.grid && this._getOrderedTracks().length === 0;
+    // A render on its way tells them itself, with the canvases of its zoom.
+    v.onSmallScroll = () => {
+      if (!this.isUpdatePending) this._tellSpectrogramViewport();
+    };
     return v;
   })();
   private _scrollSync = (() => {
@@ -3861,24 +3865,6 @@ export class DawEditorElement
   }
 
   /**
-   * Cache of the last ViewportState forwarded to the spectrogram controller.
-   * Lit's `updated()` fires on every reactive state change (the play state,
-   * `_selectedTrackId`, etc.) — most of which don't affect the spectrogram
-   * viewport. Skip the cross-controller call when nothing changed.
-   *
-   * The orchestrator dedupes identical viewports too, so removing this cache
-   * wouldn't change observable behavior — but it would push a fresh
-   * `setViewport` call (with object allocation) into every Lit reactive
-   * update for properties unrelated to the viewport.
-   */
-  private _lastSpectrogramViewport: {
-    vs: number;
-    ve: number;
-    spp: number;
-    sr: number;
-  } | null = null;
-
-  /**
    * @internal True while the editor puts the focus back on a control whose row
    * the redraw moved, or on another track's when its track is gone. That
    * `focusin` is no use of the control, so neither the row nor the strip
@@ -3906,7 +3892,6 @@ export class DawEditorElement
   }
 
   protected updated(_changed: Map<string, unknown>): void {
-    // First: the spectrogram code below returns early (#484).
     this._assignSlots();
     this._disposeSpectrogramControllerIfEmpty();
     // Keep selectors truthful so the controller can distinguish "intentionally
@@ -3925,30 +3910,34 @@ export class DawEditorElement
     this._scrollSync.sync();
     // After the sync: the browser scrolls to the control that gets the focus.
     if (this.shadowRoot) this._focusAfterRemoval.drawn(this.shadowRoot, this._returnFocus);
-    // Forward viewport + zoom into the spectrogram controller on every update
-    // so scroll, resize, and zoom all trigger orchestrator.setViewport.
-    if (this._spectrogramController) {
-      const vs = this._viewport.visibleStart;
-      const ve = this._viewport.visibleEnd;
-      const spp = this._exactSpp;
-      const sr = this.sampleRate;
-      if (this._viewport.attached) {
-        const prev = this._lastSpectrogramViewport;
-        if (prev && prev.vs === vs && prev.ve === ve && prev.spp === spp && prev.sr === sr) return;
-        this._lastSpectrogramViewport = { vs, ve, spp, sr };
-        const span = ve - vs;
-        const bufferPad = span * 0.25;
-        this._spectrogramController.setViewport({
-          visibleStartPx: vs,
-          visibleEndPx: ve,
-          bufferStartPx: Math.max(0, vs - bufferPad),
-          bufferEndPx: ve + bufferPad,
-          samplesPerPixel: spp,
-          sampleRate: sr,
-        });
-      }
-    }
+    // On every update: a scroll, a resize and a zoom change what is on screen,
+    // and so does a clip that has moved.
+    this._tellSpectrogramViewport();
   }
+
+  /**
+   * Tells the spectrograms what is on screen. The orchestrator compares: with the
+   * same buffer it only stops a computation that holds up what is on screen now,
+   * so this is called for each small scroll too.
+   */
+  private _tellSpectrogramViewport(): void {
+    const viewport = this._viewport;
+    if (!viewport.attached) return;
+    const { containerWidth, visibleStart, visibleEnd } = viewport;
+    this._spectrogramController?.setViewport({
+      get visibleStartPx() {
+        return viewport.liveScrollLeft;
+      },
+      get visibleEndPx() {
+        return viewport.liveScrollLeft + containerWidth;
+      },
+      bufferStartPx: visibleStart,
+      bufferEndPx: visibleEnd,
+      samplesPerPixel: this._exactSpp,
+      sampleRate: this.sampleRate,
+    });
+  }
+
   /**
    * The manual slot assignment (#484), from the rows just drawn and the
    * children: derived after every render, never stored.
@@ -4518,10 +4507,6 @@ export class DawEditorElement
   private _endSpectrogramController(): void {
     const controller = this._spectrogramController;
     this._spectrogramController = null;
-    // A recreated controller diffs new viewports against this cache — a
-    // stale entry suppresses the fresh orchestrator's initial setViewport
-    // and every canvas stays black until a >=100px scroll or zoom change.
-    this._lastSpectrogramViewport = null;
     if (!controller) return;
     // Off the element too, or each switch would leave one that listens on.
     this.removeController(controller);

@@ -25,6 +25,27 @@ export function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErr
   return error instanceof SpectrogramAbortError ? 'next-clip' : 'report';
 }
 
+/**
+ * Whether to stop the draw under way for a chunk that is on screen now: when
+ * nothing of what it draws is on screen and something else there waits, or when
+ * it reaches beyond the buffer, so that its computation can be of a long clip and
+ * keep its own chunks on screen waiting. Anything else is soon there: stopped at
+ * each step of a scroll, it would never be drawn.
+ *
+ * One rule for both editors, asked after a scroll, after a clip has moved and
+ * after canvases have registered.
+ */
+export function drawHoldsUpScreen(draw: {
+  /** A chunk it draws is on screen now. */
+  readonly isOnScreen: boolean;
+  /** A chunk it draws is past the buffer around the screen. */
+  readonly isBeyondBuffer: boolean;
+  /** A chunk it does not draw is on screen, and not drawn yet. */
+  readonly isScreenWaiting: boolean;
+}): boolean {
+  return draw.isOnScreen ? draw.isBeyondBuffer : draw.isScreenWaiting;
+}
+
 /** The clips whose audio is new since the last look, by clip id (`clipAudioChanges`). */
 export interface ClipAudioChanges {
   /**

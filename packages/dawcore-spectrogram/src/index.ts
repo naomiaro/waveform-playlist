@@ -32,6 +32,7 @@ export {
   groupContiguousChunks,
   groupRenderableChunks,
   clipErrorAction,
+  drawHoldsUpScreen,
   clipAudioChanges,
 } from './orchestrator';
 export type {
