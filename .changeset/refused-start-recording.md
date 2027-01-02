@@ -8,4 +8,4 @@ A take the browser refuses is over at once, in both editors. Without a click or 
 
 Refused although it could start, in WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`: a take of a stream of the app's own, without a click, more than about 5 seconds after the app resumed the context in a click and suspended it before any audio had run. In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after a take that had to start the audio, and stays so: an app that shows it sets it itself.
 
-`@dawcore/react` needs `@waveform-playlist/playout` 15.0.2-next.9 and `@waveform-playlist/media-element-playout` 15.0.2-next.8 or later, and `@dawcore/components` needs `@waveform-playlist/core` 15.1.0-next.8 and `@dawcore/transport` 0.0.20-next.8 or later.
+`@dawcore/react` needs `@waveform-playlist/playout` 15.0.2-next.10 and `@waveform-playlist/media-element-playout` 15.0.2-next.9 or later, and `@dawcore/components` needs `@waveform-playlist/core` 15.1.0-next.9 and `@dawcore/transport` 0.0.20-next.9 or later.
