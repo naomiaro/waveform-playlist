@@ -88,8 +88,7 @@ function follow(key: object, { activatorEvent, source }: TimelineDrag): Scrolled
     if (!isScrolled && pointerX === operation.position.current.x) return;
     pointerX = operation.position.current.x;
     Object.assign(scrolled, { left, down });
-    // dnd-kit works the transform out again for a new pointer place or new modifiers only.
-    if (isScrolled) operation.modifiers = [...operation.modifiers];
+    if (isScrolled) constrainAgain(operation.source);
     scrolled.listeners.forEach((listener) => listener());
   };
   // In every frame: what scrolls can be anything around the view. After all of dnd-kit's
@@ -103,6 +102,15 @@ function follow(key: object, { activatorEvent, source }: TimelineDrag): Scrolled
     });
   next();
   return scrolled;
+}
+
+/**
+ * Has the modifiers say again where the dragged clip may be: after a scroll, or an edit of
+ * the clips beside it. dnd-kit asks them for a new pointer place or new modifiers only.
+ */
+export function constrainAgain(source: Source | null | undefined): void {
+  const operation = operationOf(source);
+  if (operation?.status.dragging) operation.modifiers = [...operation.modifiers];
 }
 
 /** How far the clip has gone on the timeline, in pixels, when dnd-kit has it `x` from its lift. */

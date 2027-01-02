@@ -23,6 +23,7 @@ import { moveDeltaSeconds } from '../utils/moveDelta';
 import { drawsOwnMove, viewSample } from '../utils/axisSamples';
 import { trackOfDragData } from '../utils/clipDragData';
 import {
+  constrainAgain,
   onTimelineWay,
   releasedWay,
   timelineWay,
@@ -70,7 +71,9 @@ interface MoveDrag {
   clipId: ClipId;
   /** The last preview; `null`: none was published. */
   previewed: TrimPreview | null;
-  /** The clip's way (px of the timeline) at the last preview: a change under the drag draws it anew from it. */
+  /** The drag as dnd-kit has it now; none for an event that was made up. */
+  drag: TimelineDrag | undefined;
+  /** The clip's way (px of the timeline) at the last preview. */
   way: number;
 }
 
@@ -311,10 +314,10 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       if (!track) return;
       // A move needs nothing else until the drop.
       if (!data.boundary) {
-        const move = { trackId: track.id, clipId: data.clipId, previewed: null, way: 0 };
+        const drag = event.operation.source?.manager?.dragOperation;
+        const move = { trackId: track.id, clipId: data.clipId, previewed: null, drag, way: 0 };
         moveDragRef.current = move;
         // A scroll takes the clip on with no pointer move. Until the end of this drag.
-        const drag = event.operation.source?.manager?.dragOperation;
         if (drag) onTimelineWay(drag, () => previewMoveRef.current(move, timelineWay(drag)));
         return;
       }
@@ -416,16 +419,17 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
     previewMoveRef.current = previewMove;
   }, [previewMove]);
 
-  // Audio that arrives, another tempo, or any other change under an open trim or
-  // the move of a clip that is drawn on its way can change where it ends: the preview follows at once,
-  // not at the next move.
+  // Audio that arrives, another tempo, an edited neighbour: any change under an open trim
+  // or move can change where it ends. What is drawn follows at once, not at the next move.
   React.useEffect(
     () =>
       arrangement.subscribe(() => {
         const pixelDelta = lastPixelDeltaRef.current;
         if (trimDragRef.current && pixelDelta !== null) previewTrim(pixelDelta);
         const move = moveDragRef.current;
-        if (move?.previewed) previewMove(move, move.way);
+        if (!move) return;
+        constrainAgain(move.drag?.source);
+        if (move.previewed) previewMove(move, move.drag ? timelineWay(move.drag) : move.way);
       }),
     [arrangement, previewTrim, previewMove]
   );

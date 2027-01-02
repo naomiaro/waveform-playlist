@@ -122,6 +122,13 @@ const Library = (props: Partial<React.ComponentProps<typeof ClipInteractionProvi
 /** From 1 s to 2 s, and its neighbour from 6 s. */
 const audio = () => track('t', [clip('c', 1), clip('n', 6)]);
 
+const midiClip = (id: string, start: number) => ({
+  ...createMidiClip({ midiNotes: [], start, duration: 1 }),
+  id,
+});
+const midi = () =>
+  createTrack({ name: 'Notes', kind: 'midi', clips: [midiClip('c', 1), midiClip('n', 6)] });
+
 async function mount(editor: React.ReactNode, tracks: NewTrack[] = [audio()]) {
   const arrangement = testArrangement(tracks);
   const adapter = makeFakeAdapter(RATE, 'scroll');
@@ -248,6 +255,24 @@ describe('while it is held', () => {
     expect(transform()).toEqual({ x: 100, y: 0 });
     await send('pointermove', 451);
     expect(transform()).toEqual({ x: 100, y: 0 });
+  });
+
+  it.each([
+    ['an audio clip', audio],
+    ['a MIDI clip', midi],
+  ])('%s is drawn where a neighbour edited meanwhile lets it', async (name, make) => {
+    const { arrangement, start } = await mount(<Library />, [make()]);
+    const drawn = () => (name === 'a MIDI clip' ? preview()?.start : 1 + transform().x / 100);
+    await send('pointerdown', 0);
+    await send('pointermove', 450);
+    expect(drawn()).toBe(5);
+    await act(async () => void arrangement.moveClip('n', -2));
+    expect(drawn()).toBe(3);
+    // And on to the pointer when it makes room.
+    await act(async () => void arrangement.moveClip('n', 4));
+    expect(drawn()).toBe(5.5);
+    await send('pointerup', 450);
+    expect(start()).toBe(5.5);
   });
 
   it('snaps to the grid of the timeline', async () => {
@@ -419,13 +444,7 @@ describe('a trim', () => {
 });
 
 describe('a MIDI clip, which draws its own move', () => {
-  const notes = () => [
-    createTrack({
-      name: 'Notes',
-      kind: 'midi',
-      clips: [{ ...createMidiClip({ midiNotes: [], start: 1, duration: 1 }), id: 'c' }],
-    }),
-  ];
+  const notes = () => [midi()];
 
   it('is drawn further on with the scroll, with no move of the pointer', async () => {
     const { start } = await mount(<Library />, notes());
