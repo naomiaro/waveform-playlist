@@ -173,10 +173,10 @@ export function getGlobalAudioContext(): AudioContext {
 /**
  * The browser's own context: Tone.js's default one is a wrapper
  * (standardized-audio-context) around it, and keeps it in a private field:
- * `toneInternals.test.ts` fails when an update no longer has it. Not exported
- * from the package index.
+ * `toneInternals.test.ts` fails when an update no longer has it. Core's
+ * `askToStart` unwraps it in the same way.
  */
-export function browserContext(context: AudioContext): AudioContext {
+function browserContext(context: AudioContext): AudioContext {
   const wrapper = context as { _nativeAudioContext?: AudioContext | null };
   return wrapper._nativeAudioContext ?? context;
 }
@@ -212,7 +212,7 @@ export function getGlobalToneContext(): Context {
 export async function resumeGlobalAudioContext(): Promise<void> {
   const context = getGlobalContext();
   if (context.state !== 'running') {
-    askToStart(browserContext(context.rawContext as AudioContext));
+    askToStart(context.rawContext as AudioContext);
     await context.resume();
   }
 }

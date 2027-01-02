@@ -7399,7 +7399,7 @@ function askToPlay(
  *  PlayoutAdapter of your own is `askToStart(this.audioContext); await this.audioContext.resume();`.
  *  Returns for a context that runs, is closed or is offline, or (but for Firefox, which is asked)
  *  has run before (currentTime > 0) or is another window's, and while the page captures the
- *  microphone. Takes the browser's own context, not a library's wrapper. */
+ *  microphone. Takes the browser's own context or Tone.js's wrapper of one. */
 function askToStart(context: Pick<BaseAudioContext, 'state' | 'currentTime'>): void;
 
 /** Whether a new audio element of this page may play now, with its sound on. */

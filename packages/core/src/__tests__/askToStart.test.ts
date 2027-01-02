@@ -147,6 +147,57 @@ describe('what it does not ask about', () => {
   });
 });
 
+// Tone.js's default context is a wrapper around the browser's, which it keeps
+// in `_nativeAudioContext`. Firefox answers for the browser's own only.
+describe("a library's wrapper", () => {
+  const policyForOwn = (answer: string) => (context: unknown) => {
+    if (!(context instanceof PageContext)) throw new TypeError('not an AudioContext');
+    return answer;
+  };
+  const wrapped = (inside: object | null, more: object = {}) =>
+    suspended({ _nativeAudioContext: inside, ...more });
+
+  it.each([0, 3])("has the browser's asked about, which has run for %s s", (currentTime) => {
+    const inside = Object.assign(new PageContext(), { currentTime });
+    const { getAutoplayPolicy } = pageOf({ policy: policyForOwn('disallowed') });
+    expect(refusal(wrapped(inside, { currentTime }))).toMatchObject({ name: 'NotAllowedError' });
+    expect(getAutoplayPolicy!.mock.calls[0][0]).toBe(inside);
+    pageOf({ policy: policyForOwn('allowed') });
+    expect(refusal(wrapped(inside, { currentTime }))).toBeNull();
+  });
+
+  it("is asked about where it says `running` and the browser's does not run", () => {
+    pageOf();
+    const ahead = wrapped(new PageContext(), { state: 'running' });
+    expect(refusal(ahead)).toMatchObject({ name: 'NotAllowedError' });
+  });
+
+  // It may say `suspended` for a while where the browser's runs.
+  it.each(['running', 'closed'])("is not asked about where the browser's is %s", (state) => {
+    const { createElementNS } = pageOf();
+    expect(refusal(wrapped(Object.assign(new PageContext(), { state })))).toBeNull();
+    expect(createElementNS).not.toHaveBeenCalled();
+  });
+
+  it("is asked about by an element where the browser's has not run, and not where it has", () => {
+    pageOf();
+    expect(refusal(wrapped(new PageContext()))).toMatchObject({ name: 'NotAllowedError' });
+    const hasRun = Object.assign(new PageContext(), { currentTime: 3 });
+    expect(refusal(wrapped(hasRun))).toBeNull();
+  });
+
+  it("is another window's where the browser's is", () => {
+    pageOf();
+    expect(refusal(wrapped(new PopupContext()))).toBeNull();
+  });
+
+  it('is asked about itself where it holds none', () => {
+    pageOf();
+    expect(refusal(wrapped(null))).toMatchObject({ name: 'NotAllowedError' });
+    expect(refusal(wrapped(null, { currentTime: 3 }))).toBeNull();
+  });
+});
+
 // WebKit: while the page captures the microphone, a context starts without a
 // click, and of the elements only one that plays a stream does.
 describe('the element with a stream', () => {
@@ -216,7 +267,7 @@ describe("Firefox's own answer", () => {
     expect(refusal(suspended({ currentTime: 3 }))).toBeNull();
   });
 
-  it('is none for a wrapper: one that has run may run again', () => {
+  it('is none for an object it does not know: one that has run may run again', () => {
     pageOf({
       policy: () => {
         throw new TypeError('not an AudioContext');

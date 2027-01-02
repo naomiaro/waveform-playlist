@@ -1505,6 +1505,27 @@ describe('RecordingController', () => {
     }
   });
 
+  // Tone.js's: Firefox answers for the browser's own context inside it only.
+  it("asks about the browser's context where the adapter's is a wrapper that has run", async () => {
+    const inside = { state: 'suspended', currentTime: 3 };
+    const getAutoplayPolicy = (context: unknown) => {
+      if (context !== inside) throw new TypeError('not an AudioContext');
+      return 'disallowed';
+    };
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { getAutoplayPolicy }));
+    Object.assign(host.audioContext, { ...inside, _nativeAudioContext: inside });
+    const told: string[] = [];
+    host.addEventListener('daw-recording-error', ({ detail }: any) => told.push(detail.error.name));
+    try {
+      const controller = new RecordingController(host);
+      await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+      expect(told).toEqual(['NotAllowedError']);
+      expect(host.audioContext.resume).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('asks the browser and resumes in the task of the press', () => {
     const asked: string[] = [];
     const getAutoplayPolicy = () => {
