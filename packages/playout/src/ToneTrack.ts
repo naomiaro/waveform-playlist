@@ -18,7 +18,7 @@ import {
 import { ActiveSources } from './activeSources';
 import type { RunningStretch, SongEvent } from './songPlay';
 import { songTempo } from './songTempo';
-import { handoverTime } from './handover';
+import { handoverTime, keepLeaving, sourcesToHandover } from './handover';
 import { setGainNow } from './setGainNow';
 
 /**
@@ -81,7 +81,7 @@ interface ScheduledClip {
 export class ToneTrack {
   private scheduledClips: ScheduledClip[];
   /** Clips an edit took off the track, whose sources sound until the handover. */
-  private readonly leavingClips = new Set<ScheduledClip>();
+  private readonly leavingClips = new Map<ScheduledClip, () => void>();
   /** What is left to do once the last of those is silent (`whenSilent()`). */
   private onSilent?: () => void;
   private readonly song = songTempo();
@@ -361,18 +361,19 @@ export class ToneTrack {
     gone.forEach((scheduled) => this.takeOff(scheduled));
     this.scheduledClips = [...kept];
     // With those of an edit just before: they stop where its new ones begin.
-    const times = [...this.leavingClips].flatMap(({ sources }) => sources.times);
+    const atHandover = sourcesToHandover();
+    const atAnyJoin = [...this.leavingTimes(), ...atHandover];
     // Where no clip of this track takes over, one of another may, at the wrap of
-    // a loop: nothing is carried on past it.
-    const isOnlyRemoved = (scheduled: ScheduledClip) =>
-      toAdd.length === 0 && gone.includes(scheduled);
-    this.leavingClips.forEach((scheduled) => {
-      const carriers = isOnlyRemoved(scheduled) ? [] : times;
+    // a loop: nothing is carried on past it, but for what leads to a clip that stays.
+    const isOnlyRemoved = toAdd.length === 0;
+    this.leavingClips.forEach((_, scheduled) => {
+      const leadsOn = !gone.includes(scheduled) && kept.size > 0;
+      const carriers = isOnlyRemoved && !leadsOn ? atHandover : atAnyJoin;
       const playsOn = (source: StartedSource) => playsToHandover(source, carriers, currentTime);
       scheduled.sources.handOver(handover, playsOn, this.id);
       if (scheduled.sources.size === 0) this.dropLeavingClip(scheduled);
     });
-    const leaving = [...this.leavingClips].flatMap(({ sources }) => sources.times);
+    const leaving = this.leavingTimes();
 
     const added = toAdd.map((clipInfo) => this.addClip(clipInfo));
     for (const stretch of stretches) {
@@ -380,6 +381,10 @@ export class ToneTrack {
         this.joinPlay(scheduled, stretch, { currentTime, handover, leaving })
       );
     }
+  }
+
+  private leavingTimes(): readonly StartedSource[] {
+    return [...this.leavingClips.keys()].flatMap(({ sources }) => sources.times);
   }
 
   /** What is heard of a clip, at its place on the timeline. */
@@ -396,7 +401,7 @@ export class ToneTrack {
         '[waveform-playlist] replaceClips: clear failed on track "' + this.id + '": ' + String(err)
       );
     }
-    this.leavingClips.add(scheduled);
+    this.leavingClips.set(scheduled, keepLeaving(scheduled.sources));
   }
 
   /** Silences a clip that was to sound until the handover. */
@@ -416,6 +421,7 @@ export class ToneTrack {
   }
 
   private forgetLeavingClip(scheduled: ScheduledClip): void {
+    this.leavingClips.get(scheduled)?.();
     this.leavingClips.delete(scheduled);
     if (this.leavingClips.size === 0) this.onSilent?.();
   }
@@ -475,7 +481,7 @@ export class ToneTrack {
    * state changes — they must be explicitly stopped.
    */
   stopAllSources(when?: number): void {
-    [...this.leavingClips].forEach((scheduled) => {
+    [...this.leavingClips.keys()].forEach((scheduled) => {
       if (when === undefined) this.dropLeavingClip(scheduled);
       else scheduled.sources.stop(when, this.id);
     });
