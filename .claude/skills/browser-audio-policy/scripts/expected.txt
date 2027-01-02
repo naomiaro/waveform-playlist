@@ -132,7 +132,7 @@ firefox | microphone, track disabled, then context | context=starts; askToStart=
 firefox | microphone, track disabled, click, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
 firefox | microphone, stopped | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
 firefox | microphone, first stream stopped, a clone open | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
-firefox | context ran with the microphone, then stopped | context=waits; askToStart=yes; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | context ran with the microphone, then stopped | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
 firefox | microphone of a frame in the page | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
 firefox | frame, same site: microphone of the page | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
 firefox | stream made by Web Audio | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
