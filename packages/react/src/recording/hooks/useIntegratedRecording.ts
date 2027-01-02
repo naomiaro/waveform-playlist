@@ -17,6 +17,7 @@ import {
   recordedClipName,
   latencySamples,
   microphoneRefusal,
+  needsResume,
   withTake,
   createClipId,
 } from '@waveform-playlist/core';
@@ -419,8 +420,10 @@ export function useIntegratedRecording(
         setHookError(null);
         setLostTake(null);
         // Here as well as in useRecording: `error` puts this hook's own first, and
-        // one of the meter would hide a refusal that came from there.
-        await resumeGlobalAudioContext();
+        // one of the meter would hide a refusal that came from there. No await for
+        // one that runs: useRecording checks the microphone in the task of the press,
+        // and says of one stopped after it that it changed during the start.
+        if (needsResume(getGlobalContext())) await resumeGlobalAudioContext();
         if (isStale()) return false;
 
         setRecordingTrackId(trackId);

@@ -11,7 +11,7 @@ Recording uses the global shared AudioContext from `@waveform-playlist/playout` 
 **A take the browser refuses (maintainer, 2027-01-02).** Without a click `resumeGlobalAudioContext()` rejects with a `NotAllowedError`, and the take is over: `startRecording()` is `false`, `error` is that error, and no later click starts it. `requestMicAccess()` and `changeDevice()` leave that one error out (`resumeIfAllowed()`), since the microphone is open; any other failure of the resume is reported.
 
 - **The question comes after the microphone is open, never before.** In Chromium and WebKit an open microphone lets audio start without a click, and a `resume()` called before `getUserMedia()` stays pending after it has opened one, until `resume()` is called again (run).
-- **`useIntegratedRecording` resumes the context itself, and `useRecording` does it again** (nothing to do by then). As the hook's own error the refusal comes first in `error`, where one of the meter would hide it.
+- **`useIntegratedRecording` resumes the context itself, and `useRecording` does it again** (nothing to do by then). As the hook's own error the refusal comes first in `error`, where one of the meter would hide it. It waits only for a context that has to be resumed: for one that runs, `useRecording` checks the microphone in the task of the press, and one the page stops right after it "changed or was disconnected while recording was starting" (`takeEndsWithoutStop.test.tsx`, `e2e/announcements.spec.ts`).
 - **The meter does not ask.** Nobody waits for it, and its pending `resume()` lets it move once anything else has started the context.
 
 ## Utility Functions Live in Core

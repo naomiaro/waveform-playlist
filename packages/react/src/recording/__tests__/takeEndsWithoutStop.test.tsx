@@ -873,6 +873,18 @@ describe('useIntegratedRecording: the microphone changes while a start is waitin
     });
   }
 
+  it('a microphone the page stops in the task of the press has changed while starting', async () => {
+    const arrangement = arrangementOf('track-1');
+    const { result } = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));
+    await act(async () => result.current.requestMicAccess());
+    await act(async () => {
+      const starting = result.current.startRecording();
+      result.current.stream!.getAudioTracks()[0].stop();
+      expect(await starting).toBe(false);
+    });
+    expect(result.current.error?.message).toBe(ENDED_WHILE_STARTING);
+  });
+
   it('an unplug during the start makes it refuse', async () => {
     const { result, opened, starting, release } = await startParkedInWorkletLoad();
     act(() => endedListener(opened)());
