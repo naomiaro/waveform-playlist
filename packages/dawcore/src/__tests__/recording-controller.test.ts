@@ -1467,6 +1467,82 @@ describe('RecordingController', () => {
     }
   );
 
+  it('a start the browser refuses is over at once, and the next one records', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const page = { policy: 'disallowed' };
+    vi.stubGlobal(
+      'navigator',
+      Object.assign(Object.create(navigator), { getAutoplayPolicy: () => page.policy })
+    );
+    Object.assign(host.audioContext, { state: 'suspended', currentTime: 0 });
+    holdTakes(host);
+    const told: string[] = [];
+    for (const name of ['daw-recording-start', 'daw-recording-error']) {
+      host.addEventListener(name, (e: CustomEvent) =>
+        told.push([name, e.detail.trackId, e.detail.error?.name].filter(Boolean).join(' '))
+      );
+    }
+    const controller = new RecordingController(host);
+    const start = () =>
+      controller.startRecording(createMockStream(), { trackId: 'track-1', overdub: true });
+    try {
+      await start();
+      expect(told).toEqual(['daw-recording-error track-1 NotAllowedError']);
+      expect(controller.isRecording).toBe(false);
+      expect([...host._arrangement.takeTrackIds]).toEqual([]);
+      expect(host.audioContext.resume).not.toHaveBeenCalled();
+      expect(host.play).not.toHaveBeenCalled();
+
+      told.length = 0;
+      page.policy = 'allowed';
+      await start();
+      expect(told).toEqual(['daw-recording-start track-1']);
+      expect(host.audioContext.resume).toHaveBeenCalledTimes(1);
+      expect(host.play).toHaveBeenCalledTimes(1);
+      expect(controller.isRecording).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // Tone.js's: Firefox answers for the browser's own context inside it only.
+  it("asks about the browser's context where the adapter's is a wrapper that has run", async () => {
+    const inside = { state: 'suspended', currentTime: 3 };
+    const getAutoplayPolicy = (context: unknown) => {
+      if (context !== inside) throw new TypeError('not an AudioContext');
+      return 'disallowed';
+    };
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { getAutoplayPolicy }));
+    Object.assign(host.audioContext, { ...inside, _nativeAudioContext: inside });
+    const told: string[] = [];
+    host.addEventListener('daw-recording-error', ({ detail }: any) => told.push(detail.error.name));
+    try {
+      const controller = new RecordingController(host);
+      await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+      expect(told).toEqual(['NotAllowedError']);
+      expect(host.audioContext.resume).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('asks the browser and resumes in the task of the press', () => {
+    const asked: string[] = [];
+    const getAutoplayPolicy = () => {
+      asked.push('asked');
+      return 'allowed';
+    };
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { getAutoplayPolicy }));
+    Object.assign(host.audioContext, { state: 'suspended', currentTime: 0 });
+    host.audioContext.resume.mockImplementation(async () => void asked.push('resumed'));
+    try {
+      void new RecordingController(host).startRecording(createMockStream(), { trackId: 'track-1' });
+      expect(asked).toEqual(['asked', 'resumed']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('labels the recorded AudioBuffer with the capture-time context rate (#576)', async () => {
     const { createAudioBuffer } = await import('@waveform-playlist/core');
     vi.mocked(createAudioBuffer).mockClear();

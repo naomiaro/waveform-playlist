@@ -10,7 +10,6 @@ import {
   createAudioBuffer,
   appendPeaks,
   createValueSource,
-  needsResume,
   microphoneRefusal,
   fitTakePeaks,
   generatePeaks,
@@ -19,7 +18,7 @@ import {
   type RecordingProgress,
 } from '@waveform-playlist/core';
 import type { RecordingTake } from '@waveform-playlist/engine';
-import { getGlobalContext } from '@waveform-playlist/playout';
+import { getGlobalContext, resumeGlobalAudioContext } from '@waveform-playlist/playout';
 import { addRecordingWorkletModule } from '@waveform-playlist/worklets';
 
 function emptyPeaks(bits: 8 | 16): Int8Array | Int16Array {
@@ -212,10 +211,9 @@ export function useRecordingWithTakeEnded(
       // Use Tone.js Context for cross-browser compatibility
       const context = getGlobalContext();
 
-      // Resume AudioContext if suspended
-      if (needsResume(context)) {
-        await context.resume();
-      }
+      // Rejects when the browser does not let audio start now, and the next
+      // start asks again.
+      await resumeGlobalAudioContext();
 
       // Load worklet module
       await loadWorklet();

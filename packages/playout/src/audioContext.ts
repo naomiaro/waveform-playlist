@@ -10,6 +10,7 @@
  */
 
 import { Context, setContext } from 'tone';
+import { askToStart } from '@waveform-playlist/core';
 
 let globalToneContext: Context | null = null;
 let _nativeMode = false;
@@ -172,10 +173,10 @@ export function getGlobalAudioContext(): AudioContext {
 /**
  * The browser's own context: Tone.js's default one is a wrapper
  * (standardized-audio-context) around it, and keeps it in a private field:
- * `toneInternals.test.ts` fails when an update no longer has it. Not exported
- * from the package index.
+ * `toneInternals.test.ts` fails when an update no longer has it. Core's
+ * `askToStart` unwraps it in the same way.
  */
-export function browserContext(context: AudioContext): AudioContext {
+function browserContext(context: AudioContext): AudioContext {
   const wrapper = context as { _nativeAudioContext?: AudioContext | null };
   return wrapper._nativeAudioContext ?? context;
 }
@@ -200,13 +201,18 @@ export function getGlobalToneContext(): Context {
 }
 
 /**
- * Resume the global AudioContext if it's suspended
- * Should be called in response to a user gesture (e.g., button click)
- * @returns Promise that resolves when context is running
+ * Resume the global AudioContext when it does not run. Call it in a click or a
+ * key press, with nothing awaited before it.
+ *
+ * @returns Promise that resolves when the context runs. It rejects with an error
+ *   named `NotAllowedError` when the browser does not let audio start now, mostly
+ *   without a click: the browser's own `resume()` stays pending then (core's
+ *   `askToStart`).
  */
 export async function resumeGlobalAudioContext(): Promise<void> {
   const context = getGlobalContext();
   if (context.state !== 'running') {
+    askToStart(context.rawContext as AudioContext);
     await context.resume();
   }
 }

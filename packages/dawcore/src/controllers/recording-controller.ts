@@ -4,6 +4,7 @@ import type { DawWaveformElement } from '../elements/daw-waveform';
 import { addRecordingWorkletModule } from '@waveform-playlist/worklets';
 import {
   appendPeaks,
+  askToStart,
   concatenateAudioData,
   createAudioBuffer,
   createValueSource,
@@ -293,6 +294,8 @@ export class RecordingController implements ReactiveController {
       // graph — parity with the React hook, which resumes at record start.
       // Every start waits here, also one with nothing to resume or load: what
       // the page does to the microphone right after the press is seen below.
+      // Asked first, in the task of the press: a refused resume stays pending.
+      askToStart(rawCtx);
       await (needsResume(rawCtx) ? rawCtx.resume() : undefined);
 
       // Load worklet module — guard tied to context identity so a

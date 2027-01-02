@@ -266,12 +266,14 @@ describe('what a screen reader is told of the microphone (#1114)', () => {
 
   it('is each error once, also while an older one of another kind stands', async () => {
     const { heard, view } = mountHeard();
-    playoutModule.resumeGlobalAudioContext.mockRejectedValueOnce(new Error('no audio device'));
     await act(async () => view.result.current.requestMicAccess());
-    expect(heard).toEqual([['microphoneFailed', 'no audio device']]);
+    env.context.state = 'suspended';
+    playoutModule.resumeGlobalAudioContext.mockRejectedValueOnce(new Error('no audio device'));
+    await act(async () => void (await view.result.current.startRecording()));
+    expect(heard).toEqual([['recordingFailed', 'no audio device']]);
     const end = endedListener(view.result.current.stream!);
     await act(async () => end());
-    expect(heard.map(([name]) => name)).toEqual(['microphoneFailed', 'microphoneFailed']);
+    expect(heard.map(([name]) => name)).toEqual(['recordingFailed', 'microphoneFailed']);
     expect(heard[1][1]).toMatch(/^The microphone was disconnected/);
   });
 

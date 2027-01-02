@@ -512,7 +512,7 @@ The provider that plays the arrangement announces the end of a take, a take that
 
 The hook keeps no copy of the tracks: it reads the arrangement when the take starts and when it ends. The take is added to the track it was started on (whatever is selected by then) with one `arrangement.updateTrack()`, so the take and the clips it trims, removes or splits are **one undo step**.
 
-`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Except for the two about the microphone, which are checked last, each message starts with `Cannot start recording: `; one about a track names it (a track with no name is "Untitled"):
+`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Except for the last three, which are checked last, each message starts with `Cannot start recording: `; one about a track names it (a track with no name is "Untitled"):
 
 | Case                                              | Message                                                                                                                                                    |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -526,6 +526,7 @@ The hook keeps no copy of the tracks: it reads the arrangement when the take sta
 | A clip of the track cannot be made from its audio | `Cannot start recording: a clip on "<name>" cannot be made from its audio (<reason>). Correct or remove the clip.`                                         |
 | No microphone is open                             | `No microphone stream available`                                                                                                                           |
 | The open microphone has ended                     | `The microphone stream has ended (the device was disconnected or its permission revoked).`                                                                 |
+| The browser lets no audio start, without a click  | `[waveform-playlist] The browser does not let audio start now: usually it needs a click or a key press first`                                              |
 
 The track of a take stays until the take is saved: `arrangement.removeTrack()` throws, and `<TrackRemoveButton />` and `<ClearAllButton />` are unavailable. To remove it, end the take first: `await stopRecording()`, then `arrangement.removeTrack(trackId)`.
 
@@ -545,6 +546,26 @@ return lostTake && <button onClick={restore}>Put the recording on a new track</b
 ```
 
 `lostTake` is `null` again once the next take starts (a refused start leaves it). A component that unmounts during a take saves the take as it goes; one that cannot be saved then is only a console warning, since nothing is left to return it to. Keep the component that calls `useIntegratedRecording()` mounted, or call `stopRecording()` before it goes.
+
+### A Take Without a Click
+
+Start a take in a click or a key press. From a timer, an effect or a MIDI pedal the browser may let no audio start. An open microphone lets it start: in our runs, with fake devices in Chromium, Firefox and WebKit, such a take recorded. A stream of the app's own does not. The take is refused then, with an error named `NotAllowedError`: it is over, also when something else lets the audio start later, and the next press of Record starts a new one.
+
+`requestMicAccess()` and `changeDevice()` need no click. They return once the microphone is open, or with the reason in `error` when it is not. The level meter of a stream of the app's own moves once the audio runs.
+
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after a take that had to start the audio, and stays so when it has ended: an app that shows the state there sets it itself. A microphone that `useIntegratedRecording` opens starts the audio before the take, and then it stays as it was.
+
+A browser that denies the microphone gives a `NotAllowedError` too. `stream` tells the two apart, and a screen reader hears "Microphone not available: …" for that one and "Recording failed: …" for the refused take:
+
+```tsx
+if (error?.name === 'NotAllowedError') {
+  return stream ? (
+    <button onClick={() => startRecording()}>Press to record</button>
+  ) : (
+    <p>Allow the microphone for this page, then try again.</p>
+  );
+}
+```
 
 ### Naming the Take
 

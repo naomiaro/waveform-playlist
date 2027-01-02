@@ -4302,7 +4302,9 @@ interface UseIntegratedRecordingReturn {
    *  #1203), while the playlist plays (start the take, then play()), when the arrangement holds no track of the selected id,
    *  for a MIDI track, and for a track holding a clip whose audio is not loaded
    *  (still loading, failed, or a clip that cannot be made from it); then, when
-   *  no microphone is open or the open one has ended.
+   *  no microphone is open or the open one has ended; last, when the browser lets no
+   *  audio start without a click (error.name 'NotAllowedError' with `stream` open; a denied
+   *  microphone has the same name, with `stream` null). That take is over: start again in a click.
    *  options.clipName names the take: the clip is saved with it, trimmed, else
    *  'Recording' (core's recordedClipName, as <daw-editor>). */
   startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
@@ -4315,6 +4317,7 @@ interface UseIntegratedRecordingReturn {
    *  component hidden or unmounted mid-take) is added the same way; one that is
    *  lost at an unmount is a console warning only. */
   stopRecording: () => Promise<void>;
+  // Both need no click. They return once the microphone is open, or with the reason in `error`
   requestMicAccess: () => Promise<void>; // Refused while recording (would record silence)
   changeDevice: (deviceId: string) => Promise<void>; // Refused while recording
 }
@@ -4332,7 +4335,7 @@ interface UseRecordingReturn {
    *  the next start resets both. */
   progress: RecordingProgressSource;
   audioBuffer: AudioBuffer | null;
-  startRecording: () => Promise<boolean>;
+  startRecording: () => Promise<boolean>; // false with a NotAllowedError in `error` where no audio may start without a click
   stopRecording: () => Promise<AudioBuffer | null>;
   error: Error | null;
 }
@@ -7399,8 +7402,11 @@ function askToPlay(
  *  NotAllowedError when it may not (mostly no user gesture), where resume() would stay pending and
  *  say nothing. Call it right before resume(), with nothing awaited before it: the `init()` of a
  *  PlayoutAdapter of your own is `askToStart(this.audioContext); await this.audioContext.resume();`.
- *  Returns for a context that runs, is closed, has run before (currentTime > 0), is offline, or (but
- *  for Firefox) is another window's, and in WebKit while the page captures the microphone. Takes the browser's own context, not a library's wrapper. */
+ *  Returns for a context that runs or is closed, for the browser's own offline context, or (but for
+ *  Firefox, which is asked) for one that has run before (currentTime > 0) or is another window's, and
+ *  while the page captures the microphone. Takes the browser's own context or Tone.js's `rawContext`
+ *  (`Tone.getContext().rawContext`), not `Tone.getContext()` itself; of another library's wrapper give
+ *  it the context inside. */
 function askToStart(context: Pick<BaseAudioContext, 'state' | 'currentTime'>): void;
 
 /** Whether a new audio element of this page may play now, with its sound on. */

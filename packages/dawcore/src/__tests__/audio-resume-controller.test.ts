@@ -25,6 +25,10 @@ function createMockHost(audioContext?: AudioContext) {
   return el as any;
 }
 
+/** An input event with the fields the browser gives it. */
+const press = (type: string, fields: object = {}) =>
+  Object.assign(new Event(type, { bubbles: true }), fields);
+
 function flushRaf() {
   const cbs = rafCallbacks.splice(0);
   cbs.forEach((cb) => cb(performance.now()));
@@ -68,7 +72,7 @@ describe('AudioResumeController', () => {
     controller.hostConnected();
     flushRaf();
 
-    host.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    host.dispatchEvent(press('pointerdown', { pointerType: 'mouse' }));
 
     expect(host.audioContext.resume).toHaveBeenCalledOnce();
   });
@@ -82,7 +86,7 @@ describe('AudioResumeController', () => {
     child.addEventListener('pointerdown', (e) => e.stopPropagation());
     host.appendChild(child);
 
-    child.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    child.dispatchEvent(press('pointerdown', { pointerType: 'mouse' }));
 
     expect(host.audioContext.resume).toHaveBeenCalledOnce();
   });
@@ -93,21 +97,110 @@ describe('AudioResumeController', () => {
     controller.hostConnected();
     flushRaf();
 
-    host.dispatchEvent(new Event('keydown', { bubbles: true }));
+    host.dispatchEvent(press('keydown', { key: 'a' }));
 
     expect(host.audioContext.resume).toHaveBeenCalledOnce();
   });
 
-  it('only resumes once (second event is no-op)', () => {
+  /** The controller on `host`, listening on it. */
+  const attach = () => {
     const controller = new AudioResumeController(host);
     controller.target = '';
     controller.hostConnected();
     flushRaf();
+    return controller;
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-    host.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    host.dispatchEvent(new Event('keydown', { bubbles: true }));
-
+  // The HTML standard, "activation triggering input event".
+  it.each([
+    ['a mouse button that goes down', 'pointerdown', { pointerType: 'mouse' }],
+    ['the same without pointer events', 'mousedown', {}],
+    ['a finger that is lifted', 'pointerup', { pointerType: 'touch' }],
+    ['a pen that is lifted', 'pointerup', { pointerType: 'pen' }],
+    ['a finger without pointer events', 'touchend', {}],
+    ['a key', 'keydown', { key: 'Enter' }],
+  ])('resumes at %s', (_name, type, fields) => {
+    attach();
+    host.dispatchEvent(press(type, fields));
     expect(host.audioContext.resume).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['a finger that goes down', 'pointerdown', { pointerType: 'touch' }],
+    ['a pen that goes down', 'pointerdown', { pointerType: 'pen' }],
+    ['a mouse button that is let go', 'pointerup', { pointerType: 'mouse' }],
+    ['Escape', 'keydown', { key: 'Escape' }],
+  ])('waits for the next event after %s: the browser lets no audio start by it', (_n, type, f) => {
+    attach();
+    host.dispatchEvent(press(type, f));
+    expect(host.audioContext.resume).not.toHaveBeenCalled();
+    host.dispatchEvent(press('pointerup', { pointerType: 'touch' }));
+    expect(host.audioContext.resume).toHaveBeenCalledOnce();
+  });
+
+  it('listens until the context runs, and then no more', async () => {
+    const context = host.audioContext;
+    let start = () => {};
+    // As the browser: a refused `resume()` never settles.
+    context.resume.mockImplementationOnce(() => new Promise(() => {}));
+    context.resume.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          start = () => {
+            context.state = 'running';
+            resolve();
+          };
+        })
+    );
+    attach();
+    host.dispatchEvent(press('keydown', { key: 'a' }));
+    host.dispatchEvent(press('mousedown'));
+    expect(context.resume).toHaveBeenCalledTimes(2);
+    start();
+    await settle();
+    // The page suspends it: that is the page's to take back.
+    context.state = 'suspended';
+    host.dispatchEvent(press('mousedown'));
+    expect(context.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes on listening where the resume settled and the context does not run', async () => {
+    attach();
+    host.dispatchEvent(press('mousedown'));
+    await settle();
+    host.dispatchEvent(press('mousedown'));
+    expect(host.audioContext.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('a resume from before the element left and came back does not end the new listeners', async () => {
+    const context = host.audioContext;
+    let settleFirst = () => {};
+    context.resume.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (settleFirst = resolve))
+    );
+    const controller = attach();
+    host.dispatchEvent(press('mousedown'));
+    controller.hostDisconnected();
+    controller.hostConnected();
+    flushRaf();
+    context.state = 'running';
+    settleFirst();
+    await settle();
+    context.state = 'suspended';
+    host.dispatchEvent(press('mousedown'));
+    expect(context.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('a closed context ends it, with one warning', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    host.audioContext.state = 'closed';
+    attach();
+    host.dispatchEvent(press('mousedown'));
+    host.dispatchEvent(press('mousedown'));
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('is closed'));
+    warnSpy.mockRestore();
   });
 
   it('skips resume when AudioContext is already running', () => {
@@ -118,7 +211,7 @@ describe('AudioResumeController', () => {
     controller.hostConnected();
     flushRaf();
 
-    host.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    host.dispatchEvent(press('pointerdown', { pointerType: 'mouse' }));
 
     expect(ctx.resume).not.toHaveBeenCalled();
   });
@@ -130,8 +223,8 @@ describe('AudioResumeController', () => {
     flushRaf();
 
     controller.hostDisconnected();
-    host.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    host.dispatchEvent(new Event('keydown', { bubbles: true }));
+    host.dispatchEvent(press('pointerdown', { pointerType: 'mouse' }));
+    host.dispatchEvent(press('keydown', { key: 'a' }));
 
     expect(host.audioContext.resume).not.toHaveBeenCalled();
   });
@@ -143,7 +236,7 @@ describe('AudioResumeController', () => {
     controller.hostConnected();
     flushRaf();
 
-    document.dispatchEvent(new Event('pointerdown'));
+    document.dispatchEvent(press('pointerdown', { pointerType: 'mouse' }));
 
     expect(host.audioContext.resume).toHaveBeenCalledOnce();
     docSpy.mockRestore();
@@ -206,7 +299,7 @@ describe('AudioResumeController', () => {
     controller.hostConnected();
     flushRaf();
 
-    host.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    host.dispatchEvent(press('pointerdown', { pointerType: 'mouse' }));
 
     await new Promise((r) => setTimeout(r, 0));
 
@@ -232,34 +325,20 @@ describe('AudioResumeController', () => {
     warnSpy.mockRestore();
   });
 
-  it('removes listeners and returns when audioContext throws "No PlayoutAdapter set"', () => {
-    const el = document.createElement('div');
-    document.body.appendChild(el);
-    Object.defineProperties(el, {
-      addController: { value: vi.fn() },
-      requestUpdate: { value: vi.fn() },
-      updateComplete: { value: Promise.resolve(true) },
-      audioContext: {
-        get() {
-          reads++;
-          throw new Error('No PlayoutAdapter set on <daw-editor>.');
-        },
+  it('waits for an adapter: a press before there is one is not the last', () => {
+    const { audioContext } = host;
+    let isSet = false;
+    Object.defineProperty(host, 'audioContext', {
+      get() {
+        if (!isSet) throw new Error('No PlayoutAdapter set on <daw-editor>.');
+        return audioContext;
       },
     });
-    let reads = 0;
-    const throwHost = el as any;
-
-    const controller = new AudioResumeController(throwHost);
-    controller.target = '';
-    controller.hostConnected();
-    flushRaf();
-
-    throwHost.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    expect(reads).toBe(1);
-    // The other gesture's listener went too: a key press reads nothing.
-    throwHost.dispatchEvent(new Event('keydown', { bubbles: true }));
-    expect(reads).toBe(1);
-    throwHost.remove();
+    attach();
+    host.dispatchEvent(press('mousedown'));
+    isSet = true;
+    host.dispatchEvent(press('mousedown'));
+    expect(audioContext.resume).toHaveBeenCalledOnce();
   });
 
   it('logs warning for unexpected audioContext errors', () => {
@@ -283,8 +362,10 @@ describe('AudioResumeController', () => {
     controller.hostConnected();
     flushRaf();
 
-    throwHost.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    throwHost.dispatchEvent(press('pointerdown', { pointerType: 'mouse' }));
+    throwHost.dispatchEvent(press('keydown', { key: 'a' }));
 
+    expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining('unexpected error accessing audioContext')
     );
@@ -305,6 +386,9 @@ describe('AudioResumeController', () => {
     const captureListeners = addSpy.mock.calls.filter(
       ([, , opts]) => (opts as any)?.capture === true
     );
-    expect(captureListeners.length).toBe(2);
+    // One for each event, of one connect.
+    const types = captureListeners.map(([type]) => type);
+    expect(types).toContain('touchend');
+    expect(new Set(types).size).toBe(types.length);
   });
 });
