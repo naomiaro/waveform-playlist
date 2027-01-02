@@ -9,6 +9,8 @@ For specs in `e2e/` and the rules for dev servers during a test run see the skil
 
 **The `probes/…` scripts named in the skills and the package notes are not in the repository.** They are local files on the maintainer's machine, and several predate later renames, so they do not all run against the current code. A name here records what was run and how; to repeat a measurement, write the probe again from the description.
 
+**When audio may start** (a click, muted elements, frames, an open microphone) has a script that is in the repository: `.claude/skills/browser-audio-policy/scripts/matrix.mjs`, with the expected answers beside it. Its skill, `browser-audio-policy`, lists the traps of such a probe (a click that Playwright makes without being asked, fake microphones).
+
 ## MCP browsers and ad-hoc scripts
 
 - **Ad-hoc headless Playwright smoke scripts from the scratchpad** — `NODE_PATH=$PWD/node_modules node <scratch>/smoke.cjs` (the script lives outside the repo, so `require('@playwright/test')` fails without it). An ES module script (`.mjs`, `import`) ignores `NODE_PATH` (`ERR_MODULE_NOT_FOUND`): load the packages through `createRequire('<repo>/package.json')` (`node:module`), copy the script into a throwaway folder inside the repository and remove it after, or write it as `.cjs`. Start the site with `cd website && pnpm exec docusaurus start --port 3000 --no-open` first; stop it (`lsof -tiTCP:3000 -sTCP:LISTEN | xargs kill` — plain `-ti:` also lists CLIENT sockets, and kills a Chrome helper) before `pnpm --filter website build` — they share the compile cache.
