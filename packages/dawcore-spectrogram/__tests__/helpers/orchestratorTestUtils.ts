@@ -53,6 +53,13 @@ export function makeOrchestratorWithMockPool(
   return { orch, mockPool };
 }
 
+/** The clip whose registration sent the audio that a request to the workers names. */
+export const clipOfAudio = (orch: SpectrogramOrchestrator, key: string) =>
+  orch
+    .registeredClipIds()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .find((id) => (orch as any).clips.get(id).audio.key === key);
+
 /**
  * Lets a pass go on until it waits for something the test holds. In rounds, not
  * in milliseconds: the pass sets a timer of 0 ms before each group off screen,

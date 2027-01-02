@@ -2,10 +2,10 @@
 // what comes on screen while a pass runs is next. The worker pool is a fake whose
 // FFTs the test answers one by one.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isSameBounds } from '../src/orchestrator/draw-order';
+import { holdsUpScreen, isSameBounds, type Tier } from '../src/orchestrator/draw-order';
 import type { ViewportState } from '../src/orchestrator/registrations';
 import { SpectrogramAbortError } from '../src/worker';
-import { makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
+import { clipOfAudio, makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
 
 /** 1000 px on screen from 0, and a buffer up to `bufferEnd`. */
 const showing = (bufferEndPx = 1000, from = 0): ViewportState => ({
@@ -21,9 +21,13 @@ function setup(clips: Record<string, { left: number; chunks: number }>) {
   const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256 });
   const asked: Array<{ clipId: string; answer(): void; fail(err: Error): void }> = [];
   mockPool.computeFFT.mockImplementation(
-    ({ clipId }: { clipId: string }) =>
+    ({ clipId: audio }: { clipId: string }) =>
       new Promise((resolve, reject) =>
-        asked.push({ clipId, answer: () => resolve({ cacheKey: 'k' }), fail: reject })
+        asked.push({
+          clipId: clipOfAudio(orch, audio)!,
+          answer: () => resolve({ cacheKey: 'k' }),
+          fail: reject,
+        })
       )
   );
   // As the worker: a computation of an older generation is dropped.
@@ -379,7 +383,9 @@ describe('SpectrogramOrchestrator: the order over all clips (#1031)', () => {
     await settle();
     await first.answerAll();
     const { calls } = first.mockPool.computeFFT.mock;
-    expect(calls.map(([{ clipId }, generation]) => [clipId, generation])).toEqual([
+    expect(
+      calls.map(([{ clipId }, generation]) => [clipOfAudio(first.orch, clipId), generation])
+    ).toEqual([
       ['a1', 1],
       ['a1', 2],
       ['b1', 2],
@@ -597,7 +603,7 @@ describe('SpectrogramOrchestrator: when a track is ready (#1031)', () => {
     expect(events).toEqual(['ready a', 'ready a']);
   });
 
-  it('a listener that changes the look: the pass that follows tells of the tracks', async () => {
+  it('a listener that changes the look: the tracks are told of again, each once', async () => {
     const { orch, events } = setup({
       a1: { left: 5000, chunks: 1 },
       b1: { left: 5000, chunks: 1 },
@@ -610,7 +616,7 @@ describe('SpectrogramOrchestrator: when a track is ready (#1031)', () => {
     });
     orch.setViewport(showing());
     await settle();
-    expect(events).toEqual(['ready a', 'changed', 'later', 'ready a', 'ready b']);
+    expect(events).toEqual(['ready a', 'changed', 'ready a', 'ready b', 'later']);
   });
 
   it('a listener that scrolls ends the round: each track is told of for the new view', async () => {
@@ -786,13 +792,13 @@ it('a new look while the pass waits for an idle page is drawn without that wait'
   expect(draws()).toEqual(['a1:0', 'a1:0', 'b1:0']);
 });
 
-it('a new look while the pass waits for an idle page: the old pass asks for nothing', async () => {
+it('another pixel ratio while the pass waits for an idle page: the old pass asks for nothing', async () => {
   const idle: Array<() => void> = [];
   vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
   const { orch, mockPool } = setup({ a1: { left: 5000, chunks: 1 } });
   orch.setViewport(showing());
   await settle();
-  orch.setColorMap('magma');
+  orch.setDevicePixelRatio(3);
   idle.shift()!();
   await settle();
   idle.shift()!();
@@ -867,6 +873,21 @@ it('a scroll with nothing under way looks nothing up (#1031)', async () => {
   expect(lookAround).not.toHaveBeenCalled();
 });
 
+it.each<[Tier[], boolean, boolean]>([
+  // where the draw under way is, whether another canvas waits on screen → stop
+  [['viewport'], false, false],
+  [['viewport', 'buffer'], true, false],
+  [['viewport', 'remaining'], false, true],
+  [['viewport', 'remaining'], true, true],
+  [['buffer'], false, false],
+  [['remaining'], false, false],
+  [['buffer'], true, true],
+  [['remaining'], true, true],
+  [[], true, true], // its canvases are gone
+])('drawing %s, another waits on screen %s: stops %s', (tiers, isScreenWaiting, isStopped) => {
+  expect(holdsUpScreen(tiers, isScreenWaiting)).toBe(isStopped);
+});
+
 it.each(['visibleStartPx', 'visibleEndPx', 'bufferStartPx', 'bufferEndPx'] as const)(
   'bounds with another %s are others',
   (key) => {
@@ -876,15 +897,51 @@ it.each(['visibleStartPx', 'visibleEndPx', 'bufferStartPx', 'bufferEndPx'] as co
   }
 );
 
+it('a canvas that goes while it is drawn: its computation stops for what waits on screen', async () => {
+  const { orch, aborts, answer, draws } = setup({
+    a1: { left: 0, chunks: 1 },
+    b1: { left: 0, chunks: 1 },
+  });
+  orch.setViewport(showing());
+  await settle();
+  const before = aborts();
+  orch.unregisterCanvas('a1-ch0-chunk0');
+  await settle();
+  expect(aborts()).toBe(before + 1);
+  await answer();
+  expect(draws()).toEqual(['b1:0']);
+});
+
+it('what is handed over is not waited for once its canvas is gone', async () => {
+  vi.useFakeTimers();
+  const { orch, mockPool, asked } = setup({
+    a1: { left: 0, chunks: 1 },
+    b1: { left: 1050, chunks: 1 },
+  });
+  mockPool.renderChunks.mockResolvedValue(undefined); // drawn, and not handed over
+  orch.setViewport(showing());
+  await vi.advanceTimersByTimeAsync(1);
+  asked.shift()!.answer();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(asked).toHaveLength(0);
+  orch.unregisterCanvas('a1-ch0-chunk0');
+  await vi.advanceTimersByTimeAsync(1);
+  expect(asked).toHaveLength(1);
+  vi.useRealTimers();
+});
+
 it('a canvas that goes while it is drawn is not kept (#1031)', async () => {
   const { orch, answer } = setup({ a1: { left: 0, chunks: 1 }, b1: { left: 0, chunks: 1 } });
   orch.setViewport(showing());
   await settle();
   orch.unregisterCanvas('a1-ch0-chunk0');
   await answer();
-  const { done, shown } = orch as unknown as Record<'done' | 'shown', Set<{ canvasId: string }>>;
+  const { done, shown } = orch as unknown as {
+    done: Map<{ canvasId: string }, unknown>;
+    shown: Set<{ canvasId: string }>;
+  };
   await answer();
-  expect([...done].map(({ canvasId }) => canvasId)).toEqual(['b1-ch0-chunk0']);
+  expect([...done.keys()].map(({ canvasId }) => canvasId)).toEqual(['b1-ch0-chunk0']);
   expect([...shown].map(({ canvasId }) => canvasId)).toEqual(['b1-ch0-chunk0']);
   orch.unregisterCanvas('b1-ch0-chunk0');
   expect(done.size + shown.size).toBe(0);

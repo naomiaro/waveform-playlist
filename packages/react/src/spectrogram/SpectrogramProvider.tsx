@@ -1,7 +1,7 @@
-import type { ClipId, TrackId } from '@waveform-playlist/core';
+import type { TrackId } from '@waveform-playlist/core';
 import React, { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
 import {
-  clipSourceSamples,
+  DEFAULT_SPECTROGRAM_COLOR_MAP,
   firstTempoZoom,
   changeTrackView,
   type SpectrogramConfig,
@@ -9,30 +9,24 @@ import {
   type RenderMode,
   type ArrangementTrack,
   type SpectrogramCanvasRegistration,
-  type TimelineAxis,
-  type TrackClip,
-  trackSpectrogramConfig,
 } from '@waveform-playlist/core';
 import {
   getColorMap,
   getFrequencyScale,
-  createSpectrogramWorkerPool,
-  clipAudioChanges,
-  type SpectrogramWorkerApi,
+  SpectrogramOrchestrator,
+  type ViewportState,
 } from '@dawcore/spectrogram';
-import { resolveRenderMode, buildConfigKey } from './spectrogram-helpers';
-import { CanvasRegistry, type RegisteredCanvas } from './canvasRegistry';
-import { planPaint } from './paintPlan';
-import { SpectrogramPainter } from './spectrogramPainter';
+import {
+  boundsOf,
+  canvasOf,
+  isDrawn,
+  syncClips,
+  syncTracks,
+  type Places,
+} from './spectrogramClips';
 
 // Replaced by bundlers; read inside `try` where there is none (no bundler).
 declare const process: { env: { NODE_ENV?: string } };
-import {
-  createAudioKeyOf,
-  spectrogramAudio,
-  clipAudioKeys,
-  channelData,
-} from './audioRegistration';
 import { useStableByContent } from './useStableByContent';
 import { docsUrl } from '../utils/docsUrl';
 import { spectrogramMenuItems } from './components';
@@ -74,49 +68,28 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // (#814): the setters below change the track, and everything here reads it.
   const arrangement = useArrangement();
 
-  // OffscreenCanvas registry for worker-rendered spectrograms: by clip, then
-  // by view (its number, 0 without one), then by channel. One clip drawn in
-  // two views has a set of canvases in each (#803).
-  const [registry] = useState(() => new CanvasRegistry());
   // The development warning for a canvas id registered twice is said once.
   const warnedDuplicateIdRef = useRef(false);
-  const [spectrogramCanvasVersion, setSpectrogramCanvasVersion] = useState(0);
+  const orchestratorRef = useRef<SpectrogramOrchestrator | null>(null);
+  // Of the latest render, read before each draw: a clip can move while a pass runs.
+  const placesRef = useRef<Places | null>(null);
+  const viewportRef = useRef<ViewportState | null>(null);
+  // One function per view: the orchestrator measures each once.
+  const [boundsByView] = useState(() => new WeakMap<object, () => ReturnType<typeof boundsOf>>());
 
-  // Spectrogram refs
-  // The look each clip had at the last run, by clip: a clip can move to another track.
-  const prevLooksRef = useRef<ReadonlyMap<string, string>>(new Map());
-  const spectrogramWorkerRef = useRef<SpectrogramWorkerApi | null>(null);
-  const prevCanvasVersionRef = useRef(0);
-  const prevDevicePixelRatioRef = useRef(devicePixelRatio);
-  const prevViewSampleRateRef = useRef(viewSampleRate);
-  // The audio key of each clip at the last run: a clip whose buffer is
-  // replaced under the same id is drawn again.
-  const prevClipAudioRef = useRef<ReadonlyMap<string, string | null>>(new Map());
-  // The clips and the axis of the latest render, read before each draw: a clip
-  // can move while a pass runs.
-  const placesRef = useRef<{ clips: ReadonlyMap<ClipId, TrackClip>; axis: TimelineAxis } | null>(
-    null
-  );
-  // Draws the canvases registered, those that are not drawn yet.
-  const [painter] = useState(() => new SpectrogramPainter(registry, () => placesRef.current));
-  // One key per AudioBuffer: clips that share a buffer share its registration.
-  const [audioKeyOf] = useState(createAudioKeyOf);
-
-  // The one place the pool is made: lazily, on the first need. The pool is
-  // created once; a later workerPoolSize applies only to a pool made after a
-  // cleanup terminated this one.
-  const ensureWorkerPool = useCallback((): SpectrogramWorkerApi | null => {
-    if (spectrogramWorkerRef.current) return spectrogramWorkerRef.current;
+  // The one place it is made: lazily, on the first need. A later workerPoolSize
+  // applies only to one made after a cleanup ended this one.
+  const ensureOrchestrator = useCallback((): SpectrogramOrchestrator | null => {
+    if (orchestratorRef.current) return orchestratorRef.current;
     try {
-      const pool = createSpectrogramWorkerPool(
-        () =>
+      return (orchestratorRef.current = new SpectrogramOrchestrator({
+        workerFactory: () =>
           new Worker(new URL('@dawcore/spectrogram/worker/spectrogram.worker', import.meta.url), {
             type: 'module',
           }),
-        workerPoolSize
-      );
-      spectrogramWorkerRef.current = pool;
-      return pool;
+        workerPoolSize,
+        config: {},
+      }));
     } catch (err) {
       console.warn(
         `[waveform-playlist] Spectrogram Web Worker unavailable: ${err instanceof Error ? err.message : String(err)}`
@@ -125,121 +98,55 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     }
   }, [workerPoolSize]);
 
-  // Terminate the pool in every cleanup: an unmount, and also when React keeps
-  // the component and runs its effects again (a hidden <Activity> shown again,
-  // StrictMode). What the pool held goes with it; the effects below ask the
-  // next pool what it holds (#821).
+  // In every cleanup: an unmount, and also when React keeps the component and runs
+  // its effects again (a hidden <Activity> shown again, StrictMode).
+  useEffect(
+    () => () => {
+      orchestratorRef.current?.dispose();
+      orchestratorRef.current = null;
+    },
+    []
+  );
+
+  // A scroll that mounts no canvas renders nothing.
   useEffect(() => {
-    return () => {
-      painter.abort();
-      spectrogramWorkerRef.current?.terminate();
-      spectrogramWorkerRef.current = null;
+    const onScroll = () => {
+      if (viewportRef.current) orchestratorRef.current?.setViewport(viewportRef.current);
     };
-  }, [painter]);
+    const options = { capture: true, passive: true };
+    document.addEventListener('scroll', onScroll, options);
+    return () => document.removeEventListener('scroll', onScroll, options);
+  }, []);
 
-  // Pre-register with the pool the audio of every clip on a track that draws a
-  // spectrogram, once per buffer, and release what no such clip uses any more.
-  // The pool is the one owner of what it holds (`registeredAudioClipIds`).
-  // Not gated on the playlist's isReady: a track whose audio is decoded draws
-  // while others still load, and its FFT requests would carry its audio.
+  // Tells the orchestrator what there is now: it draws what is new or looks different.
   useEffect(() => {
-    const wanted = spectrogramAudio(tracks, audioKeyOf);
-    // Nothing wanted and no pool yet: nothing to release, and no pool to make.
-    const pool = wanted.size > 0 ? ensureWorkerPool() : spectrogramWorkerRef.current;
-    if (!pool) return;
-
-    const held = new Set(pool.registeredAudioClipIds());
-    for (const [key, buffer] of wanted) {
-      if (!held.has(key)) pool.registerAudioData(key, channelData(buffer), buffer.sampleRate);
-    }
-    for (const key of held) {
-      if (!wanted.has(key)) pool.unregisterAudioData(key);
-    }
-  }, [tracks, audioKeyOf, ensureWorkerPool]);
-
-  // Main spectrogram computation effect
-  useEffect(() => {
-    if (tracks.length === 0) return;
-    const clips = new Map(tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip])));
-    placesRef.current = { clips, axis };
-
-    const looks = new Map(
-      tracks.flatMap((track) => {
-        const mode = resolveRenderMode(track.renderMode);
-        if (mode === 'waveform') return [];
-        const cfg = trackSpectrogramConfig(spectrogramConfig, track.spectrogramConfig);
-        const cm = track.spectrogramColorMap ?? spectrogramColorMap;
-        const key = buildConfigKey({ mode, cfg, cm, mono });
-        return track.clips.map(({ id }) => [id, key] as const);
-      })
-    );
-    const prevLooks = prevLooksRef.current;
-    prevLooksRef.current = looks;
-
-    const canvasVersionChanged = spectrogramCanvasVersion !== prevCanvasVersionRef.current;
-    prevCanvasVersionRef.current = spectrogramCanvasVersion;
-    // A new ratio: the view resized its canvases, and the worker resizes the
-    // transferred bitmaps from the ratio it is sent, so every one is drawn again.
-    const ratioChanged = devicePixelRatio !== prevDevicePixelRatioRef.current;
-    prevDevicePixelRatioRef.current = devicePixelRatio;
-    // A late-arriving real AudioContext rate (useEngineLifetime supplies it
-    // after first render) rescales every pixel-derived position, so registered
-    // canvases are drawn again.
-    const sampleRateChanged = viewSampleRate !== prevViewSampleRateRef.current;
-    prevViewSampleRateRef.current = viewSampleRate;
-    // Clips whose audio is new (a buffer replaced under the same clip id, or
-    // audio that arrived after the canvases): drawn again, as the
-    // orchestrator's registerClip does (#1003).
-    const clipAudio = clipAudioKeys(tracks, audioKeyOf);
-    const newAudio = new Set(clipAudioChanges(prevClipAudioRef.current, clipAudio).replaced);
-    prevClipAudioRef.current = clipAudio;
-
-    // A clip whose FFT the worker already has costs a cache hit, not an FFT.
-    const isOutdated = ({ clipId }: RegisteredCanvas) =>
-      ratioChanged ||
-      sampleRateChanged ||
-      newAudio.has(clipId) ||
-      prevLooks.get(clipId) !== looks.get(clipId);
-    const outdated = registry.canvases().filter(isOutdated);
-
-    // Nothing new to draw: what is being drawn, if anything, goes on. A render
-    // that changes nothing here (a mixer move gives new tracks) must not restart
-    // it. A clip that has moved can need it to stop for the screen.
-    if (!canvasVersionChanged && outdated.length === 0) {
-      painter.stopForScreen();
-      return;
-    }
-    const pool = ensureWorkerPool();
-    if (!pool) return;
-
-    painter.redraw(outdated);
-    painter.paint(
-      pool,
-      planPaint({
-        tracks,
-        registry,
-        audioKeyOf,
-        config: spectrogramConfig,
-        colorMap: spectrogramColorMap,
-        mono,
-        samplesPerPixel,
-        viewSampleRate,
-        devicePixelRatio,
-        // By the tracks of the latest render (a clip held to be moved is still at
-        // its old place there). A trim leaves the audio where it is on the
-        // timeline: the part a view draws begins as much later or earlier than
-        // the tracks' as it does in the audio.
-        leftOf: (clipId, sampleRate, offsetSamples) => {
-          const places = placesRef.current!;
-          const clip = places.clips.get(clipId);
-          if (!clip) return 0; // removed: its canvases go too
-          const later =
-            (offsetSamples - clipSourceSamples(clip, sampleRate).offsetSamples) / sampleRate;
-          return places.axis.clipBox({ start: clip.start + later, duration: clip.duration }).left;
-        },
-        firstContainer: () => getScrollContainers()[0] ?? null,
-      })
-    );
+    const drawn = tracks.filter(isDrawn);
+    const before = placesRef.current?.tracks ?? [];
+    const places = {
+      tracks,
+      axis,
+      mono,
+      clips: new Map(
+        drawn.flatMap(({ id: trackId, clips }) =>
+          clips.map((clip) => [clip.id, { clip, trackId }] as const)
+        )
+      ),
+    };
+    placesRef.current = places;
+    const hasAudio = [...places.clips.values()].some(({ clip }) => clip.audioBuffer);
+    const orchestrator = hasAudio ? ensureOrchestrator() : orchestratorRef.current;
+    if (!orchestrator) return;
+    orchestrator.setConfig(spectrogramConfig ?? {});
+    orchestrator.setColorMap(spectrogramColorMap ?? DEFAULT_SPECTROGRAM_COLOR_MAP);
+    syncTracks(orchestrator, tracks, before);
+    orchestrator.setDevicePixelRatio(devicePixelRatio);
+    syncClips(orchestrator, places);
+    viewportRef.current = {
+      ...boundsOf(getScrollContainers()[0] ?? null),
+      samplesPerPixel,
+      sampleRate: viewSampleRate,
+    };
+    orchestrator.setViewport(viewportRef.current);
   }, [
     tracks,
     mono,
@@ -248,13 +155,9 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     axis,
     samplesPerPixel,
     viewSampleRate,
-    spectrogramCanvasVersion,
     devicePixelRatio,
     getScrollContainers,
-    audioKeyOf,
-    ensureWorkerPool,
-    registry,
-    painter,
+    ensureOrchestrator,
   ]);
 
   // Setters: each a change of the track in the arrangement, so an undo step
@@ -290,26 +193,11 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     [arrangement]
   );
 
-  // A registration comes before this provider's effects have the render it
-  // belongs to (a new zoom, say): the painter is told of it in the effect above.
-  const canvasesChanged = useCallback(() => setSpectrogramCanvasVersion((v) => v + 1), []);
-
   const registerSpectrogramCanvas = useCallback(
     (reg: SpectrogramCanvasRegistration) => {
-      const pool = ensureWorkerPool();
-      if (!pool) return;
-
-      try {
-        pool.registerCanvas(reg.canvasId, reg.canvas);
-      } catch (err) {
-        console.warn(
-          `[waveform-playlist] registerCanvas failed for ${reg.canvasId}: ${err instanceof Error ? err.message : String(err)}`
-        );
-        return;
-      }
-
-      const replaced = registry.add(reg);
-      if (replaced && !warnedDuplicateIdRef.current) {
+      const orchestrator = ensureOrchestrator();
+      if (!orchestrator) return;
+      if (orchestrator.hasCanvas(reg.canvasId) && !warnedDuplicateIdRef.current) {
         warnedDuplicateIdRef.current = true;
         try {
           if (process.env.NODE_ENV !== 'production') {
@@ -321,28 +209,26 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           /* no process: production */
         }
       }
-      canvasesChanged();
-    },
-    [ensureWorkerPool, registry, canvasesChanged]
-  );
-
-  const unregisterSpectrogramCanvas = useCallback(
-    (canvasId: string) => {
-      const pool = spectrogramWorkerRef.current;
-      if (pool) {
-        try {
-          pool.unregisterCanvas(canvasId);
-        } catch (err) {
-          console.warn(
-            `[waveform-playlist] unregisterCanvas failed for ${canvasId}: ${err instanceof Error ? err.message : String(err)}`
-          );
-        }
+      const own = reg.getScrollContainer ?? getScrollContainers;
+      const viewBounds =
+        boundsByView.get(own) ??
+        (() => boundsOf(reg.getScrollContainer?.() ?? getScrollContainers()[0] ?? null));
+      boundsByView.set(own, viewBounds);
+      try {
+        orchestrator.registerCanvas(canvasOf(reg, () => placesRef.current, viewBounds));
+      } catch (err) {
+        console.warn(
+          `[waveform-playlist] registerCanvas failed for ${reg.canvasId}: ${err instanceof Error ? err.message : String(err)}`
+        );
       }
-
-      if (registry.remove(canvasId)) canvasesChanged();
     },
-    [registry, canvasesChanged]
+    [ensureOrchestrator, boundsByView, getScrollContainers]
   );
+
+  const unregisterSpectrogramCanvas = useCallback((canvasId: string) => {
+    const orchestrator = orchestratorRef.current;
+    if (orchestrator?.hasCanvas(canvasId)) orchestrator.unregisterCanvas(canvasId);
+  }, []);
 
   const renderMenuItems = useCallback(
     (props: {

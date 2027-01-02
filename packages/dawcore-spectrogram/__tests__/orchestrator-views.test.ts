@@ -1,0 +1,308 @@
+// A clip drawn in several views, and what a registration can give anew: each view has
+// bounds of its own (`viewBounds`), and one FFT covers the canvases of one view.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CanvasRegistration, ViewportState } from '../src/orchestrator/registrations';
+import type { ViewportBounds } from '../src';
+import { makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
+
+const showing = (from: number): ViewportBounds => ({
+  visibleStartPx: from,
+  visibleEndPx: from + 1000,
+  bufferStartPx: from - 1000,
+  bufferEndPx: from + 2000,
+});
+const shared = (from = 0): ViewportState => ({ ...showing(from), samplesPerPixel: 10 });
+
+function setup() {
+  const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256 });
+  orch.registerClip({
+    clipId: 'c',
+    trackId: 't',
+    channelData: [new Float32Array(60_000), new Float32Array(60_000)],
+    sampleRate: 48000,
+    offsetSamples: 0,
+    durationSamples: 60_000,
+  });
+  const register = (canvasId: string, chunkIndex: number, more: Partial<CanvasRegistration> = {}) =>
+    orch.registerCanvas({
+      canvasId,
+      canvas: {} as OffscreenCanvas,
+      clipId: 'c',
+      trackId: 't',
+      channelIndex: 0,
+      chunkIndex,
+      globalPixelOffset: chunkIndex * 1000,
+      widthPx: 1000,
+      heightPx: 50,
+      ...more,
+    });
+  const draws = () => mockPool.renderChunks.mock.calls.map(([{ canvasIds }]) => canvasIds);
+  return { orch, mockPool, register, draws };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('SpectrogramOrchestrator: views', () => {
+  it('draws what is on screen of each view first, and each view by itself', async () => {
+    const { orch, mockPool, register, draws } = setup();
+    const [left, right] = [() => showing(0), () => showing(3000)];
+    for (const chunk of [0, 1, 2, 3]) {
+      register(`left-${chunk}`, chunk, { viewBounds: left });
+      register(`right-${chunk}`, chunk, { viewBounds: right });
+    }
+    orch.setViewport(shared());
+    await settle();
+    expect(draws()).toEqual([
+      ['left-0'],
+      ['right-3'],
+      ['left-1'],
+      ['right-2'],
+      ['right-0', 'right-1'],
+      ['left-2', 'left-3'],
+    ]);
+    expect(mockPool.computeFFT).toHaveBeenCalledTimes(6);
+  });
+
+  it('measures a view once for each look at the canvases, and follows its scroll', async () => {
+    const { orch, register, draws } = setup();
+    let from = 0;
+    const bounds = vi.fn(() => showing(from));
+    for (let chunk = 0; chunk < 20; chunk++) register(`c-${chunk}`, chunk, { viewBounds: bounds });
+    from = 9000;
+    orch.setViewport(shared());
+    await settle();
+    expect(draws().slice(0, 2)).toEqual([['c-9'], ['c-8']]);
+    expect(bounds.mock.calls.length).toBeLessThan(40); // not 20 for each draw
+  });
+
+  it('a track is ready when what is on screen of it in every view is shown', async () => {
+    const { orch, mockPool, register } = setup();
+    const shows: Array<() => void> = [];
+    mockPool.renderChunks.mockImplementation(async (_params, _generation, show) => {
+      shows.push(show);
+    });
+    const ready = vi.fn();
+    orch.addEventListener('viewport-ready', ready);
+    register('left', 0, { viewBounds: () => showing(0) });
+    register('right', 5, { viewBounds: () => showing(5000) });
+    orch.setViewport(shared());
+    await settle();
+    expect(shows).toHaveLength(2);
+    shows[0]();
+    expect(ready).not.toHaveBeenCalled();
+    shows[1]();
+    expect(ready).toHaveBeenCalledTimes(1);
+  });
+
+  it('a clip may begin elsewhere in another view: no warning of its layout', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { register } = setup();
+    const left = () => showing(0);
+    register('left', 0, { viewBounds: left });
+    register('right', 0, { viewBounds: () => showing(0), globalPixelOffset: 50 });
+    expect(warn).not.toHaveBeenCalled();
+    register('left-1', 1, { viewBounds: left, globalPixelOffset: 1050 });
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SpectrogramOrchestrator: canvases', () => {
+  it('of two heights are drawn each at its own', async () => {
+    const { orch, mockPool, register } = setup();
+    register('low', 0);
+    register('high', 0, { heightPx: 90 });
+    orch.setViewport(shared());
+    await settle();
+    expect(mockPool.renderChunks.mock.calls.map(([p]) => [p.canvasIds, p.canvasHeight])).toEqual([
+      [['low'], 50],
+      [['high'], 90],
+    ]);
+  });
+
+  it.each([
+    ['the audio lacks', 2, false],
+    ['the mono mix has not', 1, true],
+  ])(
+    'of a channel that %s have nothing to draw, and hold nothing back',
+    async (_, channelIndex, mono) => {
+      const { orch, register, draws } = setup();
+      const ready = vi.fn();
+      const onDrawn = vi.fn();
+      orch.addEventListener('viewport-ready', ready);
+      register('ch0', 0, { mono });
+      register('blank', 0, { channelIndex, mono, onDrawn });
+      orch.setViewport(shared());
+      await settle();
+      expect(draws()).toEqual([['ch0']]);
+      expect(ready).toHaveBeenCalledTimes(1);
+      expect(onDrawn).not.toHaveBeenCalled();
+      orch.setViewport(shared());
+      await settle();
+      expect(draws()).toHaveLength(1);
+    }
+  );
+
+  it('the channels of neighbouring chunks share one FFT', async () => {
+    const { orch, mockPool, register, draws } = setup();
+    for (const channelIndex of [0, 1]) {
+      for (const chunk of [0, 1]) register(`ch${channelIndex}-${chunk}`, chunk, { channelIndex });
+    }
+    orch.setViewport({ ...shared(), visibleEndPx: 2000 });
+    await settle();
+    expect(mockPool.computeFFT).toHaveBeenCalledTimes(1);
+    expect(draws()).toEqual([
+      ['ch0-0', 'ch0-1'],
+      ['ch1-0', 'ch1-1'],
+    ]);
+  });
+
+  it('one that is of the mono mix now is drawn again after `setViewport`', async () => {
+    const { orch, mockPool } = setup();
+    let mono = false;
+    orch.registerCanvas({
+      canvasId: 'one',
+      canvas: {} as OffscreenCanvas,
+      clipId: 'c',
+      trackId: 't',
+      channelIndex: 0,
+      chunkIndex: 0,
+      globalPixelOffset: 0,
+      widthPx: 1000,
+      heightPx: 50,
+      get mono() {
+        return mono;
+      },
+    });
+    orch.setViewport(shared());
+    await settle();
+    mockPool.computeFFT.mockClear();
+    mono = true;
+    orch.setViewport(shared());
+    await settle();
+    expect(mockPool.computeFFT.mock.calls.map(([p]) => p.mono)).toEqual([true]);
+  });
+
+  it('are known by their id; one registered over another takes its place', async () => {
+    const { orch, mockPool, register, draws } = setup();
+    expect(orch.hasCanvas('one')).toBe(false);
+    const first = vi.fn();
+    register('one', 0, { onDrawn: first });
+    register('one', 1);
+    expect(orch.hasCanvas('one')).toBe(true);
+    orch.setViewport(shared());
+    await settle();
+    expect(draws()).toEqual([['one']]);
+    expect(mockPool.renderChunks.mock.calls[0][0].globalPixelOffsets).toEqual([1000]);
+    expect(first).not.toHaveBeenCalled();
+    orch.unregisterCanvas('one');
+    expect(orch.hasCanvas('one')).toBe(false);
+  });
+
+  it.each([
+    ['another zoom', { samplesPerPixel: 20 }],
+    ['another rate', { sampleRate: 44100 }],
+  ])('%s draws each of them again', async (_, change) => {
+    const { orch, mockPool, register } = setup();
+    register('one', 0);
+    orch.setViewport(shared());
+    await settle();
+    orch.setViewport({ ...shared(), ...change });
+    await settle();
+    expect(mockPool.computeFFT).toHaveBeenCalledTimes(2);
+  });
+
+  it('nor does an equal look, config or colour map by another object, draw any again', async () => {
+    const { orch, mockPool, register } = setup();
+    register('one', 0);
+    orch.setViewport(shared());
+    await settle();
+    mockPool.abortGeneration.mockClear();
+    orch.setConfig({ fftSize: 256 });
+    orch.setColorMap('viridis');
+    orch.setTrackSettings('t', { config: { fftSize: 256 }, colorMap: 'viridis' });
+    await settle();
+    expect(mockPool.computeFFT).toHaveBeenCalledTimes(1);
+    expect(mockPool.abortGeneration).not.toHaveBeenCalled();
+  });
+});
+
+describe('SpectrogramOrchestrator: a new look of one track', () => {
+  it.each([
+    ['another track', 'u', 0],
+    ['its own', 't', 1],
+  ])('while a draw of %s is under way', async (_, trackId, aborts) => {
+    const { orch, mockPool, register, draws } = setup();
+    let answer = () => {};
+    mockPool.computeFFT.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve({ cacheKey: 'first' })))
+    );
+    register('one', 0);
+    orch.registerClip({
+      clipId: 'd',
+      trackId: 'u',
+      channelData: [new Float32Array(60_000)],
+      sampleRate: 48000,
+      offsetSamples: 0,
+      durationSamples: 60_000,
+    });
+    register('two', 0, { clipId: 'd', trackId: 'u' });
+    orch.setViewport(shared());
+    await settle();
+    mockPool.abortGeneration.mockClear();
+    orch.setTrackSettings(trackId, { colorMap: 'magma' });
+    await settle();
+    expect(mockPool.abortGeneration).toHaveBeenCalledTimes(aborts);
+    answer();
+    await settle();
+    expect(draws()).toEqual([['one'], ['two']]);
+    expect(mockPool.computeFFT).toHaveBeenCalledTimes(2 + aborts);
+  });
+
+  it('tells of that track again, in a new generation, also with none of it near the view', async () => {
+    const { orch, register } = setup();
+    const ready: Array<[string, number]> = [];
+    orch.addEventListener('viewport-ready', (e) => {
+      const { trackId, generation } = (e as CustomEvent).detail;
+      ready.push([trackId, generation]);
+    });
+    register('one', 0);
+    register('far', 50, { trackId: 'u' });
+    orch.setViewport(shared());
+    await settle();
+    expect(ready).toEqual([
+      ['u', 1],
+      ['t', 1],
+    ]);
+    ready.length = 0;
+    orch.setTrackSettings('u', { colorMap: 'magma' });
+    await settle();
+    expect(ready).toEqual([['u', 2]]);
+  });
+});
+
+it('a disposed orchestrator that waits for an idle page, or a hand-over, waits no more', async () => {
+  const idle = vi.fn();
+  vi.stubGlobal('requestIdleCallback', idle);
+  const { orch, mockPool, register } = setup();
+  register('far', 50);
+  orch.setViewport(shared());
+  await settle();
+  expect(idle).toHaveBeenCalledTimes(1);
+  orch.dispose();
+  await settle();
+  expect(mockPool.computeFFT).not.toHaveBeenCalled();
+
+  const clear = vi.spyOn(globalThis, 'clearTimeout');
+  const other = setup();
+  other.mockPool.renderChunks.mockResolvedValue(undefined);
+  other.register('near', 0);
+  other.register('far', 1);
+  other.orch.setViewport(shared());
+  await settle(3);
+  clear.mockClear();
+  other.orch.dispose();
+  expect(clear).toHaveBeenCalledTimes(1);
+  await settle();
+  expect(other.mockPool.computeFFT).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
+});

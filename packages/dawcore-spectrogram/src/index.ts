@@ -30,10 +30,6 @@ export {
   ColorLUTCache,
   classifyViewport,
   groupContiguousChunks,
-  groupRenderableChunks,
-  clipErrorAction,
-  drawHoldsUpScreen,
-  clipAudioChanges,
 } from './orchestrator';
 export type {
   SpectrogramOrchestratorOptions,
@@ -46,7 +42,4 @@ export type {
   ViewportBounds,
   ClassifiedTiers,
   ChunkLike,
-  RenderableChunkLike,
-  ClipErrorAction,
-  ClipAudioChanges,
 } from './orchestrator';

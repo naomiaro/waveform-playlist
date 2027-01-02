@@ -32,8 +32,7 @@ function parseChannelFromCanvasId(canvasId: string): number {
  * across channels. Each worker handles exactly one channel, so stereo
  * audio computes ch0 and ch1 FFTs in parallel (~1.5s instead of ~2.9s).
  *
- * The pool exposes the same `SpectrogramWorkerApi` interface, so it's
- * a drop-in replacement for a single worker in SpectrogramProvider.
+ * The pool exposes the same `SpectrogramWorkerApi` interface as a single worker.
  *
  * Each worker holds only the audio it is asked to compute (#925, #1031): worker
  * 0 every channel of a registered clip (it computes channel 0 and the mono mix),

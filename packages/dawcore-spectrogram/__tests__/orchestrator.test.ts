@@ -185,7 +185,7 @@ describe('SpectrogramOrchestrator — canvas registration', () => {
       durationSamples: 3,
       offsetSamples: 0,
     });
-    expect(mockPool.registerAudioData).toHaveBeenCalledWith('c-test', expect.any(Array), 48000);
+    expect(mockPool.registerAudioData).toHaveBeenCalledWith(expect.any(String), channelData, 48000);
   });
 });
 

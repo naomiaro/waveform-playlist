@@ -5,7 +5,7 @@
 // drawn, and nothing is kept for a track that is gone.
 //
 // The real providers on a real arrangement (browser from `dist`); only the
-// worker pool is faked, keeping its audio as the real one does.
+// workers are faked.
 import '../../__tests__/jsdom-polyfills'; // must be first — sets globals the import graph needs
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -22,38 +22,10 @@ import type { ArrangementTrack, AudioClip, ClipTrack, RenderMode } from '@wavefo
 
 type Arrangement = ReturnType<typeof useArrangement>;
 
-const fake = vi.hoisted(() => ({
-  pools: [] as Array<{ audio: Set<string>; terminated: boolean }>,
-}));
-
-vi.mock('@dawcore/spectrogram', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@dawcore/spectrogram')>();
-  return {
-    ...actual,
-    createSpectrogramWorkerPool: () => {
-      const pool = { audio: new Set<string>(), terminated: false };
-      fake.pools.push(pool);
-      return {
-        registerAudioData: (key: string) => pool.audio.add(key),
-        unregisterAudioData: (key: string) => pool.audio.delete(key),
-        registeredAudioClipIds: () => [...pool.audio],
-        abortGeneration() {},
-        registerCanvas() {},
-        unregisterCanvas() {},
-        async computeFFT() {
-          return { cacheKey: 'k' };
-        },
-        async renderChunks() {},
-        terminate() {
-          pool.terminated = true;
-          pool.audio.clear();
-        },
-      };
-    },
-  };
-});
-
 import { SpectrogramProvider } from '../SpectrogramProvider';
+import { installFakeWorkers } from './helpers/fakeWorkers';
+
+const workers = installFakeWorkers();
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
@@ -157,13 +129,11 @@ const track = (id: string) =>
   arrangement()
     .getTracks()
     .find((t: ArrangementTrack) => t.id === id)!;
-const livePool = () => fake.pools.filter((p) => !p.terminated).pop();
 
 afterEach(async () => {
   await act(async () => {
     cleanup();
   });
-  fake.pools = [];
   seen.integration = null;
   seen.arrangement = null;
   seen.tracks = [];
@@ -274,19 +244,19 @@ describe('a spectrogram choice is stored on the track (#814)', () => {
     );
 
     expect(seen.tracks[0].renderMode).toBe('both');
-    expect(livePool()?.audio.size).toBe(1);
+    expect(workers.audio().length).toBe(1);
   });
 
   it('a menu choice sends the track’s audio to the pool, and back to waveform releases it', async () => {
     mount([makeTrack('t1')]);
     await settle();
-    expect(fake.pools).toEqual([]);
+    expect(workers.all).toEqual([]);
 
     await act(async () => integration().setTrackRenderMode('t1', 'both'));
-    expect(livePool()?.audio.size).toBe(1);
+    expect(workers.audio().length).toBe(1);
 
     await act(async () => integration().setTrackRenderMode('t1', 'waveform'));
-    expect(livePool()?.audio.size).toBe(0);
+    expect(workers.audio().length).toBe(0);
   });
 
   it('choosing waveform for a track with no mode is no undo step: it is drawn as one already', async () => {
@@ -315,12 +285,12 @@ describe('a spectrogram choice is stored on the track (#814)', () => {
     await settle();
 
     await act(async () => integration().setTrackRenderMode('t1', 'spectrogram'));
-    expect(livePool()?.audio.size).toBe(1);
+    expect(workers.audio().length).toBe(1);
     await act(async () => arrangement().removeTrack('t1'));
     await act(async () => arrangement().addTrack(makeTrack('t1')));
 
     // A waveform track: its audio is not sent to the pool.
     expect(seen.tracks[0].renderMode).toBeUndefined();
-    expect(livePool()?.audio.size ?? 0).toBe(0);
+    expect(workers.audio().length).toBe(0);
   });
 });

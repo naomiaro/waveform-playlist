@@ -25,11 +25,21 @@ export interface SpectrogramTrackSettings {
 export interface ClipRegistration {
   readonly clipId: ClipId;
   readonly trackId: TrackId;
+  /**
+   * What the audio is known by: an object that is the same one for as long as the
+   * audio is, such as its `AudioBuffer`. Clips with the same one share the audio in
+   * the workers, and a clip registered again with the one it has sends nothing:
+   * only its track and its part are new. Omitted: each registration is new audio.
+   */
+  readonly audio?: object;
+  /** Read only when the workers do not have the audio yet: it can be a getter. */
   readonly channelData: ReadonlyArray<Float32Array>;
   readonly sampleRate: number;
   readonly durationSamples: number;
   readonly offsetSamples: number;
 }
+
+export type ClipPart = Pick<ClipRegistration, 'offsetSamples' | 'durationSamples'>;
 
 export interface CanvasRegistration {
   readonly canvasId: string;
@@ -55,10 +65,21 @@ export interface CanvasRegistration {
   /**
    * Set when the caller draws the clip with one channel: the FFT is then the
    * mono mix of every channel of the clip's audio, not this canvas's channel
-   * alone. `<daw-editor>` sets it from core's `drawnChannelCount`. Defaults to
-   * false.
+   * alone. Both editors set it from core's `drawnChannelCount`. Read again at each
+   * change, as the place is. Defaults to false.
    */
   readonly mono?: boolean;
+  /**
+   * The part of the audio this canvas is laid out for, in samples of the audio its
+   * clip has now: getters, where that can become audio at another rate. Omitted: the
+   * clip's own at registration.
+   */
+  readonly part?: ClipPart;
+  /**
+   * What the view of this canvas shows: one function for all the canvases of a
+   * view, where a clip is drawn in several. Omitted: the bounds of `setViewport`.
+   */
+  readonly viewBounds?: () => ViewportBounds;
   /**
    * The stretches of the clip, each drawn at a zoom of its own: a clip under a
    * tempo that changes inside it. Their positions are seconds from the clip's

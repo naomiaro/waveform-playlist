@@ -6,11 +6,6 @@ import { MAX_CANVAS_WIDTH, type ClipSegment } from '@waveform-playlist/core';
  * Pure math for the window-padded, clip-clamped sample range covered by a set of
  * render chunks.
  *
- * Shared by `SpectrogramOrchestrator.renderGroupOnce` and the React
- * `computeChunkSampleRange` so both FFT pipelines compute the *same* range for the
- * same chunks — a padding/clamping change to one used to silently diverge the two
- * (the #554 drift class, with no cross-package test to catch it).
- *
  * Computing per-batch ranges on demand avoids allocating one giant FFT array for a
  * full clip (which OOMs on 1hr+ files). The range is padded by one FFT window on
  * each side to avoid edge artifacts, clamped to the clip's sample bounds.

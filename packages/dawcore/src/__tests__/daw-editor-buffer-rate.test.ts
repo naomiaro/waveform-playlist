@@ -39,7 +39,7 @@ function peaksOf(buffer: AudioBuffer, scale = 128): WaveformData {
 }
 
 async function mountMixedRate(contextRate = 48000) {
-  for (const method of ['registerClipAudio', 'registerCanvas', 'setViewport'] as const) {
+  for (const method of ['syncClips', 'registerCanvas', 'setViewport'] as const) {
     vi.spyOn(SpectrogramController.prototype, method).mockImplementation(() => {});
   }
   const audioBuffer = makeAudioBuffer(SECONDS, BUFFER_RATE);

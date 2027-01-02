@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SpectrogramOrchestrator } from '../src/orchestrator/SpectrogramOrchestrator';
+import { clipOfAudio } from './helpers/orchestratorTestUtils';
 import { createMockNativeWorker, respondToWorker } from './helpers/poolTestUtils';
 
 /**
@@ -155,7 +156,13 @@ async function settle(done: () => boolean): Promise<void> {
   await new Promise((r) => setTimeout(r, 50));
 }
 
-beforeAll(async () => {
+// A worker module for each test, as each orchestrator has workers of its own: it keeps
+// the newest generation it was told of, and would drop the first computations of an
+// orchestrator that begins at 1 again.
+beforeEach(async () => {
+  vi.resetModules();
+  replies.length = 0;
+  intoModule.length = 0;
   (self as unknown as { postMessage: (msg: unknown) => void }).postMessage = (msg: unknown) => {
     replies.push(msg as Record<string, unknown>);
     if (replyTo) respondToWorker(replyTo, msg as Record<string, unknown>);
@@ -182,7 +189,7 @@ describe('orchestrator — a clip unregistered while its FFT runs (#928)', () =>
     const first = await suspendedCompute(fromIndex);
     // Fixture guard: the long clip is the first group of the first track, so
     // a pass that stops at its abort skips both other clips.
-    expect(first.clipId).toBe('removed-longA');
+    expect(clipOfAudio(orchestrator, String(first.clipId))).toBe('removed-longA');
 
     // As <daw-editor> does when a clip is removed or its track leaves spectrogram mode.
     orchestrator.unregisterClip('removed-longA');
@@ -211,7 +218,7 @@ describe('orchestrator — a clip registered again while its FFT runs (#928)', (
     orchestrator.addEventListener('viewport-ready', () => redAtReady.push(brightestRed(canvas)));
 
     const first = await suspendedCompute(fromIndex);
-    expect(first.clipId).toBe(clip.clipId);
+    expect(clipOfAudio(orchestrator, String(first.clipId))).toBe(clip.clipId);
 
     registerAudio(orchestrator, clip, new Float32Array(LONG_LENGTH));
 
@@ -243,10 +250,10 @@ describe('orchestrator — a clip registered again while its FFT runs (#928)', (
     ]);
 
     const first = await suspendedCompute(fromIndex);
-    expect(first.clipId).toBe(long.clipId);
+    expect(clipOfAudio(orchestrator, String(first.clipId))).toBe(long.clipId);
 
-    // No canvas is left for the clip, so registerClip schedules no render:
-    // nothing would draw the skipped group, and no later pass would fire.
+    // No canvas is left for the clip: nothing draws the dropped group, and the
+    // rest of this pass has to tell of the track.
     orchestrator.unregisterCanvas(long.clipId + '-ch0-chunk0');
     registerAudio(orchestrator, long, new Float32Array(LONG_LENGTH));
 

@@ -3,7 +3,7 @@
 // provider renders each clip for the range its canvases registered with, and
 // for the track's clip when a registration has none.
 //
-// The provider with a fake worker pool (what the worker is asked to compute and
+// The provider on fake workers (what the worker is asked to compute and
 // draw is recorded) and the four provider hooks it reads, faked.
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -24,63 +24,12 @@ const fake = vi.hoisted(() => ({
     registerSpectrogramCanvas: (reg: SpectrogramCanvasRegistration) => void;
     unregisterSpectrogramCanvas: (canvasId: string) => void;
   },
-  computeFFT: [] as Array<{ offsetSamples: number; durationSamples: number }>,
-  renderChunks: [] as Array<{ canvasIds: string[] }>,
-  /** The sample of each column of the last draw, per canvas. */
-  columnSamples: undefined as undefined | Float64Array[],
-  /** Holds each draw until the test lets it go. */
-  holdDraw: null as null | (() => Promise<void>),
-  registerCanvas: [] as string[],
   scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
   /** Another axis than even time at that zoom. */
   axis: undefined as TimelineAxis | undefined,
-  /** The samples of a pixel in the last draw. */
-  drawnZoom: 0,
 }));
-
-vi.mock('@dawcore/spectrogram', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@dawcore/spectrogram')>();
-  return {
-    ...actual,
-    createSpectrogramWorkerPool: () => {
-      const audio = new Set<string>();
-      return {
-        registerAudioData(key: string) {
-          audio.add(key);
-        },
-        unregisterAudioData(key: string) {
-          audio.delete(key);
-        },
-        registeredAudioClipIds: () => [...audio],
-        abortGeneration() {},
-        registerCanvas(canvasId: string) {
-          fake.registerCanvas.push(canvasId);
-        },
-        unregisterCanvas() {},
-        async computeFFT(params: { offsetSamples: number; durationSamples: number }) {
-          fake.computeFFT.push({
-            offsetSamples: params.offsetSamples,
-            durationSamples: params.durationSamples,
-          });
-          return { cacheKey: `key-${fake.computeFFT.length}` };
-        },
-        async renderChunks(params: {
-          canvasIds: string[];
-          columnSamples?: Float64Array[];
-          samplesPerPixel: number;
-        }) {
-          fake.drawnZoom = params.samplesPerPixel;
-          fake.columnSamples = params.columnSamples;
-          fake.renderChunks.push({ canvasIds: params.canvasIds });
-          await fake.holdDraw?.();
-        },
-        terminate() {},
-      };
-    },
-  };
-});
 
 vi.mock('../../index', () => ({
   SpectrogramIntegrationContext: ({
@@ -106,6 +55,9 @@ vi.mock('../../web-audio', async () => import('../../index'));
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
 import { evenTime } from './helpers/evenTime';
+import { installFakeWorkers } from './helpers/fakeWorkers';
+
+const workers = installFakeWorkers();
 
 const SAMPLE_RATE = 48000;
 
@@ -179,29 +131,29 @@ async function register(reg: SpectrogramCanvasRegistration) {
   await act(async () => {});
 }
 
-function resetCalls() {
-  fake.computeFFT = [];
-  fake.renderChunks = [];
-  fake.registerCanvas = [];
-}
+/** The part of the audio of each computation. */
+const parts = () =>
+  workers.ffts.map(({ offsetSamples, durationSamples }) => ({ offsetSamples, durationSamples }));
+/** The canvases of each draw. */
+const draws = () => workers.draws.map(({ canvasIds }) => ({ canvasIds }));
+const lastDraw = () => workers.draws[workers.draws.length - 1];
 
 afterEach(() => {
   cleanup();
-  resetCalls();
 });
 
 describe('SpectrogramProvider renders the range a canvas registered with (#812)', () => {
   it("a clip is rendered with the geometry its canvases registered with, not the committed track's", async () => {
     await mount(makeTrack({}));
-    resetCalls();
+    workers.clear();
 
     // The view draws the clip trimmed: 0.25 s further into the audio, 0.25 s shorter.
     await register(registration({ offsetSamples: 60_000, durationSamples: 36_000 }));
 
-    expect(fake.computeFFT).toEqual([{ offsetSamples: 60_000, durationSamples: 36_000 }]);
+    expect(parts()).toEqual([{ offsetSamples: 60_000, durationSamples: 36_000 }]);
     // What one registration costs: one canvas handed over, one FFT, one draw.
-    expect(fake.registerCanvas).toEqual(['c1-ch0-chunk0']);
-    expect(fake.renderChunks).toEqual([{ canvasIds: ['c1-ch0-chunk0'] }]);
+    expect(workers.canvasIds).toEqual(['c1-ch0-chunk0']);
+    expect(draws()).toEqual([{ canvasIds: ['c1-ch0-chunk0'] }]);
   });
 
   // #913: a clip holds seconds; the range the worker gets is counted in the
@@ -215,11 +167,11 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     } as unknown as AudioBuffer;
     const clip = { ...track.clips[0], audioBuffer, offset: 1, duration: 1.5 } as AudioClip;
     await mount({ ...track, clips: [clip] });
-    resetCalls();
+    workers.clear();
 
     await register(registration());
 
-    expect(fake.computeFFT).toEqual([{ offsetSamples: 44100, durationSamples: 66150 }]);
+    expect(parts()).toEqual([{ offsetSamples: 44100, durationSamples: 66150 }]);
   });
 
   it("a clip's place among the chunk tiers is counted at the view's rate, not its buffer's", async () => {
@@ -236,13 +188,13 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     fake.scrollContainers = [{ scrollLeft: 5000, clientWidth: 40 } as unknown as HTMLElement];
     try {
       await mount({ ...track, clips: [clip] });
-      resetCalls();
+      workers.clear();
 
       fake.integration!.registerSpectrogramCanvas(registration());
       // One turn of the render effect and its first phase: the viewport's chunks.
       await act(async () => {});
 
-      expect(fake.renderChunks).toEqual([{ canvasIds: ['c1-ch0-chunk0'] }]);
+      expect(draws()).toEqual([{ canvasIds: ['c1-ch0-chunk0'] }]);
     } finally {
       fake.scrollContainers = [];
     }
@@ -259,14 +211,40 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     const range = { offsetSamples: 48_000, durationSamples: 72_000 };
     await register(registration({ ...range, widthPx: 150, segments }));
 
-    const [columns] = fake.columnSamples!;
+    const [columns] = lastDraw().columnSamples!;
     expect(columns).toHaveLength(150);
     expect([columns[0], columns[50], columns[125]]).toEqual([48_000, 60_000, 96_000]);
 
     // The same canvas with even time again: the stretches are gone.
     fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0');
     await register(registration({ ...range, widthPx: 150 }));
-    expect(fake.columnSamples).toBeUndefined();
+    expect(lastDraw().columnSamples).toBeUndefined();
+  });
+
+  it('a clip whose audio comes after its canvas is drawn in stretches at the rate of that audio', async () => {
+    const [clip] = makeTrack({ offsetSamples: 0 }).clips;
+    const segments = [
+      { start: 0, end: 12_000, pixelStart: 0, pixelEnd: 100 },
+      { start: 12_000, end: 24_000, pixelStart: 100, pixelEnd: 150 },
+    ];
+    const track = (audioBuffer?: AudioBuffer) =>
+      ({ ...makeTrack({}), clips: [{ ...clip, audioBuffer }] }) as ClipTrack;
+    const view = await mount(track());
+    await register(registration({ widthPx: 150, segments }));
+    expect(draws()).toEqual([]);
+
+    fake.timeline = {
+      tracks: [track({ ...audioBuffer, sampleRate: 24_000 } as unknown as AudioBuffer)],
+      isReady: true,
+    };
+    view.rerender(
+      <SpectrogramProvider>
+        <div />
+      </SpectrogramProvider>
+    );
+    await act(async () => {});
+    const [columns] = lastDraw().columnSamples!;
+    expect([columns[0], columns[50], columns[125]]).toEqual([0, 6_000, 18_000]);
   });
 
   it('a clip of a song of one tempo is drawn at the zoom of that tempo, on even bars too', async () => {
@@ -284,8 +262,8 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
       await act(async () => {});
       // Two seconds are two beats of 50 px.
       await register(registration({ widthPx: 100 }));
-      expect(fake.drawnZoom).toBe(960);
-      expect(fake.columnSamples).toBeUndefined();
+      expect(lastDraw().samplesPerPixel).toBe(960);
+      expect(lastDraw().columnSamples).toBeUndefined();
     } finally {
       fake.axis = undefined;
     }
@@ -293,17 +271,17 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
 
   it('a registration without geometry is rendered from the committed track', async () => {
     await mount(makeTrack({}));
-    resetCalls();
+    workers.clear();
 
     await register(registration());
 
-    expect(fake.computeFFT).toEqual([{ offsetSamples: SAMPLE_RATE, durationSamples: SAMPLE_RATE }]);
+    expect(parts()).toEqual([{ offsetSamples: SAMPLE_RATE, durationSamples: SAMPLE_RATE }]);
   });
 
   it('a canvas registered again without geometry is rendered from the committed track again', async () => {
     await mount(makeTrack({}));
     await register(registration({ offsetSamples: 60_000, durationSamples: 36_000 }));
-    resetCalls();
+    workers.clear();
 
     // The same canvas id with a new canvas and no range, while the first is
     // registered (an integration of its own; SpectrogramChannel releases the
@@ -314,13 +292,13 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     expect(String(warn.mock.calls[0][0])).toContain('registered by a second canvas');
     warn.mockRestore();
 
-    expect(fake.computeFFT).toEqual([{ offsetSamples: SAMPLE_RATE, durationSamples: SAMPLE_RATE }]);
+    expect(parts()).toEqual([{ offsetSamples: SAMPLE_RATE, durationSamples: SAMPLE_RATE }]);
   });
 
   it('a committed track equal to the registered range redraws nothing (the release of a trim)', async () => {
     const view = await mount(makeTrack({}));
     await register(registration({ offsetSamples: 60_000, durationSamples: 36_000 }));
-    resetCalls();
+    workers.clear();
 
     // The trim is committed as it was drawn: the canvases do not register again.
     fake.timeline = {
@@ -334,8 +312,8 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     );
     await act(async () => {});
 
-    expect(fake.computeFFT).toEqual([]);
-    expect(fake.renderChunks).toEqual([]);
+    expect(parts()).toEqual([]);
+    expect(draws()).toEqual([]);
   });
 
   // Tracker #934: an undo (and a redo) of a trim. The tracks go back to the
@@ -369,18 +347,21 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
       await act(async () => {});
     }
 
-    const drawnIds = () => fake.renderChunks.flatMap((call) => call.canvasIds).sort();
+    const drawnIds = () =>
+      draws()
+        .flatMap((call) => call.canvasIds)
+        .sort();
 
     it('an undo draws the clip for the range it had before the trim, on the new canvases', async () => {
       const view = await mount(makeTrack(FULL));
       for (const reg of fullChunks) await register(reg);
       await commit(view, TRIMMED, fullChunks, trimmedChunks); // the trim
-      resetCalls();
+      workers.clear();
 
       await commit(view, FULL, trimmedChunks, fullChunks); // its undo
 
-      expect(fake.computeFFT.length).toBeGreaterThan(0);
-      for (const call of fake.computeFFT) expect(call).toEqual(FULL);
+      expect(parts().length).toBeGreaterThan(0);
+      for (const call of parts()) expect(call).toEqual(FULL);
       expect(drawnIds()).toEqual(['c1-ch0-chunk0', 'c1-ch0-chunk1']);
     });
 
@@ -389,12 +370,12 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
       for (const reg of fullChunks) await register(reg);
       await commit(view, TRIMMED, fullChunks, trimmedChunks); // the trim
       await commit(view, FULL, trimmedChunks, fullChunks); // its undo
-      resetCalls();
+      workers.clear();
 
       await commit(view, TRIMMED, fullChunks, trimmedChunks); // the redo
 
-      expect(fake.computeFFT.length).toBeGreaterThan(0);
-      for (const call of fake.computeFFT) expect(call).toEqual(TRIMMED);
+      expect(parts().length).toBeGreaterThan(0);
+      for (const call of parts()) expect(call).toEqual(TRIMMED);
       // The second chunk went with the undone range: it is not drawn again.
       expect(drawnIds()).toEqual(['c1-ch0-chunk0']);
     });
@@ -411,16 +392,12 @@ describe('SpectrogramProvider calls onDrawn', () => {
       getChannelData: () => new Float32Array(SAMPLE_RATE * 4),
     } as unknown as AudioBuffer;
     await mount({ ...track, clips: [{ ...track.clips[0], audioBuffer: stereo } as AudioClip] });
-    resetCalls();
-    const held: Array<() => void> = [];
-    fake.holdDraw = () => new Promise((resolve) => held.push(resolve));
-    return { finish: () => act(async () => held.shift()!()), held };
+    workers.clear();
+    workers.holdsDraws = true;
+    return { finish: () => act(async () => workers.heldDraws[0].answer()) };
   }
   const channel = (channelIndex: number, extra: Partial<SpectrogramCanvasRegistration>) =>
     registration({ canvasId: `c1-ch${channelIndex}-chunk0`, channelIndex, ...extra });
-  afterEach(() => {
-    fake.holdDraw = null;
-  });
 
   it('once, for both channels of a clip together, when both are drawn', async () => {
     const { finish } = await mountHeld();
@@ -436,9 +413,9 @@ describe('SpectrogramProvider calls onDrawn', () => {
     await finish();
     expect(drawn).toEqual(['0', '1']);
 
-    fake.holdDraw = null;
+    workers.holdsDraws = false;
     await register(registration({ canvasId: 'c1-ch0-chunk1', chunkIndex: 1 }));
-    expect(fake.renderChunks).toHaveLength(3);
+    expect(draws()).toHaveLength(3);
     expect(drawn).toEqual(['0', '1']);
   });
 
@@ -468,7 +445,8 @@ describe('SpectrogramProvider calls onDrawn', () => {
   });
 
   it('a canvas replaced meanwhile is not drawn with the one before, also before React draws again', async () => {
-    const { finish, held } = await mountHeld();
+    const { finish } = await mountHeld();
+    workers.holdsFfts = true;
     const second = vi.fn();
     await act(async () => {
       fake.integration!.registerSpectrogramCanvas(channel(0, {}));
@@ -476,17 +454,21 @@ describe('SpectrogramProvider calls onDrawn', () => {
       const next = { canvasId: 'c1-ch1-chunk1', chunkIndex: 1 };
       fake.integration!.registerSpectrogramCanvas(channel(1, next));
     });
-    expect(fake.renderChunks).toHaveLength(1); // of channel 0, held
     await act(async () => {
       fake.integration!.unregisterSpectrogramCanvas('c1-ch1-chunk0');
       fake.integration!.registerSpectrogramCanvas(channel(1, { onDrawn: second }));
-      held.shift()!();
+      workers.heldFfts[0].answer();
       for (let i = 0; i < 20; i++) await Promise.resolve();
       // The new canvas of channel 1 would be drawn from the part of the old one.
-      expect(fake.renderChunks.slice(1)).toEqual([{ canvasIds: ['c1-ch1-chunk1'] }]);
+      expect(workers.heldDraws.map(({ canvasIds }) => canvasIds)).toEqual([
+        ['c1-ch0-chunk0'],
+        ['c1-ch1-chunk1'],
+      ]);
     });
-    expect(second).not.toHaveBeenCalled();
+    workers.holdsFfts = false;
     await finish();
+    await finish();
+    expect(second).not.toHaveBeenCalled();
     await finish();
     expect(second).toHaveBeenCalledTimes(1);
   });
@@ -529,13 +511,13 @@ describe('SpectrogramProvider draws the chunks on screen first (#1031)', () => {
   /** The canvases of each draw, in the order the worker was asked for them. */
   async function drawnOrder(track: ClipTrack, registrations: SpectrogramCanvasRegistration[]) {
     await mount(track);
-    resetCalls();
+    workers.clear();
     await act(async () => {
       for (const reg of registrations) fake.integration!.registerSpectrogramCanvas(reg);
     });
-    const ids = () => fake.renderChunks.flatMap(({ canvasIds }) => canvasIds);
+    const ids = () => draws().flatMap(({ canvasIds }) => canvasIds);
     await vi.waitFor(() => expect(ids()).toHaveLength(registrations.length));
-    return fake.renderChunks.map(({ canvasIds }) => canvasIds);
+    return draws().map(({ canvasIds }) => canvasIds);
   }
   const withBuffer = (track: ClipTrack, sampleRate: number): ClipTrack => {
     const buffer = { ...audioBuffer, sampleRate } as unknown as AudioBuffer;

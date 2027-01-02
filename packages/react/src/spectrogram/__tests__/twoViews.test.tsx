@@ -4,10 +4,10 @@
 // each view is drawn at its own height, its on-screen chunks first, and a
 // pass that is replaced leaves the views it did not finish to the next pass.
 //
-// The provider with a fake worker pool whose FFTs resolve when the test says
+// The provider on fake workers whose FFTs are answered when the test says
 // so, and the provider hooks and the ratio, faked.
 import React from 'react';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';
 import type { SpectrogramCanvasRegistration } from '@waveform-playlist/core';
 
@@ -18,69 +18,11 @@ const fake = vi.hoisted(() => ({
     registerSpectrogramCanvas: (reg: SpectrogramCanvasRegistration) => void;
     unregisterSpectrogramCanvas: (canvasId: string) => void;
   },
-  pending: [] as Array<() => void>,
-  renders: [] as Array<{
-    canvasIds: string[];
-    canvasHeight: number;
-    devicePixelRatio: number;
-    cacheKey: string;
-  }>,
-  ffts: [] as Array<{ cacheKey: string; offsetSamples: number; durationSamples: number }>,
-  holdRenders: false,
-  heldRenders: [] as Array<() => void>,
-  registeredCanvasIds: [] as string[],
   ratio: 1,
   scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
 }));
-
-vi.mock('@dawcore/spectrogram', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@dawcore/spectrogram')>();
-  return {
-    ...actual,
-    createSpectrogramWorkerPool: () => {
-      const audio = new Set<string>();
-      let n = 0;
-      return {
-        registerAudioData(key: string) {
-          audio.add(key);
-        },
-        unregisterAudioData(key: string) {
-          audio.delete(key);
-        },
-        registeredAudioClipIds: () => [...audio],
-        abortGeneration() {},
-        registerCanvas(canvasId: string) {
-          fake.registeredCanvasIds.push(canvasId);
-        },
-        unregisterCanvas() {},
-        computeFFT(params: { offsetSamples: number; durationSamples: number }) {
-          const cacheKey = `key-${++n}`;
-          fake.ffts.push({ cacheKey, ...params });
-          return new Promise((resolve) => fake.pending.push(() => resolve({ cacheKey })));
-        },
-        async renderChunks(params: {
-          canvasIds: string[];
-          canvasHeight: number;
-          devicePixelRatio: number;
-          cacheKey: string;
-        }) {
-          if (fake.holdRenders) {
-            await new Promise<void>((resolve) => fake.heldRenders.push(resolve));
-          }
-          fake.renders.push({
-            canvasIds: params.canvasIds,
-            canvasHeight: params.canvasHeight,
-            devicePixelRatio: params.devicePixelRatio,
-            cacheKey: params.cacheKey,
-          });
-        },
-        terminate() {},
-      };
-    },
-  };
-});
 
 vi.mock('../../index', () => ({
   SpectrogramIntegrationContext: ({
@@ -113,6 +55,10 @@ vi.mock('../../ui/index', async (importOriginal) => ({
 import { SpectrogramProvider } from '../SpectrogramProvider';
 import { SpectrogramChannel } from '../../ui/index';
 import { evenTime } from './helpers/evenTime';
+import { installFakeWorkers } from './helpers/fakeWorkers';
+
+const workers = installFakeWorkers();
+beforeEach(() => void (workers.holdsFfts = true));
 
 const SAMPLE_RATE = 48000;
 // 20 s at 100 samples per pixel: 9600 px, ten chunks of up to 1000 px.
@@ -211,10 +157,10 @@ async function settle() {
   let quiet = 0;
   for (let round = 0; round < 200; round++) {
     await act(async () => {
-      fake.pending.splice(0).forEach((resolve) => resolve());
+      [...workers.heldFfts].forEach((fft) => fft.answer());
       await new Promise((r) => setTimeout(r, 0));
     });
-    quiet = fake.pending.length === 0 ? quiet + 1 : 0;
+    quiet = workers.heldFfts.length === 0 ? quiet + 1 : 0;
     if (quiet === QUIET_ROUNDS) return;
   }
   throw new Error('the FFT requests did not settle');
@@ -230,16 +176,10 @@ async function mount() {
 const last = <T,>(list: readonly T[]): T | undefined => list[list.length - 1];
 
 const drawsOf = (suffix: string) =>
-  fake.renders.filter((r) => r.canvasIds.every((id) => id.endsWith(suffix)));
+  workers.draws.filter((r) => r.canvasIds.every((id) => id.endsWith(suffix)));
 
 afterEach(() => {
   cleanup();
-  fake.holdRenders = false;
-  fake.heldRenders = [];
-  fake.pending = [];
-  fake.renders = [];
-  fake.ffts = [];
-  fake.registeredCanvasIds = [];
   fake.ratio = 1;
   fake.scrollContainers = [];
 });
@@ -279,7 +219,7 @@ describe('SpectrogramProvider with two views (#803)', () => {
     });
     await settle();
     const rangeOf = (suffix: string) => {
-      const fft = fake.ffts.find((f) => f.cacheKey === drawsOf(suffix)[0]?.cacheKey);
+      const fft = workers.ffts.find((f) => f.cacheKey === drawsOf(suffix)[0]?.cacheKey);
       return fft && [fft.offsetSamples, fft.durationSamples];
     };
     expect(rangeOf('@1')).toEqual([0, SECONDS * SAMPLE_RATE]);
@@ -328,7 +268,7 @@ describe('SpectrogramProvider with two views (#803)', () => {
       const view = render(channel(80, 0));
       await act(async () => view.rerender(channel(60, 0)));
       await act(async () => view.rerender(channel(60, 100)));
-      expect(fake.registeredCanvasIds.length).toBeGreaterThanOrEqual(6);
+      expect(workers.canvasIds.length).toBeGreaterThanOrEqual(6);
       const duplicates = warn.mock.calls.filter(([message]) =>
         String(message).includes('registered by a second canvas')
       );
@@ -346,11 +286,11 @@ describe('SpectrogramProvider with two views (#803)', () => {
       fake.integration!.registerSpectrogramCanvas(registration('c1', 0, { viewNumber: 1 }));
     });
     await settle();
-    expect(fake.renders.length).toBeGreaterThan(0);
-    fake.renders = [];
+    expect(workers.draws.length).toBeGreaterThan(0);
+    workers.clear();
     await act(async () => fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0@7'));
     await settle();
-    expect(fake.renders).toEqual([]);
+    expect(workers.draws).toEqual([]);
   });
 
   it("unregistering one view's canvases leaves the other view's", async () => {
@@ -362,12 +302,12 @@ describe('SpectrogramProvider with two views (#803)', () => {
     await settle();
     await act(async () => fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0@1'));
     await settle();
-    fake.renders = [];
+    workers.clear();
 
     fake.ratio = 2; // every registered canvas is drawn again
     view.rerender(ui());
     await settle();
-    expect(fake.renders.flatMap((r) => r.canvasIds)).toEqual(['c1-ch0-chunk0@2']);
+    expect(workers.draws.flatMap((r) => r.canvasIds)).toEqual(['c1-ch0-chunk0@2']);
   });
 
   it("draws each view's on-screen chunks first, from that view's element", async () => {
@@ -391,7 +331,7 @@ describe('SpectrogramProvider with two views (#803)', () => {
     expect(drawsOf('@2')[0].canvasIds).toEqual(['c1-ch0-chunk0@2']);
 
     later.current = element(5000);
-    fake.renders = [];
+    workers.clear();
     fake.ratio = 2;
     view.rerender(ui());
     await settle();
@@ -401,22 +341,29 @@ describe('SpectrogramProvider with two views (#803)', () => {
 
   it('a replaced pass leaves a view it did not finish to the next pass', async () => {
     const view = await mount();
+    const [first, second] = [() => element(0), () => element(0)];
     await act(async () => {
-      fake.integration!.registerSpectrogramCanvas(registration('c1', 0, { viewNumber: 1 }));
-      fake.integration!.registerSpectrogramCanvas(registration('c1', 0, { viewNumber: 2 }));
-      fake.integration!.registerSpectrogramCanvas(registration('c2', 0, { viewNumber: 1 }));
+      fake.integration!.registerSpectrogramCanvas(
+        registration('c1', 0, { viewNumber: 1, getScrollContainer: first })
+      );
+      fake.integration!.registerSpectrogramCanvas(
+        registration('c1', 0, { viewNumber: 2, getScrollContainer: second })
+      );
+      fake.integration!.registerSpectrogramCanvas(
+        registration('c2', 0, { viewNumber: 1, getScrollContainer: first })
+      );
     });
     await settle();
 
     // A ratio pass: c1 in view 1 is drawn, c1 in view 2 waits on its FFT.
-    fake.holdRenders = true;
+    workers.holdsDraws = true;
     fake.ratio = 2;
     view.rerender(ui());
     await act(async () => {});
-    await act(async () => fake.pending.splice(0).forEach((resolve) => resolve()));
-    expect(fake.heldRenders).toHaveLength(1);
-    fake.holdRenders = false;
-    await act(async () => fake.heldRenders.shift()!());
+    await act(async () => [...workers.heldFfts].forEach((fft) => fft.answer()));
+    expect(workers.heldDraws).toHaveLength(1);
+    workers.holdsDraws = false;
+    await act(async () => workers.heldDraws[0].answer());
     expect(last(drawsOf('@1'))).toMatchObject({ devicePixelRatio: 2 });
 
     // t2's look changes: a new pass replaces the ratio pass before view 2 drew c1.
@@ -424,7 +371,7 @@ describe('SpectrogramProvider with two views (#803)', () => {
     view.rerender(ui());
     await settle();
 
-    const lastC1View2 = last(fake.renders.filter((r) => r.canvasIds.includes('c1-ch0-chunk0@2')));
+    const lastC1View2 = last(workers.draws.filter((r) => r.canvasIds.includes('c1-ch0-chunk0@2')));
     expect(lastC1View2?.devicePixelRatio).toBe(2);
   });
 });

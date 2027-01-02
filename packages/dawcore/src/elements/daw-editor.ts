@@ -205,7 +205,11 @@ import { RecordingController } from '../controllers/recording-controller';
 import type { RecordingOptions, SavedTake } from '../controllers/recording-controller';
 import { AnnotationController } from '../controllers/annotation-controller';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
-import { clipAudioChanges, type SpectrogramTrackSettings } from '@dawcore/spectrogram';
+import type {
+  CanvasRegistration,
+  ClipRegistration,
+  SpectrogramTrackSettings,
+} from '@dawcore/spectrogram';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import { PointerHandler } from '../interactions/pointer-handler';
 import type { ClipControlsHost } from '../interactions/clip-controls-host';
@@ -256,11 +260,7 @@ import {
   peakSlice,
   syncPeaksForChangedClips,
 } from '../interactions/clip-peak-sync';
-import {
-  isSameAudio,
-  spectrogramPart,
-  type SpectrogramPart,
-} from '../interactions/spectrogram-parts';
+import { spectrogramClip, spectrogramPart } from '../interactions/spectrogram-clip';
 import {
   buildArrangementTrack,
   buildLoadingClip,
@@ -897,32 +897,19 @@ export class DawEditorElement
   }
 
   /** Called by <daw-spectrogram> after transferControlToOffscreen. */
-  _spectrogramRegisterCanvas(reg: {
-    canvasId: string;
-    canvas: OffscreenCanvas;
-    clipId: ClipId;
-    trackId: TrackId;
-    channelIndex: number;
-    chunkIndex: number;
-    globalPixelOffset: number;
-    widthPx: number;
-    heightPx: number;
-    mono?: boolean;
-    segments?: readonly ClipSegment[];
-    onDrawn?: () => void;
-  }): void {
-    const controller = this._ensureSpectrogramController();
-    const part = this._spectrogramParts.get(reg.clipId);
-    if (part) controller.setClipPart(reg.clipId, this._shownSpectrogramPart(reg.clipId, part));
-    controller.registerCanvas(reg);
+  _spectrogramRegisterCanvas(reg: CanvasRegistration): void {
+    this._ensureSpectrogramController().registerCanvas(reg);
   }
-
-  /** What the canvases of a clip show of its audio: while the pointer or a key holds its
-   *  edge, the held part. */
-  private _shownSpectrogramPart(clipId: ClipId, part: SpectrogramPart): SpectrogramPart {
+  /** What the next canvases of a clip show of its audio while the pointer or a key
+   *  holds its edge: the arrangement has that only at the release. */
+  _heldSpectrogramPart(clipId: ClipId): CanvasRegistration['part'] {
     const { edit } = this._clips;
     const held = this._clipPointer.trimmedTimes(clipId) ?? (edit?.clipId === clipId ? edit : null);
-    return held ? spectrogramPart(part, part.buffer, part.trackId, held) : part;
+    if (!held) return undefined;
+    return spectrogramPart(held, () => {
+      const source = this._clipSources.get(clipId);
+      return source ? sourceRateOf(source) : this.effectiveSampleRate;
+    });
   }
 
   /** Called by <daw-spectrogram> on chunk unmount / element disconnect. */
@@ -931,74 +918,27 @@ export class DawEditorElement
   }
 
   /**
-   * Bring the spectrogram in line with the tracks: what each clip gives it
-   * (its audio, its track and the part of the buffer it plays; `null` for a
-   * clip on a track that does not draw a spectrogram, or without audio) is
-   * compared with the last look by `@dawcore/spectrogram`'s
-   * `clipAudioChanges`. A part that changed in any way (new audio, a move to
-   * another track) is registered again, one that is only another part of the
-   * same audio (a trim, a split) is told as that; a clip that moved off
-   * a spectrogram track, lost its audio or left has its audio released. The
-   * record of a part is the same object while nothing in it changes, so the
-   * identity compare sees only real changes. Called on each change of the
-   * tracks, one of their render mode included, whoever made it (an Undo too).
-   * Out of the page nothing is drawn, and nothing would end the workers: the
-   * connect's draw registers every part.
+   * Bring the spectrogram in line with the tracks: the clips with audio on the tracks
+   * that draw one, each with its track and the part of the buffer it plays. The
+   * orchestrator sees what is new in them. Called on each change of the tracks, one of
+   * their render mode included, whoever made it (an Undo too), and before there is a
+   * canvas, so that the audio is there for the first. Out of the page nothing is drawn,
+   * and nothing would end the workers: the connect's draw gives every clip.
    */
   private _syncSpectrogramAudio(tracks: readonly ClipTrack[]): void {
     if (!this._inPage) return;
-    // First, so that what is registered below is drawn once, as it is to be.
-    this._spectrogramController?.syncTrackSettings();
-    const parts = new Map<string, SpectrogramPart | null>();
+    const clips = new Map<ClipId, ClipRegistration>();
     for (const track of tracks) {
-      const drawn = drawnModeOf(track) === 'spectrogram';
+      if (drawnModeOf(track) !== 'spectrogram') continue;
       for (const clip of track.clips) {
         // The clip's own audio only, as its waveform (clip-peak-sync.ts).
-        const buffer = clip.audioBuffer;
-        parts.set(
-          clip.id,
-          drawn && buffer
-            ? spectrogramPart(this._spectrogramParts.get(clip.id), buffer, track.id, clip)
-            : null
-        );
+        if (clip.audioBuffer) clips.set(clip.id, spectrogramClip(clip, clip.audioBuffer, track.id));
       }
     }
-    const previous = this._spectrogramParts;
-    const { added, replaced, dropped, removed } = clipAudioChanges(previous, parts);
-    this._spectrogramParts = parts;
-    // The controller releases only what it registered, once.
-    for (const clipId of [...dropped, ...removed]) {
-      this._spectrogramController?.unregisterClipAudio(clipId);
-    }
-    for (const clipId of [...added, ...replaced]) {
-      const [before, part] = [previous.get(clipId), parts.get(clipId)!];
-      if (before && isSameAudio(before, part))
-        this._spectrogramController?.setClipPart(clipId, part);
-      else this._registerSpectrogramPart(clipId, part);
-    }
-  }
-  /**
-   * Give the spectrogram controller a clip's part. Eagerly creates the
-   * controller via `_ensureSpectrogramController` so the audio data is queued
-   * for the first render, even if no canvases have been registered yet. The
-   * canvases there are are drawn again from what is registered here, so it is
-   * the part they show.
-   */
-  private _registerSpectrogramPart(clipId: ClipId, part: SpectrogramPart): void {
-    const { buffer, trackId } = part;
-    const { offsetSamples, durationSamples } = this._shownSpectrogramPart(clipId, part);
-    const channelData: Float32Array[] = [];
-    for (let i = 0; i < buffer.numberOfChannels; i++) {
-      channelData.push(buffer.getChannelData(i));
-    }
-    this._ensureSpectrogramController().registerClipAudio({
-      clipId,
-      trackId,
-      channelData,
-      sampleRate: buffer.sampleRate,
-      offsetSamples,
-      durationSamples,
-    });
+    if (clips.size > 0) this._ensureSpectrogramController();
+    // First, so that the clips below are drawn once, as they are to be.
+    this._spectrogramController?.syncTrackSettings();
+    this._spectrogramController?.syncClips(clips);
   }
   /**
    * What the ruler and the grid show: minutes and seconds (`'temporal'`) or bars
@@ -2043,12 +1983,6 @@ export class DawEditorElement
   private _peaksCache = new Map<string, Promise<import('waveform-data').default>>();
   /** What each loaded clip's waveform is drawn from: its audio or its own peaks (#1262). */
   _clipSources = new Map<string, PeaksSource>();
-  /**
-   * What each clip of an audio track gives the spectrogram, as of the last
-   * `_syncSpectrogramAudio` (`null` for a clip on a track that does not draw
-   * a spectrogram, or without audio; MIDI tracks are left out), by clip id.
-   */
-  private _spectrogramParts: ReadonlyMap<string, SpectrogramPart | null> = new Map();
   _clipOffsets = new Map<string, PeakSlice>();
   /** The clips' peaks files: their data, their channels, the previews drawn from them. */
   _peaksFiles = new PeaksFiles(this);
@@ -3763,8 +3697,6 @@ export class DawEditorElement
     // asks for the peaks, also when it has the rate of the one let go.
     this._peaksRate = null;
     this._endSpectrogramController();
-    // Nothing is registered now: the connect's draw registers every part again.
-    this._spectrogramParts = new Map();
     const hadEngine = this._engine !== null;
     try {
       this._disposeEngine();
@@ -4319,7 +4251,6 @@ export class DawEditorElement
         this._clipSources.delete(id);
         this._clipOffsets.delete(id);
         nextPeaks.delete(id);
-        this._spectrogramController?.unregisterClipAudio(id);
       }
       this._peaksData = nextPeaks;
     }
@@ -4841,7 +4772,6 @@ export class DawEditorElement
     nextPeaks.delete(clipId);
     this._peaksData = nextPeaks;
     this._clipOffsets.delete(clipId);
-    this._spectrogramController?.unregisterClipAudio(clipId);
   }
   /**
    * Replace one clip of a track in the arrangement: an undo step. The

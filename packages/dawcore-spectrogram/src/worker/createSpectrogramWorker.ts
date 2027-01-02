@@ -108,7 +108,7 @@ export interface SpectrogramWorkerApi {
   /**
    * The ids whose audio is registered now: registered and not unregistered
    * since. An id is whatever the caller registered the audio under (a clip id,
-   * or a key per AudioBuffer, as the React provider uses). Empty once
+   * or a key per AudioBuffer, as the orchestrator uses). Empty once
    * terminated; a register after that is ignored. A new array on every call.
    * A caller that pre-registers audio asks this instead of keeping its own
    * list, which would outlive a terminated worker (#821).
