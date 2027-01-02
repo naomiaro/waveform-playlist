@@ -216,7 +216,10 @@ export class TrackReorderHandler {
   private _makeEdgeScroll(pointer: EdgeScrollPointer): EdgeScroll | null {
     const area = this._host.shadowRoot?.querySelector('.scroll-area');
     if (!area || this._anchorOffset !== 0) return null;
-    return createEdgeScroll(area, pointer, { shownPart: () => this._shownPart(area) });
+    return createEdgeScroll(area, pointer, {
+      axis: 'y',
+      shownPart: () => this._shownPart(area),
+    });
   }
 
   /**
