@@ -21,6 +21,8 @@ interface Clip {
   chunks: number;
   /** Without one: the first letter of the clip's id. */
   track?: string;
+  /** 1 without it. */
+  channels?: number;
 }
 
 /**
@@ -51,20 +53,23 @@ export function setup(clips: Record<string, Clip>) {
       clipId,
       audio,
       trackId: trackOf(clipId),
-      channelData: [new Float32Array(60_000)],
+      channelData: Array.from(
+        { length: clips[clipId].channels ?? 1 },
+        () => new Float32Array(60_000)
+      ),
       sampleRate: 48000,
       offsetSamples: 0,
       durationSamples: 60_000,
     });
-  const registerCanvas = (clipId: string, chunkIndex: number) =>
+  const registerCanvas = (clipId: string, chunkIndex: number, channelIndex = 0) =>
     orch.registerCanvas({
-      canvasId: `${clipId}-ch0-chunk${chunkIndex}`,
+      canvasId: `${clipId}-ch${channelIndex}-chunk${chunkIndex}`,
       canvas: {} as OffscreenCanvas,
       clipId,
       get trackId() {
         return trackOf(clipId);
       },
-      channelIndex: 0,
+      channelIndex,
       chunkIndex,
       get globalPixelOffset() {
         return clips[clipId].left + chunkIndex * 1000;
@@ -72,9 +77,11 @@ export function setup(clips: Record<string, Clip>) {
       widthPx: 1000,
       heightPx: 50,
     });
-  for (const [clipId, { chunks }] of Object.entries(clips)) {
+  for (const [clipId, { chunks, channels = 1 }] of Object.entries(clips)) {
     registerClip(clipId);
-    for (let i = 0; i < chunks; i++) registerCanvas(clipId, i);
+    for (let channel = 0; channel < channels; channel++) {
+      for (let i = 0; i < chunks; i++) registerCanvas(clipId, i, channel);
+    }
   }
   const events: string[] = [];
   for (const type of ['viewport-ready', 'viewport-error']) {

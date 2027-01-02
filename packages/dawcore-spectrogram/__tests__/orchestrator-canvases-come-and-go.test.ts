@@ -153,6 +153,22 @@ describe('a canvas that goes', () => {
     await settle();
     expect(keptBy(orch)).toEqual(NOTHING);
   });
+
+  it('leaves nothing behind when it was shown and the other channel failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { orch, answer, mockPool } = setup({ a1: { left: 0, chunks: 1, channels: 2 } });
+    mockPool.renderChunks.mockImplementation(async ({ channelIndex }, _generation, onShown) => {
+      if (channelIndex === 1) throw new Error('boom');
+      onShown();
+    });
+    orch.setViewport(showing());
+    await settle();
+    await answer();
+    const ids = ['a1-ch0-chunk0', 'a1-ch1-chunk0'];
+    expect(keptBy(orch)).toEqual({ ...NOTHING, shown: [ids[0]], failed: ids });
+    for (const id of ids) orch.unregisterCanvas(id);
+    expect(keptBy(orch)).toEqual(NOTHING);
+  });
 });
 
 describe('a draw that ends after its pass was stopped', () => {
@@ -193,13 +209,53 @@ describe('a draw that ends after its pass was stopped', () => {
   });
 
   it('by a new look: it is not one of that look', async () => {
-    const { orch, answerAll, draws, end } = await heldDraw();
+    const { orch, answerAll, draws, events, end } = await heldDraw();
     orch.setColorMap('magma');
     end();
     await settle();
+    expect(events).not.toContain('ready a'); // its FFT for the new look is under way
     await answerAll();
+    expect(events.filter((e) => e === 'ready a')).toHaveLength(1);
     expect(draws()).toEqual(['a1:0', 'a1:0', 'b1:0']);
   });
+
+  it.each([
+    [0, 1],
+    [1, 0],
+  ])(
+    'by a look that is taken back, channel %i shown before that and channel %i after: the track is ready once, and not drawn again',
+    async (first, second) => {
+      const { orch, answer, answerAll, events, mockPool } = setup({
+        a1: { left: 0, chunks: 1, channels: 2 },
+      });
+      const end: Array<() => void> = [];
+      mockPool.renderChunks.mockImplementation(
+        ({ channelIndex }, _generation, onShown) =>
+          new Promise<void>((resolve) => {
+            end[channelIndex] = () => {
+              resolve();
+              onShown();
+            };
+          })
+      );
+      orch.setViewport(showing());
+      await settle();
+      await answer();
+      orch.setColorMap('magma');
+      end[first]();
+      await settle();
+      orch.setColorMap('viridis');
+      end[second]();
+      await settle();
+      await answerAll();
+      expect(events).toEqual(['ready a']);
+      expect(mockPool.renderChunks).toHaveBeenCalledTimes(2);
+      const { done, shown, waiting } = keptBy(orch);
+      expect(new Set(shown)).toEqual(new Set(['a1-ch0-chunk0', 'a1-ch1-chunk0']));
+      expect(new Set(done)).toEqual(new Set(shown));
+      expect(waiting).toEqual([]);
+    }
+  );
 });
 
 it('a clip that comes on a track of another look while it is drawn is drawn again with that', async () => {

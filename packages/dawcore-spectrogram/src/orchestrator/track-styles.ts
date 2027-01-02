@@ -66,14 +66,12 @@ export class TrackStyles {
     this.own.set(trackId, { settings, style: this.styleWith(settings) });
   }
 
-  /** After a change of the shared ones. */
+  /** After a change of the shared ones: no track's own style changes without that of the rest. */
   private follow(): boolean {
-    const tracks = [...this.own.keys()];
-    const before = [this.shared, ...tracks.map((id) => this.of(id))];
+    const { key } = this.shared;
     this.shared = this.styleWith({});
     for (const [trackId, { settings }] of [...this.own]) this.keep(trackId, settings);
-    const now = [this.shared, ...tracks.map((id) => this.of(id))];
-    return now.some(({ key }, i) => key !== before[i].key);
+    return this.shared.key !== key;
   }
 
   clear(): void {

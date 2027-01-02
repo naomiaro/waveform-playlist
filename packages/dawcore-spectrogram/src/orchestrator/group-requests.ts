@@ -56,7 +56,7 @@ export function fftRequest(
 
 /**
  * How much work one wait for the worker may be, in the unit of `workOf`: about what 2000
- * frames of 512 points are, or 40 of 32,768.
+ * frames of 512 points are, or 20 of 32,768.
  */
 export const WORK_AT_ONCE = 10_000_000;
 

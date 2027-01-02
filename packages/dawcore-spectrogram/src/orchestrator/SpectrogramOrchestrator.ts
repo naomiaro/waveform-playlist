@@ -725,10 +725,10 @@ export class SpectrogramOrchestrator extends EventTarget {
     );
     // Of a pass stopped meanwhile: what is still to look like this is not drawn again.
     const isLate = this.generation !== generation;
-    this.markDone(
-      isLate ? canvases.filter((c) => !this.isOutdated(c, picture)) : canvases,
-      picture
-    );
+    const wanted = canvases.filter((c) => !this.isOutdated(c, picture));
+    this.markDone(isLate ? wanted : canvases, picture);
+    // One can have been shown while it was to look otherwise for a moment.
+    this.markShown(wanted.filter((c) => !notShown.has(c)));
   }
 
   /** Calls `onDrawn` of the canvases still registered that have not had it called. */
