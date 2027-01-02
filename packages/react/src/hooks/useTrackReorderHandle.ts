@@ -6,6 +6,7 @@ import { getFrameTransform } from '@dnd-kit/dom/utilities';
 import { trackDropIndex } from '@waveform-playlist/core';
 import type { TrackId } from '@waveform-playlist/core';
 import type { TrackReorderData } from '../utils/clipDragData';
+import { scrollUpAndDownOnly } from '../utils/trackDragScroll';
 import { destroyAfterCommit } from '../providerInternals/DestroyAfterCommit';
 import { isDragOver, onDragOver } from '../providerInternals/dragOver';
 import { cancelDragWithoutRender } from '../providerInternals/useClipDragsOfView';
@@ -143,8 +144,10 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     return manager.monitor.addEventListener('dragstart', (event) => {
       if (event.operation.source?.id !== dragId || isDragOver(event)) return;
       destroyAfterCommit(manager);
+      const scrollBothWays = scrollUpAndDownOnly(manager);
       const end = wiring.beginDrag(id, () => manager.actions.stop({ canceled: true }));
       onDragOver(event, (over) => {
+        scrollBothWays();
         const isDropped = over !== null && !over.canceled;
         end(isDropped ? dropIndexOf(id, over.operation.position.current.y, wiring) : null);
       });

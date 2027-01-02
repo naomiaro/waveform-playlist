@@ -19,6 +19,7 @@ import {
 import { ClipIsOptionContext } from '../contexts/ClipIsOptionContext';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
 import { useProviderGatedDragRefs } from '../hooks/useProviderGatedDragRefs';
+import { useDrawnLeft } from '../hooks/useDrawnLeft';
 import { useFocusKeptThroughDrag } from '../hooks/useFocusKeptThroughDrag';
 import { CLIP_NAME_ATTRIBUTE } from '../utils/clipName';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
@@ -320,6 +321,8 @@ export const Clip: FunctionComponent<ClipProps> = ({
     ref: clipRef,
     handleRef,
     isDragSource,
+    isDragging,
+    draggable,
   } = useDraggable({
     id: ids.move,
     data: { clipId, trackId, trackIndex, clipIndex, startSample, durationSamples },
@@ -382,6 +385,10 @@ export const Clip: FunctionComponent<ClipProps> = ({
   // The press that moves a clip focuses its box; the drop leaves it there.
   useFocusKeptThroughDrag(containerRef, isDragSource);
 
+  // The part of the waveform that is drawn follows the clip. `isDragging` is set by the
+  // Feedback plugin: a clip that draws its own move has none, and has its place in `left`.
+  const drawnLeft = useDrawnLeft(left, draggable, isDragging);
+
   // Elevate z-index during drag (below controls z-index: 999, above other clips)
   const style = isDragSource ? { zIndex: 100 } : undefined;
 
@@ -417,7 +424,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
           />
         </ClipIsOptionContext>
       )}
-      <ClipViewportOriginProvider originX={left}>
+      <ClipViewportOriginProvider originX={drawnLeft}>
         <ChannelsWrapper $isPlaceholder={isPlaceholder}>
           {children}
           {/* Fade overlays, at the lengths the players play them (core's

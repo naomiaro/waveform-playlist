@@ -5,6 +5,7 @@ import {
   type DragOperation,
 } from '@dnd-kit/abstract';
 import type { TimelineAxis } from '@waveform-playlist/core';
+import { screenTransform, timelineWay } from '../ui/utils/dragOnTimeline';
 import { pixelsMoved, samplesMoved } from '../utils/axisSamples';
 
 export interface SnapToGridOptions {
@@ -24,7 +25,8 @@ export interface SnapToGridOptions {
 
 /**
  * dnd-kit modifier that quantizes clip drag movement to a grid, by the `snap`
- * function it is given.
+ * function it is given. A scroll during the drag counts: what is snapped is where the
+ * clip is on the timeline.
  *
  * Designed to compose with ClipCollisionModifier — snap first,
  * then collision constrains the snapped position.
@@ -50,7 +52,8 @@ export class SnapToGridModifier extends Modifier<
 
     // A pointer at its press moves nothing: a clip that is off the grid and is
     // only held (a finger's hold starts the drag with no move) stays there.
-    if (transform.x === 0) return { x: 0, y: 0 };
+    const way = timelineWay(operation);
+    if (way === 0) return screenTransform(operation, 0);
 
     const { snap, axis } = this.options;
     // As ClipCollisionModifier: the drag is left alone, and it is said once.
@@ -68,12 +71,12 @@ export class SnapToGridModifier extends Modifier<
     // Snap the absolute position (not just the delta) so clips land exactly
     // on grid lines even if they started off-grid.
     if (startSample !== undefined) {
-      const snapped = snap(startSample + samplesMoved(axis, startSample, transform.x));
-      return { x: pixelsMoved(axis, startSample, snapped - startSample), y: 0 };
+      const snapped = snap(startSample + samplesMoved(axis, startSample, way));
+      return screenTransform(operation, pixelsMoved(axis, startSample, snapped - startSample));
     }
 
     // Fallback: snap delta (no startSample available)
-    return { x: pixelsMoved(axis, 0, snap(samplesMoved(axis, 0, transform.x))), y: 0 };
+    return screenTransform(operation, pixelsMoved(axis, 0, snap(samplesMoved(axis, 0, way))));
   }
 
   static configure = configurator(SnapToGridModifier);
