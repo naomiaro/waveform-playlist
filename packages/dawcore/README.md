@@ -273,7 +273,7 @@ Tempos and time signatures are not among them. The arrangement owns them: set `e
 
 ## Effects
 
-Per-track and master effect chains (the native adapter needs the pre-fader effects hook, in `@dawcore/transport` from 0.0.16; the peer range asks for 0.0.18). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
+Per-track and master effect chains (the native adapter needs the pre-fader effects hook, in `@dawcore/transport` from 0.0.16; the peer range asks for 0.0.20). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
 
 ```javascript
 const track = document.querySelector('daw-track');
@@ -445,7 +445,7 @@ A recorded take has no clip element; its engine clip id is the `clipId` in `daw-
 
 During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, trimmed, default "Recording…"; the clip is saved with the same name, default "Recording"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
 
-A take starts at rest, at the playhead: to record elsewhere, call `editor.seekTo()` first. With no track selected and no `trackId` option it is refused with a `daw-recording-error` whose `trackId` is `null`; with no stream, or one whose microphone has ended, also while the take is starting, with one that says so. While the editor plays, or a play still waits for the audio context, `startRecording()` is refused, with and without `overdub`: playback goes on, nothing is recorded, and the call resolves with a console warning and a `daw-recording-error` (`Cannot start recording: the playlist is playing. …`). `<daw-record-button>` is unavailable (`aria-disabled="true"`) meanwhile, and during a take, when it is drawn as recording and not dimmed. Paused playback is not playing. To hear the other tracks, start the take with `overdub: true`, or call `play()` after `startRecording()`; `play()` before it is refused.
+A take starts at rest, at the playhead: to record elsewhere, call `editor.seekTo()` first. With no track selected and no `trackId` option it is refused with a `daw-recording-error` whose `trackId` is `null`; with no stream, or one whose microphone has ended, also while the take is starting, with one that says so. Start it in a click or a key press: where the browser lets no audio start without one, the take is refused with a `daw-recording-error` whose `error.name` is `NotAllowedError`, and the next press records. While the editor plays, or a play still waits for the audio context, `startRecording()` is refused, with and without `overdub`: playback goes on, nothing is recorded, and the call resolves with a console warning and a `daw-recording-error` (`Cannot start recording: the playlist is playing. …`). `<daw-record-button>` is unavailable (`aria-disabled="true"`) meanwhile, and during a take, when it is drawn as recording and not dimmed. Paused playback is not playing. To hear the other tracks, start the take with `overdub: true`, or call `play()` after `startRecording()`; `play()` before it is refused.
 
 A take cannot be paused. The Play/Pause button is unavailable meanwhile. `pause()`, Space, `stop()`, the Stop button, Escape and `stopRecording()` all end and save the take and stop the playback that runs with it, and the playhead returns to where the take began. So does a play that reaches its end, a page that pauses or stops `editor.engine` itself, and a playback that fails (reported with `daw-error`). The playhead cannot be moved during a take: clicks, drags, `seekTo()`, `setSelection()`, `0` and `play(time)` elsewhere do nothing, and a loop that is on does not wrap until the take is over.
 
@@ -627,7 +627,7 @@ Core orchestrator. Attributes:
 | `scale-mode`            | string  | `'temporal'`     | What the ruler and, with `grid`, the grid show: `'temporal'` (minutes and seconds) or `'beats'` (bars and beats). What is evenly spaced is `timeline-axis`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `timeline-axis`         | string  | `'time'`         | What the timeline spaces evenly. `'time'`: a second is as wide everywhere, and bars are narrower at a faster tempo. `'beats'`: a beat is as wide everywhere; it needs `import '@dawcore/components/beats-axis'` ([Even Time or Even Bars](#even-time-or-even-bars)). Audio tracks without a `timebase` go by it at a tempo change: with even time they stay where they are, with even bars on their beats. Changing it moves nothing. Any other value is `'time'`, with a warning. Property: `timelineAxis`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `snap-to`               | string  | `'off'`          | The snap of clip moves and trims, selections, seek clicks and annotation edges (seconds-based and beat-based), with both rulers: a value of `@waveform-playlist/core`'s `SnapTo`. `'off'` does not snap. `'smart'` snaps to the smallest step the ruler on screen draws at the zoom (no snap where it draws none). Musical values `'bar'`, `'beat'`, `'1/2'` … `'1/128'` and triplets `'1/2T'` … `'1/64T'` snap to the beats grid, through every tempo and time signature of the song (120 and 4/4 when none was set), to the line that is nearest on screen. Time values `'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'` snap to that step, and `'sample'` to the nearest whole sample, whatever the ruler shows. Musical grid lines restart at each bar line, so in odd meters (7/8) and for subdivisions that don't divide the bar (a half note in 3/4) the last line before a bar line is the bar line itself — the same grid the ruler draws and `Transport.quantizeTick` uses. A removed attribute (`null`, `undefined`) is `'off'`; a value that is not a `SnapTo` is kept as given, snaps nothing, and warns once per value: `[dawcore] daw-editor: snap-to "<value>" is not a snap value; snapping is off.` |
-| `eager-resume`          | string  | —                | Resume AudioContext on first gesture; bare attribute targets the editor, or pass `"document"` / a CSS selector. A play asked for before the gesture is not started by it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `eager-resume`          | string  | —                | Resume AudioContext on first gesture (a click, a tap, a key other than Escape); bare attribute targets the editor, or pass `"document"` / a CSS selector. A play asked for before the gesture is not started by it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `time-format`           | string  | `'hh:mm:ss.sss'` | The starting clock format of `<daw-time-display>` / `<daw-time-format>`: `'hh:mm:ss.sss'`, `'hh:mm:ss'`, or `'seconds'`. The live `timeFormat` property never writes it (a pick in `<daw-time-format>` neither), as `input.value` never writes `value`; an invalid value warns and keeps the attribute's text. A later attribute change still sets the format, also after a pick (no dirty flag, unlike `<input>`); removing it goes back to `'hh:mm:ss.sss'`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 An invalid number attribute draws its default or is ignored, with a warning; the attribute keeps the page's text ([Number Attributes](./COMPONENTS.md#number-attributes)).
@@ -644,7 +644,7 @@ Methods:
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(clipId)`, `updateClip(clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Screen readers: `announce(message, options?)` says a message of your own (`{ assertive: true }` interrupts: for failures only); the editor announces its edits, loads, stops, exports and takes itself
 - Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)` (the cursor moves to its start, and a running play goes on over it)
-- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a start with no track selected (`trackId: null`), one with no stream or with one that has ended (core's `microphoneRefusal`), one while the editor plays, a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()` (stops the playback that runs with the take too, and resolves once its clip is on the track). The track of a take cannot be removed until then: `removeTrack()` throws and its remove button is unavailable. Options include `overdub` (start playback with the take) and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
+- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a start with no track selected (`trackId: null`), one with no stream or with one that has ended (core's `microphoneRefusal`), one while the editor plays, one without a click where the browser lets no audio start (`error.name` is `NotAllowedError`), a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()` (stops the playback that runs with the take too, and resolves once its clip is on the track). The track of a take cannot be removed until then: `removeTrack()` throws and its remove button is unavailable. Options include `overdub` (start playback with the take) and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
 - Effects & export: the master-chain effects API (see [Effects](#effects)), `getEffectsState()` / `setEffectsState(entries)`, `openEffectGui()` / `closeEffectGui()`, `exportAudio(options?)`
 
 #### Even time or even bars
@@ -889,7 +889,7 @@ The changes since 0.0.42.
 
 ### Install `@waveform-playlist/core` 15.1
 
-`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, `createEdgeScroll`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
+`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, `askToStart`, `createEdgeScroll`, `drawnScaleX`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
 
 **Find** the version in `package.json`: `"@waveform-playlist/core"`.
 
@@ -897,6 +897,19 @@ The changes since 0.0.42.
 
 ```bash
 npm install @dawcore/components @waveform-playlist/core@^15.1.0
+```
+
+### Install `@dawcore/transport` 0.0.20 or `@waveform-playlist/playout` 15.0.2
+
+`@dawcore/components` now needs `@dawcore/transport` 0.0.20 (its peer range is `>=0.0.20 <0.0.21-0`; it admitted 0.0.18 and 0.0.19), when the page uses `NativePlayoutAdapter`. An adapter pins the core it was built with, and that core asks the browser whether the audio may start: with an older one a play that the browser does not let start waits for ever. A page on the Tone.js adapter (`createToneAdapter()` from `@waveform-playlist/playout`) needs playout 15.0.2 for the same reason.
+
+**Find** the version in `package.json`: `"@dawcore/transport"` or `"@waveform-playlist/playout"`.
+
+**Replace with:** the line of the adapter the page uses:
+
+```bash
+npm install @dawcore/components @dawcore/transport@^0.0.20
+npm install @dawcore/components @waveform-playlist/playout@^15.0.2
 ```
 
 ### A dragged track follows a scroll
@@ -914,6 +927,16 @@ A track that is dragged by the grip in its row into the upper or lower fifth of 
 **Find:** `track-reordering` on a page that scrolls the page or the editor itself during such a drag.
 
 **Replace with:** nothing; remove the page's own scroll, or both apply.
+
+### A clip dragged to the edge scrolls
+
+A clip that is moved into the outer fifth of what is shown scrolls it, faster towards the edge: the timeline at its left and right edge, and the editor or the page at the top and bottom. The clip stays at the pointer and is dropped where it is drawn, also when the timeline is scrolled with the wheel during the move; in 0.0.42 nothing scrolled by itself, and a timeline scrolled during the move took the clip away from the pointer. The scroll starts once the pointer has moved towards that edge. A trim scrolls nothing.
+
+In an editor that is drawn larger or smaller (`zoom`, `transform: scale`) a clip that is moved or trimmed goes as far as the pointer. In 0.0.42 it went too far or not far enough, by the scale.
+
+**Find:** `interactive-clips` on a page that scrolls the timeline or the page itself during such a drag, or that corrects the distance for its own scale; and tests that drop a clip near an edge.
+
+**Replace with:** nothing; remove the page's own scroll and its correction, or both apply. In a test, drop away from the edges.
 
 ### `daw-spectrogram-ready` comes when the part on screen is drawn
 
@@ -1015,7 +1038,7 @@ A play that waited also started by itself once something else let the audio run:
 
 In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, one play is refused that started in 0.0.42: the page resumed the context in a click and suspended it before any audio had run, and plays more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
 
-In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after the first press of Play, and stays so when the sound has stopped; in 0.0.42 it stayed `'none'`. A page that shows the state there sets it itself, at `daw-play`, `daw-pause` and `daw-stop`. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself.
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after a play that had to start the audio (the first press of Play), and stays so when the sound has stopped; in 0.0.42 it stayed `'none'`. A page that shows the state there sets it itself, at `daw-play`, `daw-pause` and `daw-stop`. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself.
 
 **Find:** a `play()` that is not called from a click or a key press, `eager-resume` beside one, and an adapter of your own that resumes its context:
 
@@ -1032,6 +1055,42 @@ editor.addEventListener('daw-error', ({ detail }) => {
 ```
 
 In an adapter of your own, call core's `askToStart(audioContext)` right before `resume()` in its `init()`, with nothing awaited before it.
+
+### `startRecording()` reports a take the browser refuses
+
+A take without a click or a key press (`editor.startRecording()` from a timer or a MIDI pedal) waited for the audio context where the browser lets no audio start, with no event: `isRecording` was `true`, nothing was recorded, and the record button did nothing until Stop was pressed. In our runs, with fake devices, that was a stream of the page's own, in Chromium, Firefox and WebKit: an open microphone lets audio start without a click. Now the take ends at once: `daw-recording-error` with an `error` whose `name` is `NotAllowedError`, a screen reader hears "Recording failed: …", and the next press records.
+
+A take that waited also started by itself once something else let the audio run: `eager-resume`, or a play. It is over now. A page that relied on the first click to start it calls `editor.startRecording()` in that click.
+
+In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, one take of a stream of the page's own is refused that started in 0.0.42: the page resumed the context in a click and suspended it before any audio had run, and starts the take more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
+
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after a take that had to start the audio, the first one of a page for example, and stays so when it has ended; in 0.0.42 it stayed `'none'`. A page that shows the state there sets it itself.
+
+**Find:** a `startRecording()` that is not called from a click or a key press, and `eager-resume` beside one:
+
+```bash
+grep -rnE --exclude-dir=node_modules "startRecording\(|eager-resume" .
+```
+
+**Replace with:** for a take without a click, tell the user that a press of Record is needed:
+
+```js
+editor.addEventListener('daw-recording-error', ({ detail }) => {
+  if (detail.error.name === 'NotAllowedError') showPressRecordHint();
+});
+```
+
+### `eager-resume` works with a finger
+
+`<daw-editor eager-resume>` (and `AudioResumeController`) listened once to `pointerdown`. With a finger Chromium and Firefox let no audio start by that event, so the first tap did nothing and the audio stayed off until a play was pressed. It now takes the events that count as a user's gesture: a mouse button or a key that goes down, and a finger or a pen that is lifted. Escape does not count. It listens until the audio runs or the element leaves the page.
+
+**Find:** a listener of your own that resumes the context at a tap, beside `eager-resume`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "eager-resume|AudioResumeController|touchend" .
+```
+
+**Replace with:** nothing. A listener added only for that can go.
 
 ### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
 

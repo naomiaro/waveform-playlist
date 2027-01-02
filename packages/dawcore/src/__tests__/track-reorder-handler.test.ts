@@ -705,6 +705,33 @@ describe('TrackReorderHandler: the preview is the layout the drop gives (#615)',
         frame();
         expect(scrolled).toBe(0);
       });
+
+      it('does not scroll sideways when the grip moves left or right', () => {
+        const { send } = grabInArea(0);
+        let scrollLeft = 300;
+        scrollArea!.style.overflowX = 'auto';
+        Object.defineProperty(scrollArea!, 'clientWidth', { value: 500, configurable: true });
+        Object.defineProperty(scrollArea!, 'scrollWidth', { value: 2000, configurable: true });
+        Object.defineProperty(scrollArea!, 'scrollLeft', {
+          get: () => scrollLeft,
+          set: (left: number) => {
+            scrollLeft = left;
+          },
+          configurable: true,
+        });
+        // To the left over the names, which are in the left zone, and to the right edge.
+        for (const clientX of [60, 5, 595, 600]) {
+          send('pointermove', 20, clientX);
+          frame();
+        }
+        expect(scrollLeft).toBe(300);
+        // The drag scrolls down all the same.
+        expect(scrolled).toBe(0);
+        send('pointermove', AREA - 50, 5);
+        frame();
+        expect(scrolled).toBe(EDGE_SCROLL_STEP);
+        expect(scrollLeft).toBe(300);
+      });
     });
 
     it('a scroll after the last frame counts at the release', () => {

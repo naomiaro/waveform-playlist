@@ -1475,7 +1475,7 @@ function useIntegratedRecording(
 
 The hook keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends. The take is placed at the playlist's cursor. At the end it is added to the track it was started on with one `arrangement.updateTrack()`, so a take, together with the clips it trims, removes or splits (punch-in), is one undo step.
 
-`startRecording()` resolves `false`, records nothing and sets `error` when no track is selected, before the playlist's first ready (`arrangement.canPlay`, `useIsPlaying().canPlay`), while the playlist plays (start the take, then `play()`), when the arrangement holds no track of the selected id, for a MIDI track, and for a track that holds a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio); then, when no microphone is open (`No microphone stream available`) or the open one has ended. Each of the others starts with `Cannot start recording: ` and one about a track names it, for example `Cannot start recording: the selected track "t1" is not in the arrangement. Add it with arrangement.addTrack() first.` The track of a take cannot be removed until the take is saved. A take whose track an Undo, a Redo or an aborted transaction took away, and which is not back when the take ends, sets `error` (`The recording on "Vocals" could not be saved: the track is gone.`) and `lostTake`, which holds its audio; so does a take the arrangement refuses (`… the track does not take it.`, with the arrangement's error as `cause`).
+`startRecording()` resolves `false`, records nothing and sets `error` when no track is selected, before the playlist's first ready (`arrangement.canPlay`, `useIsPlaying().canPlay`), while the playlist plays (start the take, then `play()`), when the arrangement holds no track of the selected id, for a MIDI track, and for a track that holds a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio); then, when no microphone is open (`No microphone stream available`) or the open one has ended, and last, when the browser lets no audio start without a click (`error.name` is `NotAllowedError`, with `stream` open; a denied microphone has the same name and leaves `stream` at `null`). Each of the others starts with `Cannot start recording: ` and one about a track names it, for example `Cannot start recording: the selected track "t1" is not in the arrangement. Add it with arrangement.addTrack() first.` The track of a take cannot be removed until the take is saved. A take whose track an Undo, a Redo or an aborted transaction took away, and which is not back when the take ends, sets `error` (`The recording on "Vocals" could not be saved: the track is gone.`) and `lostTake`, which holds its audio; so does a take the arrangement refuses (`… the track does not take it.`, with the arrangement's error as `cause`).
 
 #### Options
 
@@ -1536,6 +1536,8 @@ interface UseIntegratedRecordingReturn {
    *  A take that ends by itself (microphone unplugged, component hidden or
    *  unmounted mid-take) is added the same way. */
   stopRecording: () => Promise<void>;
+  /** Both open a microphone, and need no click. They return once it is open, or with
+   *  the reason in `error`. */
   requestMicAccess: () => Promise<void>;
   changeDevice: (deviceId: string) => Promise<void>;
 
@@ -2229,7 +2231,8 @@ function useRecording(
    *  duration is the recorded buffer's length. */
   progress: RecordingProgressSource;
   audioBuffer: AudioBuffer | null;
-  /** Resolves true when the capture pipeline actually started. */
+  /** Resolves true when the capture pipeline actually started. Where the browser lets
+   *  no audio start without a click: false, with a NotAllowedError in `error`. */
   startRecording: () => Promise<boolean>;
   stopRecording: () => Promise<AudioBuffer | null>;
   error: Error | null;

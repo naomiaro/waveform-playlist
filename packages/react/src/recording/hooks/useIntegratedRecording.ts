@@ -17,6 +17,7 @@ import {
   recordedClipName,
   latencySamples,
   microphoneRefusal,
+  needsResume,
   withTake,
   createClipId,
 } from '@waveform-playlist/core';
@@ -172,7 +173,9 @@ export interface UseIntegratedRecordingReturn {
    *  the selected id, for a MIDI track, and for a track that holds a clip whose
    *  audio is not loaded (still loading, failed to load, or a clip that cannot
    *  be made from it); then, when no microphone is open or the open one has
-   *  ended.
+   *  ended; and last, where the browser lets no audio start without a click
+   *  (`error.name` is `NotAllowedError`, with `stream` open): that take is over,
+   *  and the next start asks again.
    *  `options.clipName` names the take (`StartRecordingOptions`). */
   startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
   /** Stop the take and add it to the track it was started on, with one
@@ -190,7 +193,11 @@ export interface UseIntegratedRecordingReturn {
    *  microphone is unplugged (`error` then says so), and when the component
    *  using the hook unmounts or is hidden mid-take. */
   stopRecording: () => Promise<void>;
+  /** Open the default microphone; no click is needed. `error` says why when it
+   *  could not be opened. */
   requestMicAccess: () => Promise<void>;
+  /** Open this microphone in place of the one that is open, as
+   *  `requestMicAccess()` does. */
   changeDevice: (deviceId: string) => Promise<void>;
 }
 
@@ -208,9 +215,6 @@ export function useIntegratedRecording(
 ): UseIntegratedRecordingReturn {
   const { audioConstraints, ...recordingOptions } = options;
 
-  // True once this hook has resumed the audio context. Nothing draws it, so
-  // it is a ref: as state it gave startRecording a new identity.
-  const audioResumedRef = useRef(false);
   const [hookError, setHookError] = useState<HookError | null>(null);
   const [lostTake, setLostTake] = useState<LostTake | null>(null);
 
@@ -414,11 +418,11 @@ export function useIntegratedRecording(
         }
         setHookError(null);
         setLostTake(null);
-        // Resume audio context if needed
-        if (!audioResumedRef.current) {
-          await resumeGlobalAudioContext();
-          audioResumedRef.current = true;
-        }
+        // Here as well as in useRecording: `error` puts this hook's own first, and
+        // one of the meter would hide a refusal that came from there. No await for
+        // one that runs: useRecording checks the microphone in the task of the press,
+        // and says of one stopped after it that it changed during the start.
+        if (needsResume(getGlobalContext())) await resumeGlobalAudioContext();
         if (isStale()) return false;
 
         setRecordingTrackId(trackId);
@@ -569,20 +573,16 @@ export function useIntegratedRecording(
       setHookError(refusedInTake('Cannot request microphone access while recording. Stop first.'));
       return;
     }
-    try {
-      setHookError(null);
-      // This opens the default device (or the one audioConstraints names),
-      // whatever was chosen before; selectedDevice then names it. A specific
-      // microphone is opened with changeDevice(), by exact id (maintainer,
-      // #944). The hook opens a microphone only when the app asks, never by
-      // itself: an unplugged one ends its stream, useMicrophoneAccess clears
-      // it, and the app asks again.
-      await requestAccess(undefined, audioConstraintsRef.current);
-      await resumeGlobalAudioContext();
-      audioResumedRef.current = true;
-    } catch (err) {
-      setHookError({ what: 'microphone', error: toError(err) });
-    }
+    setHookError(null);
+    // This opens the default device (or the one audioConstraints names),
+    // whatever was chosen before; selectedDevice then names it. A specific
+    // microphone is opened with changeDevice(), by exact id (maintainer,
+    // #944). The hook opens a microphone only when the app asks, never by
+    // itself: an unplugged one ends its stream, useMicrophoneAccess clears
+    // it, and the app asks again.
+    // The audio context is not waited for: the meter resumes it for each stream
+    // this opens (useMicrophoneLevel), and the start of a take asks again.
+    await requestAccess(undefined, audioConstraintsRef.current);
   }, [requestAccess, isCapturing]);
 
   // Change device
@@ -593,15 +593,9 @@ export function useIntegratedRecording(
         setHookError(refusedInTake('Cannot switch microphone while recording. Stop first.'));
         return;
       }
-      try {
-        setHookError(null);
-        resetPeak();
-        await requestAccess(deviceId, audioConstraintsRef.current);
-        await resumeGlobalAudioContext();
-        audioResumedRef.current = true;
-      } catch (err) {
-        setHookError({ what: 'microphone', error: toError(err) });
-      }
+      setHookError(null);
+      resetPeak();
+      await requestAccess(deviceId, audioConstraintsRef.current);
     },
     [requestAccess, resetPeak, isCapturing]
   );
@@ -616,7 +610,7 @@ export function useIntegratedRecording(
     heardRef.current = { hookError, micError, recError };
     if (hookError?.what && hookError !== heard.hookError) {
       const { what, error, take } = hookError;
-      announceFailure(arrangement, what === 'recording' ? { what, error, take } : { what, error });
+      announceFailure(arrangement, { what, error, take });
     }
     if (micError && micError !== heard.micError) {
       announceFailure(arrangement, { what: 'microphone', error: micError });
@@ -658,7 +652,7 @@ export function useIntegratedRecording(
 
 /** An error of the hook's own, and what a screen reader is told that it is about: with `null` nothing, or it was told already. */
 interface HookError {
-  readonly what: 'recording' | 'microphone' | null;
+  readonly what: 'recording' | null;
   readonly error: Error;
   /** The take it is about, when there was one. */
   readonly take?: RecordingTake;

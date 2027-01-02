@@ -1,6 +1,6 @@
 {
   "name": "@dawcore/react",
-  "version": "2.0.0-next.12",
+  "version": "2.0.0-next.14",
   "description": "React providers, components and hooks for multitrack audio editing with waveform-playlist: waveform views, annotations, recording and spectrograms",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -105,8 +105,8 @@
     "@dnd-kit/abstract": "^0.5.0",
     "@dnd-kit/dom": "^0.5.0",
     "@dnd-kit/react": "^0.5.0",
-    "@waveform-playlist/media-element-playout": ">=15.0.1 <16.0.0-0 || >=15.0.2-0 <16.0.0-0 || >=15.1.0-0 <16.0.0-0 || >=16.0.0-0 <17.0.0-0",
-    "@waveform-playlist/playout": ">=15.0.1 <16.0.0-0 || >=15.0.2-0 <16.0.0-0 || >=15.1.0-0 <16.0.0-0 || >=16.0.0-0 <17.0.0-0",
+    "@waveform-playlist/media-element-playout": ">=15.0.2-next.9 <16.0.0-0 || >=15.1.0-0 <16.0.0-0 || >=16.0.0-0 <17.0.0-0",
+    "@waveform-playlist/playout": ">=15.0.2-next.10 <16.0.0-0 || >=15.1.0-0 <16.0.0-0 || >=16.0.0-0 <17.0.0-0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "styled-components": "^6.0.0",

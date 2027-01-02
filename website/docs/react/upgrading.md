@@ -152,7 +152,7 @@ grep -rnE "<WebAudioProvider|audioBuffer" src
 | `onPlayRefused`, the player's `on('playrejected')`    | not sent | the browser's `NotAllowedError` |
 | The first press of `PlayPauseButton`                  | pauses   | plays                           |
 
-It asks with the sound on, so a muted player needs a click too, unless its context may start without one (it has run before, or, in WebKit, the page has the microphone open). In WebKit that still refuses one muted play that started in v20.0: without a click, more than about 5 seconds after its context was resumed in one and suspended before any audio had run. Let the context run for a moment first.
+It asks with the sound on, so a muted player needs a click too, unless its context may start without one (it has run before, or the page has the microphone open). In WebKit that still refuses one muted play that started in v20.0: without a click, more than about 5 seconds after its context was resumed in one and suspended before any audio had run. Let the context run for a moment first.
 
 **Find:** listeners on the audio element itself, where the player has an `audioContext` (`getTrack(id).element`, or an `HTMLAudioElement` you gave `@waveform-playlist/media-element-playout`), also set as properties (`onplay`), and tests that count its `play()` calls. With no recent click the element itself is asked: it gets two `volumechange` events when it is muted, two when it is at volume 0 and four when it is both, and in WebKit, when a click has played it before, a `play` and a `pause`, often with a `playing` or `waiting` between them, before the real `play`. The player's own `on('play')` and `on('pause')` do not send those. A test that replaces `HTMLMediaElement.prototype.play` also sees the `play()` of the new element, and a test's stand-in for an audio element needs an `ownerDocument` whose `createElementNS('http://www.w3.org/1999/xhtml', 'audio')` gives another.
 
@@ -170,7 +170,7 @@ const { isPlaying } = useIsPlaying();
 
 **Packages:** `@waveform-playlist/playout`, `@dawcore/transport`, `@waveform-playlist/core`.
 
-`WebAudioProvider` started without a click or a key press (`play()` from an effect or a timer) waited for the audio context, which the browser leaves pending then: the button said Pause, nothing was heard, `onPlayRefused` was not called, and the first press of the button only ended the wait. Both adapters now ask the browser first. Needs `@waveform-playlist/playout` or `@dawcore/transport` from the same release: `@dawcore/react` also accepts an older one, which does not ask.
+`WebAudioProvider` started without a click or a key press (`play()` from an effect or a timer) waited for the audio context, which the browser leaves pending then: the button said Pause, nothing was heard, `onPlayRefused` was not called, and the first press of the button only ended the wait. Both adapters now ask the browser first. Needs `@waveform-playlist/playout` or `@dawcore/transport` from the same release: nothing stops an install with an older `@dawcore/transport`, which does not ask.
 
 | `play()` with no user gesture and an audio context that has not run | In v20.0                                         | Now                              |
 | ------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------- |
@@ -181,7 +181,7 @@ const { isPlaying } = useIsPlaying();
 
 In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, this refuses one play that started in v20.0: your app resumed the context in a click and suspended it before any audio had run, and starts a play more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
 
-In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after the first press of Play, and stays so when the sound has stopped; in v20.0 it stayed `'none'`. An app that shows the state there sets it itself, from `useIsPlaying()`. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself: set it once the play runs.
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after a play that had to start the audio (the first press of Play), and stays so when the sound has stopped; in v20.0 it stayed `'none'`. An app that shows the state there sets it itself, from `useIsPlaying()`. WebKit puts its own value there some milliseconds after the press and replaces one set in the press itself: set it once the play runs.
 
 **Find:** a `play()` that is not called from a click or a key press, and adapters of your own (`createAdapter`) that resume their context:
 
@@ -215,6 +215,75 @@ async init() {
 ```
 
 Tests that run one of the two adapters on a stand-in for a suspended `AudioContext`, in a DOM whose `HTMLMediaElement.prototype.play` they replace, have the play refused when the element's `paused` stays `true`: give the stand-in `state: 'running'`, or a `currentTime` above 0.
+
+## A take the browser refuses is over at once
+
+**Packages:** `@dawcore/react` (`/recording`), `@waveform-playlist/playout`.
+
+`startRecording()` without a click or a key press (from an effect, a timer or a MIDI pedal) waited for the audio context where the browser lets no audio start, with nothing said: a later press of Record did nothing until Stop was pressed, and with `useRecording` alone nothing helped. In our runs, with fake devices, that was a stream of the app's own, in Chromium, Firefox and WebKit: an open microphone lets audio start without a click. Now the take is refused.
+
+| `startRecording()` where no audio may start                       | In v20.0                                | Now                                                 |
+| ----------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------- |
+| The promise of `startRecording()`                                 | pending                                 | `false` at once                                     |
+| `error` of `useIntegratedRecording` and `useRecording`            | `null`                                  | an error named `NotAllowedError`                    |
+| A screen reader                                                   | hears nothing                           | "Recording failed: The browser does not let audio…" |
+| The track of the take                                             | cannot be removed (`arrangement.takes`) | is free                                             |
+| The next press of Record                                          | does nothing                            | records                                             |
+| Something else in the page lets the audio start (a play, a click) | the take that waited starts             | nothing starts: the take is over                    |
+| `requestMicAccess()` and `changeDevice()`, microphone denied      | never return, with `error` set          | return, with `error` set                            |
+
+The level meter still waits, and moves once the audio runs.
+
+In v20.0 the audio context ran once `await requestMicAccess()` or `await changeDevice()` had opened the microphone. They no longer wait for it, so it may still be starting then. Where your app needs it running, add `await resumeGlobalAudioContext()` from `@waveform-playlist/playout` after them.
+
+**Find:** a take that is not started in a click or a key press:
+
+```bash
+grep -rnE "startRecording\(" src
+```
+
+**Replace with:** the start of the take in a click or a key press. An app that relied on a later click to start the take that waited calls `startRecording()` in that click. A browser that denies the microphone gives a `NotAllowedError` too; `stream` tells the two apart:
+
+```tsx
+const { error, stream, startRecording } = useIntegratedRecording(arrangement, trackId);
+
+if (error?.name === 'NotAllowedError') {
+  return stream ? (
+    <button onClick={() => startRecording()}>Press to record</button>
+  ) : (
+    <p>Allow the microphone for this page, then try again.</p>
+  );
+}
+```
+
+In WebKit, and in Chromium started with `--autoplay-policy=user-gesture-required`, this refuses one take of a stream of the app's own that started in v20.0: your app resumed the context in a click and suspended it before any audio had run, and starts the take more than about 5 seconds later without a click. Let the context run for a moment before you suspend it, until its `currentTime` is above 0.
+
+In WebKit `navigator.mediaSession.playbackState` reads `'playing'` after a take that had to start the audio, and stays so when it has ended; in v20.0 it stayed `'none'`. An app that shows the state there sets it itself. With a microphone that `useIntegratedRecording` opened it stays as it was: the audio runs before the take.
+
+Needs `@waveform-playlist/playout` and `@waveform-playlist/media-element-playout` 15.0.2, of which an app installs the one it uses: each pins the core that asks the browser. An exact `15.0.1` of either in `package.json` fails the install: raise it.
+
+## `resumeGlobalAudioContext()` rejects where the browser lets no audio start
+
+**Packages:** `@waveform-playlist/playout`.
+
+Without a click its promise stayed pending, as that of the browser's `resume()` does. It now rejects with an error named `NotAllowedError`, and the context is not resumed: call it again in a click.
+
+**Find:** calls of it that no `catch` covers, in code that is not run by a click or a key press:
+
+```bash
+grep -rn "resumeGlobalAudioContext" src
+```
+
+**Replace with:**
+
+```ts
+try {
+  await resumeGlobalAudioContext();
+} catch (error) {
+  if (!(error instanceof Error) || error.name !== 'NotAllowedError') throw error;
+  showPressHint(); // the next press calls it again
+}
+```
 
 ## A track removed during a play is heard about 20 ms longer
 

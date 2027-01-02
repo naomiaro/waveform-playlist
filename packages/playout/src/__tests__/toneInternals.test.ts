@@ -129,7 +129,9 @@ describe('Tone.js ' + version + ' private internals playout relies on', () => {
   // TonePlayoutAdapter's `contextOutputLatency`: Tone's default context wraps
   // the browser's and does not pass its `outputLatency` on, so it is read from
   // the wrapped one. Without the field the latency reads 0 and the playhead
-  // runs ahead of the sound, with no error.
+  // runs ahead of the sound, with no error. Core's `askToStart` reads the field
+  // too: without it Firefox is not asked whether the context may start, and a
+  // start it refuses can wait for ever.
   it('the context Tone wraps the browser’s in keeps it on _nativeAudioContext', () => {
     expect(source('core/context/AudioContext.js')).toMatch(/from "standardized-audio-context"/);
     const entry = createRequire(require.resolve('tone')).resolve('standardized-audio-context');

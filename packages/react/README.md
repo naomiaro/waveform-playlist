@@ -494,7 +494,7 @@ function Recorder({
 
 Stopping adds a new `AudioClip` to the track that was selected when the take STARTED (`recordingTrackId`), at the cursor: the take lands exactly there and REPLACES any existing clip content it overlaps — partial overlaps are trimmed, fully-covered clips removed, and a clip spanning the take is split in two. The take and that carve are one `arrangement.updateTrack()`: one undo step. The clip is named by `startRecording({ clipName })`, trimmed, else `Recording`; the live preview's header reads the same name when `recordingState.clipName` is given (`recordingClipName`), else `Recording…`. To translate the default words, pass the translated name with each take.
 
-`startRecording()` resolves `false`, records nothing and sets `error` (a message that starts with `Cannot start recording: ` and names the track) when no track is selected, before the playlist's first ready (`arrangement.canPlay`), while the playlist plays, when the arrangement holds no track of the selected id, for a MIDI track, and for a track holding a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio).
+`startRecording()` resolves `false`, records nothing and sets `error` (a message that starts with `Cannot start recording: ` and names the track) when no track is selected, before the playlist's first ready (`arrangement.canPlay`), while the playlist plays, when the arrangement holds no track of the selected id, for a MIDI track, and for a track holding a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio). Start it in a click or a key press: where the browser lets no audio start without one it resolves `false` with an `error` named `NotAllowedError`, and the next press records. A denied microphone has the same name; `stream` is `null` then, and open for the refused take.
 
 ### API Reference
 
@@ -533,7 +533,7 @@ The core AudioWorklet-based recording hook.
 - `isRecording: boolean`
 - `progress: RecordingProgressSource` — a source of `{ duration: number; peaks: (Int8Array | Int16Array)[] }` (seconds elapsed; one peaks entry per channel, growing live). Published once per animation frame while recording; the hook does not re-render for it. After a stop, `duration` is the recorded buffer's length
 - `audioBuffer: AudioBuffer | null` — set after `stopRecording()` resolves, and when a take ends by itself (microphone unplugged, component hidden mid-take)
-- `startRecording: () => Promise<boolean>` — resolves `true` when the capture pipeline actually started (`false`: no stream, already recording, worklet failure); check it before starting synchronized playback
+- `startRecording: () => Promise<boolean>` — resolves `true` when the capture pipeline actually started (`false`: no stream, already recording, worklet failure, or no click where the browser lets no audio start without one: `error.name` is `NotAllowedError`); check it before starting synchronized playback
 - `stopRecording: () => Promise<AudioBuffer | null>` — awaits the worklet's final flush before resolving, so the last samples are never dropped
 - `error: Error | null`
 
