@@ -1011,7 +1011,7 @@ grep -rnE --exclude-dir=node_modules "masterVolume|setMasterVolume|setTrackVolum
 
 What sounds of it plays on to one time about 20 ms ahead, so that a track that takes its place follows without a gap. In 0.0.42 it stopped at once. A track that has effects, or had some, still does, and so does every track at a pause, a stop and a seek.
 
-With the Tone.js adapter the same holds for every track when the whole list is replaced during a play (`arrangement.setTracks()`): each plays on until the new one takes over. A track with effects of its own is silent until then, and all the time when such calls follow each other at every frame: use `arrangement.updateTrack()` for those. They were all silent for a few milliseconds, and could be apart after it.
+With the Tone.js adapter the same holds for every track when the whole list is replaced during a play (`arrangement.setTracks()`): each plays on until the new one takes over. A track with effects of its own is silent until then, and all the time when such calls follow each other at every frame: use `arrangement.updateTrack()` for those. Before, all tracks were silent for a few milliseconds, and could be apart after it.
 
 The effects of a removed track are disposed after the track has left the adapter, and the editor does not call `disconnectTrackEffects` for it any more. An adapter of your own drops the chain with the track.
 
