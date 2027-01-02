@@ -146,4 +146,20 @@ describe('SpectrogramProvider and the channels of a clip', () => {
 
     expect(workers.ffts.map((call) => call.mono)).toEqual([mono]);
   });
+
+  it('a canvas that stays is drawn again when the view becomes mono, and back', async () => {
+    const view = await mount(makeTrack({ audioBuffer: stereo }));
+    await register(registration());
+    for (const mono of [true, false]) {
+      workers.clear();
+      fake.view = { mono, sampleRate: 48000 };
+      view.rerender(
+        <SpectrogramProvider>
+          <div />
+        </SpectrogramProvider>
+      );
+      await act(async () => {});
+      expect(workers.ffts.map((call) => call.mono)).toEqual([mono]);
+    }
+  });
 });
