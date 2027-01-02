@@ -166,11 +166,11 @@ grep -rnE "addEventListener\(['\"](play|playing|pause|volumechange)['\"]|\.on(pl
 const { isPlaying } = useIsPlaying();
 ```
 
-## A track removed during a play is heard about 20 ms longer
+## A track removed during a play is heard 20 to 35 ms longer
 
 **Packages:** `@waveform-playlist/playout`.
 
-With `useToneAdapter`, what sounds of a removed track plays on to one time about 20 ms ahead, so that a track that takes its place follows without a gap. In v20.0 it stopped at once. A track for which `trackEffects` gives a function still does, and so does every track at a pause, a stop and a seek.
+With `useToneAdapter`, what sounds of a removed track plays on to one time a little ahead (20 ms and the audio context's `baseLatency`, or 35 ms where it reports none, as in Firefox), so that a track that takes its place follows without a gap. In v20.0 it stopped at once. A track for which `trackEffects` gives a function still does, and so does every track at a pause, a stop and a seek.
 
 An audio track that loses its last clip keeps its effects: `trackEffects` is not called again when it gets a clip.
 
@@ -206,7 +206,7 @@ grep -rnwE "setTracks|addTrack|removeTrack|trackEffects" src
 
 The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The beats are announced (`countIn`) when they were.
 
-A change of every track during playback (an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, about 20 ms later; what sounds of a track with effects is silent until then. Nor does a loop or an end that is changed shortly before the loop goes back.
+A change of every track during playback (an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, 20 to 35 ms later; what sounds of a track with effects is silent until then. Nor does a loop or an end that is changed shortly before the loop goes back.
 
 **Find:** an app that plays with a `NativePlayoutAdapter`, and its tests that expect the playback time to have moved by exactly the time since the call:
 

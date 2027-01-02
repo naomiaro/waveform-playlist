@@ -417,7 +417,7 @@ describe('Transport: an edit of a track that plays', () => {
       hold(0.5);
       transport.addTrack(added(clip(3.6, 1)));
       expect(played).toHaveLength(1);
-      expect(played[0].start).toBeCloseTo(0.72, 4);
+      expect(played[0].start).toBeCloseTo(0.735, 4);
       stall(0.025);
       expect(played).toHaveLength(1);
     });

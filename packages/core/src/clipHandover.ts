@@ -44,6 +44,9 @@ export function isSameClipSound(a: ClipSound, b: ClipSound): boolean {
 
 /** Longer than an edit takes to start its sources, and too short to be noticed. */
 const HANDOVER_SECONDS = 0.02;
+/** The buffer of a context that does not tell its own (Firefox reports 0), as
+ *  the native transport counts it for a play (`startLead`). */
+const UNTOLD_BUFFER_SECONDS = 0.015;
 
 /** The last handover of each context. */
 const planned = new WeakMap<object, number>();
@@ -56,9 +59,10 @@ const planned = new WeakMap<object, number>();
  * arrives, and the source is as much late until it ends (#841).
  *
  * On a whole sample, and further ahead on a context with large buffers
- * (`baseLatency`), which renders many blocks at once. Edits that follow each
- * other closely get one time, so pass the audio context itself: a clip that is
- * moved to another track is an edit of each.
+ * (`baseLatency`), which renders many blocks at once: 20 ms and that, or 35 ms
+ * where the context reports none (Firefox). Edits that follow each other closely
+ * get one time, so pass the audio context itself: a clip that is moved to
+ * another track is an edit of each.
  */
 export function clipHandoverTime(context: {
   readonly currentTime: number;
@@ -66,7 +70,7 @@ export function clipHandoverTime(context: {
   readonly baseLatency?: number;
 }): number {
   const { currentTime, sampleRate, baseLatency } = context;
-  const buffered = baseLatency || 0;
+  const buffered = baseLatency || UNTOLD_BUFFER_SECONDS;
   const next = Math.ceil((currentTime + HANDOVER_SECONDS + buffered) * sampleRate) / sampleRate;
   const last = planned.get(context);
   // Not one that is about to be heard, nor one from before the clock went back.

@@ -993,9 +993,9 @@ grep -rnE "regenerate-peaks|regeneratePeaks" src
 
 **Replace with:** set `editor.adapter` before the clips, and in the same step as a move. For an editor that gets no adapter, leave the pre-computed peaks out of its clips to have them drawn from the audio.
 
-### A track removed during a play is heard about 20 ms longer
+### A track removed during a play is heard 20 to 35 ms longer
 
-What sounds of it plays on to one time about 20 ms ahead, so that a track that takes its place follows without a gap. In 0.0.42 it stopped at once. A track that has effects, or had some, still does, and so does every track at a pause, a stop and a seek.
+What sounds of it plays on to one time a little ahead (20 ms and the audio context's `baseLatency`, or 35 ms where it reports none, as in Firefox), so that a track that takes its place follows without a gap. In 0.0.42 it stopped at once. A track that has effects, or had some, still does, and so does every track at a pause, a stop and a seek.
 
 The effects of a removed track are disposed after the track has left the adapter, and the editor does not call `disconnectTrackEffects` for it any more. An adapter of your own drops the chain with the track.
 
@@ -1025,7 +1025,7 @@ grep -rnwE --exclude-dir=node_modules "setTracks|addTrack|removeTrack" .
 
 The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The transport's `countIn` events come when they did.
 
-A change of every track during playback (an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, about 20 ms later; what sounds of a track with effects is silent until then. Nor does a loop or an end that is changed shortly before the loop goes back.
+A change of every track during playback (an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, 20 to 35 ms later; what sounds of a track with effects is silent until then. Nor does a loop or an end that is changed shortly before the loop goes back.
 
 **Find:** tests that expect the position to have moved by exactly the time since the call, and code that starts a sound of its own together with `play()`:
 

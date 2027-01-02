@@ -12,12 +12,12 @@ import { RATE, setUp, trackWithClip, type Played } from './helpers/playing';
 
 const LONG = 100000;
 const buffer = { duration: LONG, length: LONG * RATE, sampleRate: RATE, numberOfChannels: 1 };
-const HANDOVER = 0.022;
+const HANDOVER = 0.037;
 /** From a play to its first sound, which begins on the tick nearest to the position. */
 const LEAD = startLead({});
 /** Closer than this to an edge, a rounding decides which side sounds. */
 const EDGE = 0.002;
-const SEEDS = 150;
+const SEEDS = 250;
 
 function randomFrom(seed: number): () => number {
   let state = seed;

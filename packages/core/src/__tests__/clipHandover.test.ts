@@ -45,9 +45,9 @@ describe('isSameClipSound', () => {
 describe('clipHandoverTime', () => {
   it.each([44100, 48000])('is a little ahead, on a whole sample at %i Hz', (sampleRate) => {
     for (const currentTime of [0, 1.2345, 987.654]) {
-      const time = clipHandoverTime({ currentTime, sampleRate });
-      expect(time - currentTime).toBeGreaterThanOrEqual(0.02 - 1e-9);
-      expect(time - currentTime).toBeLessThan(0.021);
+      const time = clipHandoverTime({ currentTime, sampleRate, baseLatency: 0.005 });
+      expect(time - currentTime).toBeGreaterThanOrEqual(0.025 - 1e-9);
+      expect(time - currentTime).toBeLessThan(0.026);
       expect(time * sampleRate).toBeCloseTo(Math.round(time * sampleRate), 5);
     }
   });
@@ -56,7 +56,17 @@ describe('clipHandoverTime', () => {
     const at = (baseLatency?: number) =>
       clipHandoverTime({ currentTime: 0, sampleRate: 48000, baseLatency });
     expect(at(0.1)).toBeCloseTo(0.12, 4);
-    expect(at(NaN)).toBe(at());
+  });
+
+  it.each([0, NaN, undefined])('counts 15 ms for a context that reports %s', (baseLatency) => {
+    const context = { currentTime: 10, sampleRate: 48000, baseLatency };
+    const first = clipHandoverTime(context);
+    expect(first).toBeCloseTo(10.035, 4);
+    // An edit that follows needs as much of it still ahead.
+    context.currentTime += 0.0099;
+    expect(clipHandoverTime(context)).toBe(first);
+    context.currentTime += 0.0002;
+    expect(clipHandoverTime(context)).toBeCloseTo(10.0451, 4);
   });
 
   it('is one time for the edits that follow each other closely on one context', () => {
