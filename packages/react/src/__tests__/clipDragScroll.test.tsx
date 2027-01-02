@@ -33,6 +33,7 @@ import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
 import type { TrimPreviewHandle } from '../providerInternals/useTrimPreview';
 import { useClipViewportOrigin } from '../ui/contexts/ClipViewportOrigin';
 import { Clip } from '../ui/components/Clip';
+import { isDrawnToSize, onTimelineScale } from '../ui/utils/dragOnTimeline';
 import { testArrangement, TestProvider } from './helpers/arrangementProvider';
 import { clip, makeFakeAdapter, track } from './helpers/engineHarness';
 import { evenTime } from './helpers/evenTime';
@@ -50,10 +51,24 @@ let subscribe: TrimPreviewHandle['source']['subscribe'];
 
 /** How far the timeline has been scrolled: where every box of the page is. */
 const scroll = { left: 0, top: 0 };
-const boxOf = () => {
-  const [left, top] = [1000 - scroll.left, 500 - scroll.top];
-  return { x: left, y: top, left, top, right: left, bottom: top, width: 0, height: 0 } as DOMRect;
-};
+/** How large the page draws the editor. */
+let pageScale = 1;
+/** A clip and what is in it are a pixel wide, too little to tell a scale from; all else has room. */
+const widthOf = (element: Element) => (element.closest('[data-clip-container]') ? 1 : 1000);
+function boxOf(this: Element) {
+  const [left, top] = [1000 - scroll.left * pageScale, 500 - scroll.top * pageScale];
+  const width = widthOf(this) * pageScale;
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    right: left + width,
+    bottom: top,
+    width,
+    height: 0,
+  } as DOMRect;
+}
 
 const InProvider: React.FC = () => {
   manager = useDragDropManager()!;
@@ -189,7 +204,13 @@ const transform = () => ({ ...manager.dragOperation.transform });
 beforeEach(() => {
   isReady = false;
   Object.assign(scroll, { left: 0, top: 0 });
+  pageScale = 1;
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(boxOf);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return widthOf(this);
+  });
   // What dnd-kit's drag asks for and jsdom lacks.
   document.body.setPointerCapture ??= () => {};
   window.matchMedia ??= (() => ({
@@ -441,6 +462,120 @@ describe('a trim', () => {
     const [trimmed] = arrangement.getTracks()[0].clips;
     expect(trimmed).toMatchObject({ start: 1, duration: 1.5 });
   });
+});
+
+/** The box of the dragged clip on the timeline, in seconds; where dnd-kit has lifted it, null. */
+const drawnStart = () => {
+  const box = document.querySelector<HTMLElement>('[data-clip-option="c"]')!;
+  return box.hasAttribute('data-dnd-dragging') ? null : parseFloat(box.style.left) / PX_PER_SECOND;
+};
+
+describe.each([0.5, 2])('in an editor that is drawn at %s of its size', (scale) => {
+  beforeEach(() => {
+    pageScale = scale;
+  });
+
+  it('a clip that is drawn before dnd-kit has begun its drag is drawn on its way', async () => {
+    await mount(<Library />);
+    const source = [...manager.registry.draggables].find(
+      ({ data }) => data.clipId === 'c' && !data.boundary
+    )!;
+    // React draws what is dragged, and its effects run, inside the `act`.
+    act(() => void manager.actions.start({ source, coordinates: { x: 0, y: 0 } }));
+    expect(manager.dragOperation.status.dragging).toBe(false);
+    await wait();
+    await act(async () => manager.actions.move({ to: { x: 60, y: 0 } }));
+    await wait();
+    expect(drawnStart()).toBeCloseTo(1 + 0.6 / scale, 6);
+  });
+
+  describe.each([
+    ['an audio clip', audio],
+    ['a MIDI clip', midi],
+  ])('%s', (_name, make) => {
+    it('is drawn at the pointer, goes on with the scroll and lands there', async () => {
+      const { start } = await mount(<Library />, [make()]);
+      await send('pointerdown', 0);
+      await send('pointermove', 60);
+      expect(drawnStart()).toBeCloseTo(1 + 0.6 / scale, 6);
+      await scrollTo({ left: 80 });
+      expect(drawnStart()).toBeCloseTo(1.8 + 0.6 / scale, 6);
+      await send('pointerup', 60);
+      expect(start()).toBeCloseTo(1.8 + 0.6 / scale, 6);
+      expect(drawnStart()).toBeCloseTo(1.8 + 0.6 / scale, 6);
+    });
+
+    it('stops at its neighbour, also when that is edited meanwhile', async () => {
+      const { arrangement, start } = await mount(<Library />, [make()]);
+      await send('pointerdown', 0);
+      await send('pointermove', 450 * scale);
+      expect(drawnStart()).toBe(5);
+      await act(async () => void arrangement.moveClip('n', -2));
+      await wait();
+      expect(drawnStart()).toBe(3);
+      await send('pointerup', 450 * scale);
+      expect(start()).toBe(3);
+    });
+
+    it('snaps to the grid', async () => {
+      const { start } = await mount(<Library snap="second" />, [make()]);
+      await send('pointerdown', 0);
+      await send('pointermove', 90 * scale);
+      expect(drawnStart()).toBe(2);
+      await scrollTo({ left: 130 });
+      expect(drawnStart()).toBe(3);
+      await send('pointerup', 90 * scale);
+      expect(start()).toBe(3);
+    });
+
+    it('is back at its place when the drag is cancelled', async () => {
+      const { start } = await mount(<Library />, [make()]);
+      await send('pointerdown', 0);
+      await send('pointermove', 60);
+      await act(async () => manager.actions.stop({ canceled: true }));
+      await wait();
+      expect(start()).toBe(1);
+      expect(drawnStart()).toBe(1);
+    });
+  });
+
+  it.each(['left', 'right'])('a trim of the %s edge goes as far as the pointer', async (edge) => {
+    const { arrangement } = await mount(<Library />);
+    const by = edge === 'left' ? 20 : -20;
+    await send('pointerdown', 0, {}, edge);
+    await send('pointermove', by, {}, edge);
+    await send('pointerup', by, {}, edge);
+    const [trimmed] = arrangement.getTracks()[0].clips;
+    expect(trimmed.duration).toBeCloseTo(1 - 0.2 / scale, 6);
+  });
+
+  it("is drawn by the clip under an app's own handlers too", async () => {
+    await mount(<Own hearsStart={false} isLate />);
+    await send('pointerdown', 0);
+    await send('pointermove', 60);
+    expect(drawnStart()).toBeCloseTo(1 + 0.6 / scale, 6);
+  });
+});
+
+it('the scale of an iframe that the editor is drawn into counts, and lifts the clip', () => {
+  pageScale = 2;
+  const frame = document.body.appendChild(document.createElement('iframe'));
+  const inside = frame.contentDocument!;
+  const row = inside.body.appendChild(inside.createElement('div'));
+  const element = row.appendChild(inside.createElement('div'));
+  expect(onTimelineScale({ element })).toBe(2);
+  expect(isDrawnToSize({ element })).toBe(true);
+  frame.remove();
+});
+
+it('a clip in an editor of its own size is lifted by dnd-kit, which alone moves it', async () => {
+  await mount(<Library />);
+  await send('pointerdown', 0);
+  await send('pointermove', 60);
+  await scrollTo({ left: 300 });
+  expect(drawnStart()).toBeNull();
+  const { style } = document.querySelector<HTMLElement>('[data-dnd-dragging]')!;
+  expect(style.left).toBe('100px');
 });
 
 describe('a MIDI clip, which draws its own move', () => {

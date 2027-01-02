@@ -8,5 +8,6 @@ A clip that is dragged while the timeline scrolls is dropped where it is drawn. 
 - It keeps its waveform after a long scroll, where it was blank until the drop. A MIDI clip stays under the pointer.
 - When a clip beside it is edited during the drag, it is drawn where it will land at once, and not only at the next move of the pointer.
 - It stays in its row when the page scrolls. With `touchOptimized`, a clip that playback moves on while a finger holds it is dragged by the point that was pressed.
+- In an editor that the page draws larger or smaller (`zoom`, `transform: scale`) a clip that is moved or trimmed goes as far as the pointer, as in `<daw-editor>`. At twice the size it went twice as far, and an audio clip was drawn at another size or place while it was dragged.
 - A MIDI clip that is let go in a quick move lands where it is let go, and not at the last place it was drawn.
 - A track that is dragged scrolls up and down only. It scrolled the timeline sideways as well, near its left and right edges.

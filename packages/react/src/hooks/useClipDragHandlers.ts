@@ -24,6 +24,7 @@ import { drawsOwnMove, viewSample } from '../utils/axisSamples';
 import { trackOfDragData } from '../utils/clipDragData';
 import {
   constrainAgain,
+  onTimelineScale,
   onTimelineWay,
   releasedWay,
   timelineWay,
@@ -240,7 +241,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
   const trimDragRef = React.useRef<TrimDrag | null>(null);
   // The delta (seconds) of the last published preview: what the release sends.
   const lastBoundaryDeltaRef = React.useRef(0);
-  // The pointer's distance (px) from where the trim started, at the last
+  // The pointer's distance (px of the timeline) from where the trim started, at the last
   // move: a change of the tracks under the drag recomputes the preview from
   // it, so the release commits what is shown without another move (#859).
   const lastPixelDeltaRef = React.useRef<number | null>(null);
@@ -455,7 +456,8 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       // in a microtask), so the snapshot's position.current is stale. Use event.to
       // (the pointer's current coordinates from the sensor) for the correct position.
       const currentX = event.to?.x ?? event.operation.position.current.x;
-      previewTrim(currentX - event.operation.position.initial.x);
+      const { position, source } = event.operation;
+      previewTrim((currentX - position.initial.x) / onTimelineScale(source));
     },
     [previewTrim, previewMove]
   );
