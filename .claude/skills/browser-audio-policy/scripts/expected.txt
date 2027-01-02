@@ -1,0 +1,278 @@
+# Written by `matrix.mjs --update`.
+# chromium 158.0.8127.18, headless, darwin, 2027-01-02
+# firefox 159.0, headless, darwin, 2027-01-02
+# webkit 27.2, headless, darwin, 2027-01-02
+chromium | nothing pressed | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | nothing pressed: a new context | context.state=suspended; after resume()=suspended; currentTime=0
+chromium | nothing pressed: a source is started | context.state=suspended; after resume()=suspended; currentTime=0
+chromium | nothing pressed: the promises | resume()=stays pending; element.play()=rejects NotAllowedError; muted element.play()=rejects NotAllowedError
+chromium | mouse: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | mouse: pointerdown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | mouse: mousedown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | mouse: pointerup | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | mouse: click, context made in it | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | finger: pointerdown | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | finger: touchstart | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | finger: pointerup | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | finger: touchend | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | finger: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | pen: pointerdown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | pen: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | key: Enter, click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | key: Space, click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | key: letter, keydown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | key: arrow, keydown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | key: Tab, keydown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | key: Shift, keydown | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | key: Control, keydown | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | key: Escape, keydown | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | resume() waits, then a click | the first resume()=waits
+chromium | finger: resume() in pointerdown alone | the first resume()=waits; context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | button.click() by the page | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | click, 1 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | click, 4 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | click, 6 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | click, 15 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | context ran, 7 s after the click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | context suspended before any audio, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | element played in the click, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; own element=plays
+chromium | another context sounds, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | another element sounds, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | next page after a click on a link | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | page loaded again after a click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | popup that a click opened | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | popup, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | opener, 7 s, just after a click in its popup | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | frame, same site: nothing | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | frame, same site: click outside | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | frame, other site: nothing | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | frame, other site: click inside | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | frame, other site: click outside | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | frame, other site: click outside, 2 s | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | frame, other site, allow=autoplay: click outside | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | frame, other site, allow=autoplay: click outside, 2 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | Permissions-Policy: autoplay=(), nothing | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | Permissions-Policy: autoplay=(), click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | microphone, then context | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | context, then microphone | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | resume() waits, then microphone | resume() before=waits; the same after the microphone opened=waits; after a second resume()=starts
+chromium | microphone, click, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | context, microphone, track disabled | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | microphone, track disabled, then context | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | microphone, track disabled, click, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | microphone, stopped | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | microphone, first stream stopped, a clone open | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | context ran with the microphone, then stopped | context=starts; askToStart=yes; element=refused; muted=refused; stream=refused
+chromium | microphone of a frame in the page | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | frame, same site: microphone of the page | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | stream made by Web Audio | context=waits; askToStart=no; element=refused; muted=refused; stream=refused
+chromium | camera alone | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium | microphone: names and permission | before=3 inputs, 3 with a name, 3 with an id; permissions.query=granted; open=3 inputs, 3 with a name, 3 with an id; stopped=3 inputs, 3 with a name, 3 with an id
+chromium | mediaSession: question in a click | playbackState before=none; playbackState at once=none; playbackState later=none
+chromium | mediaSession: context alone | playbackState later=none
+chromium | mediaSession: set at once after the question | playbackState later=paused
+chromium | mediaSession: set 50 ms after the question | playbackState later=paused
+chromium | load event, for comparison | load event=came
+chromium | element left with an empty stream | load event=did not come
+firefox | nothing pressed | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | nothing pressed: a new context | context.state=suspended; after resume()=suspended; currentTime=0
+firefox | nothing pressed: a source is started | context.state=suspended; after resume()=suspended; currentTime=0
+firefox | nothing pressed: the promises | resume()=stays pending; element.play()=rejects NotAllowedError; muted element.play()=resolves
+firefox | mouse: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | mouse: pointerdown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | mouse: mousedown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | mouse: pointerup | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | mouse: click, context made in it | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | finger: pointerdown | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | finger: touchstart | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | finger: pointerup | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | finger: touchend | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | finger: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | key: Enter, click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | key: Space, click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | key: letter, keydown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | key: arrow, keydown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | key: Tab, keydown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | key: Shift, keydown | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | key: Control, keydown | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | key: Escape, keydown | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | resume() waits, then a click | the first resume()=waits
+firefox | finger: resume() in pointerdown alone | the first resume()=waits; context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | button.click() by the page | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | click, 1 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | click, 4 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | click, 6 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | click, 15 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | context ran, 7 s after the click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | context suspended before any audio, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | element played in the click, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; own element=plays; policy=allowed/allowed/allowed
+firefox | another context sounds, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | another element sounds, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | next page after a click on a link | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | page loaded again after a click | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | popup that a click opened | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | popup, 7 s | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | opener, 7 s, just after a click in its popup | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | frame, same site: nothing | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | frame, same site: click outside | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | frame, other site: nothing | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | frame, other site: click inside | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | frame, other site: click outside | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | frame, other site: click outside, 2 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | frame, other site, allow=autoplay: click outside | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | frame, other site, allow=autoplay: click outside, 2 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | Permissions-Policy: autoplay=(), nothing | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | Permissions-Policy: autoplay=(), click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | microphone, then context | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | context, then microphone | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | resume() waits, then microphone | resume() before=waits; the same after the microphone opened=waits; after a second resume()=starts
+firefox | microphone, click, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | context, microphone, track disabled | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | microphone, track disabled, then context | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | microphone, track disabled, click, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | microphone, stopped | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | microphone, first stream stopped, a clone open | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | context ran with the microphone, then stopped | context=waits; askToStart=yes; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | microphone of a frame in the page | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | frame, same site: microphone of the page | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | stream made by Web Audio | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; policy=disallowed/disallowed/allowed-muted
+firefox | camera alone | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox | microphone: names and permission | before=1 inputs, 0 with a name, 0 with an id; permissions.query=prompt; open=1 inputs, 1 with a name, 1 with an id; stopped=1 inputs, 1 with a name, 1 with an id
+firefox | mediaSession: question in a click | playbackState before=none; playbackState at once=none; playbackState later=none
+firefox | mediaSession: context alone | playbackState later=none
+firefox | mediaSession: set at once after the question | playbackState later=paused
+firefox | mediaSession: set 50 ms after the question | playbackState later=paused
+firefox | load event, for comparison | load event=came
+firefox | element left with an empty stream | load event=came
+webkit | nothing pressed | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | nothing pressed: a new context | context.state=suspended; after resume()=suspended; currentTime=0
+webkit | nothing pressed: a source is started | context.state=interrupted; after resume()=interrupted; currentTime=0
+webkit | nothing pressed: the promises | resume()=stays pending; element.play()=rejects NotAllowedError; muted element.play()=resolves
+webkit | mouse: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | mouse: pointerdown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | mouse: mousedown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | mouse: pointerup | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | mouse: click, context made in it | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | finger: pointerdown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | finger: touchstart | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | finger: pointerup | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | finger: touchend | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | finger: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | key: Enter, click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | key: Space, click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | key: letter, keydown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | key: arrow, keydown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | key: Tab, keydown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | key: Shift, keydown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | key: Control, keydown | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | key: Escape, keydown | context=waits; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | resume() waits, then a click | the first resume()=waits
+webkit | finger: resume() in pointerdown alone | the first resume()=starts; context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | button.click() by the page | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | click, 1 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | click, 4 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | click, 6 s later | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | click, 15 s later | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | context ran, 7 s after the click | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused
+webkit | context suspended before any audio, 7 s | context=starts; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | element played in the click, 7 s | context=waits; askToStart=no; element=refused; muted=plays; stream=refused; own element=plays
+webkit | another context sounds, 7 s | context=waits; askToStart=yes; element=refused; muted=plays; stream=plays
+webkit | another element sounds, 7 s | context=waits; askToStart=yes; element=refused; muted=plays; stream=plays
+webkit | next page after a click on a link | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | page loaded again after a click | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | popup that a click opened | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | popup, 7 s | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | opener, 7 s, just after a click in its popup | context=waits; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | frame, same site: nothing | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | frame, same site: click outside | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | frame, other site: nothing | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | frame, other site: click inside | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | frame, other site: click outside | context=waits; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | frame, other site: click outside, 2 s | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | frame, other site, allow=autoplay: click outside | context=waits; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | frame, other site, allow=autoplay: click outside, 2 s | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | Permissions-Policy: autoplay=(), nothing | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | Permissions-Policy: autoplay=(), click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+webkit | microphone, then context | context=starts; askToStart=yes; element=refused; muted=plays; stream=plays
+webkit | context, then microphone | context=starts; askToStart=yes; element=refused; muted=plays; stream=plays
+webkit | resume() waits, then microphone | resume() before=waits; the same after the microphone opened=waits; after a second resume()=starts
+webkit | microphone, click, 7 s | context=starts; askToStart=yes; element=refused; muted=plays; stream=plays
+webkit | context, microphone, track disabled | context=starts; askToStart=yes; element=refused; muted=plays; stream=plays
+webkit | microphone, track disabled, then context | context=starts; askToStart=yes; element=refused; muted=plays; stream=plays
+webkit | microphone, track disabled, click, 7 s | context=starts; askToStart=yes; element=refused; muted=plays; stream=plays
+webkit | microphone, stopped | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | microphone, first stream stopped, a clone open | context=starts; askToStart=yes; element=refused; muted=plays; stream=plays
+webkit | context ran with the microphone, then stopped | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused
+webkit | microphone of a frame in the page | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | frame, same site: microphone of the page | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | stream made by Web Audio | context=waits; askToStart=no; element=refused; muted=plays; stream=refused
+webkit | microphone: names and permission | before=1 inputs, 0 with a name, 0 with an id; permissions.query=granted; open=4 inputs, 4 with a name, 4 with an id; stopped=4 inputs, 4 with a name, 4 with an id
+webkit | mediaSession: question in a click | playbackState before=none; playbackState at once=paused; playbackState later=playing
+webkit | mediaSession: context alone | playbackState later=none
+webkit | mediaSession: set at once after the question | playbackState later=playing
+webkit | mediaSession: set 50 ms after the question | playbackState later=paused
+webkit | load event, for comparison | load event=came
+webkit | element left with an empty stream | load event=came
+chromium, user-gesture-required | nothing pressed | context=starts; askToStart=yes; element=refused; muted=refused; stream=refused
+chromium, user-gesture-required | nothing pressed: a new context | context.state=running; after resume()=running; currentTime=above 0
+chromium, user-gesture-required | nothing pressed: the promises | resume()=resolves; element.play()=rejects NotAllowedError; muted element.play()=rejects NotAllowedError
+chromium, user-gesture-required | mouse: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium, user-gesture-required | click, 6 s later | context=starts; askToStart=yes; element=refused; muted=refused; stream=refused
+chromium, user-gesture-required | context ran, 7 s after the click | context=starts; askToStart=yes; element=refused; muted=refused; stream=refused
+chromium, user-gesture-required | context suspended before any audio, 7 s | context=starts; askToStart=no; element=refused; muted=refused; stream=refused
+chromium, user-gesture-required | microphone, then context | context=starts; askToStart=yes; element=refused; muted=refused; stream=refused
+chromium, user-gesture-required | microphone, stopped | context=starts; askToStart=yes; element=refused; muted=refused; stream=refused
+chromium, no-user-gesture-required | nothing pressed | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium, no-user-gesture-required | nothing pressed: a new context | context.state=running; after resume()=running; currentTime=above 0
+chromium, no-user-gesture-required | nothing pressed: the promises | resume()=resolves; element.play()=resolves; muted element.play()=resolves
+chromium, no-user-gesture-required | mouse: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium, no-user-gesture-required | click, 6 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium, no-user-gesture-required | context ran, 7 s after the click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium, no-user-gesture-required | context suspended before any audio, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium, no-user-gesture-required | microphone, then context | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+chromium, no-user-gesture-required | microphone, stopped | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays
+firefox, media.autoplay.default=0 | nothing pressed | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=0 | nothing pressed: a new context | context.state=running; after resume()=running; currentTime=above 0
+firefox, media.autoplay.default=0 | nothing pressed: the promises | resume()=resolves; element.play()=resolves; muted element.play()=resolves
+firefox, media.autoplay.default=0 | mouse: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=0 | click, 6 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=0 | context ran, 7 s after the click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=0 | context suspended before any audio, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=0 | microphone, then context | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=0 | microphone, stopped | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=5 | nothing pressed | context=waits; askToStart=no; element=refused; muted=refused; stream=refused; policy=disallowed/disallowed/disallowed
+firefox, media.autoplay.default=5 | nothing pressed: a new context | context.state=suspended; after resume()=suspended; currentTime=0
+firefox, media.autoplay.default=5 | nothing pressed: the promises | resume()=stays pending; element.play()=rejects NotAllowedError; muted element.play()=rejects NotAllowedError
+firefox, media.autoplay.default=5 | mouse: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=5 | click, 6 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=5 | context ran, 7 s after the click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=5 | context suspended before any audio, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=5 | microphone, then context | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.default=5 | microphone, stopped | context=waits; askToStart=no; element=refused; muted=refused; stream=refused; policy=disallowed/disallowed/disallowed
+firefox, media.autoplay.blocking_policy=1 | nothing pressed | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/disallowed/allowed-muted
+firefox, media.autoplay.blocking_policy=1 | nothing pressed: a new context | context.state=running; after resume()=running; currentTime=above 0
+firefox, media.autoplay.blocking_policy=1 | nothing pressed: the promises | resume()=resolves; element.play()=rejects NotAllowedError; muted element.play()=resolves
+firefox, media.autoplay.blocking_policy=1 | mouse: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, media.autoplay.blocking_policy=1 | click, 6 s later | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/allowed/allowed
+firefox, media.autoplay.blocking_policy=1 | context ran, 7 s after the click | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/allowed/allowed
+firefox, media.autoplay.blocking_policy=1 | context suspended before any audio, 7 s | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/allowed/allowed
+firefox, media.autoplay.blocking_policy=1 | microphone, then context | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/allowed/allowed
+firefox, media.autoplay.blocking_policy=1 | microphone, stopped | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/disallowed/allowed-muted
+firefox, media.autoplay.blocking_policy=2 | nothing pressed | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/disallowed/allowed-muted
+firefox, media.autoplay.blocking_policy=2 | nothing pressed: a new context | context.state=running; after resume()=running; currentTime=above 0
+firefox, media.autoplay.blocking_policy=2 | nothing pressed: the promises | resume()=resolves; element.play()=rejects NotAllowedError; muted element.play()=resolves
+firefox, media.autoplay.blocking_policy=2 | mouse: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/disallowed/allowed-muted
+firefox, media.autoplay.blocking_policy=2 | click, 6 s later | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/disallowed/allowed-muted
+firefox, media.autoplay.blocking_policy=2 | context ran, 7 s after the click | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/disallowed/allowed-muted
+firefox, media.autoplay.blocking_policy=2 | context suspended before any audio, 7 s | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/disallowed/allowed-muted
+firefox, media.autoplay.blocking_policy=2 | microphone, then context | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/allowed/allowed
+firefox, media.autoplay.blocking_policy=2 | microphone, stopped | context=starts; askToStart=yes; element=refused; muted=plays; stream=refused; policy=allowed/disallowed/allowed-muted
+firefox, microphone permission stored | nothing pressed | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, microphone permission stored | nothing pressed: a new context | context.state=running; after resume()=running; currentTime=above 0
+firefox, microphone permission stored | nothing pressed: the promises | resume()=resolves; element.play()=resolves; muted element.play()=resolves
+firefox, microphone permission stored | mouse: click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, microphone permission stored | click, 6 s later | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, microphone permission stored | context ran, 7 s after the click | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, microphone permission stored | context suspended before any audio, 7 s | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, microphone permission stored | microphone, then context | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed
+firefox, microphone permission stored | microphone, stopped | context=starts; askToStart=yes; element=plays; muted=plays; stream=plays; policy=allowed/allowed/allowed

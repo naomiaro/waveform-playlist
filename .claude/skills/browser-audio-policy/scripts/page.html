@@ -1,0 +1,320 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>audio policy</title>
+<style>
+  body {
+    margin: 0;
+  }
+  button {
+    display: block;
+    width: 300px;
+    height: 60px;
+  }
+  iframe {
+    display: block;
+    width: 300px;
+    height: 120px;
+    border: 0;
+  }
+</style>
+<button id="press">press</button>
+<script type="module">
+  // One row of the matrix: does the steps of `?steps=` one after another and
+  // tells the results on the console. `matrix.mjs` listens, and presses when
+  // the page says so. Nothing else may ask the page: an evaluation by
+  // Playwright counts as a click.
+  import * as core from '/core.mjs';
+
+  const query = new URLSearchParams(location.search);
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const tell = (text) =>
+    parent === window ? console.log('@@' + text) : parent.postMessage('@@' + text, '*');
+  addEventListener('message', ({ data }) => {
+    if (String(data).startsWith('@@')) console.log(data);
+  });
+  const button = document.querySelector('#press');
+
+  const results = [];
+  const note = (name, value) => results.push(`${name}=${value}`);
+
+  /** One is resumed with no question before it, the other is what core's `askToStart` is asked about. */
+  let contexts;
+  const twins = () => (contexts ??= [new AudioContext(), new AudioContext()]);
+  const keep = [];
+  let stream;
+  let resumeOutcome = 'waits';
+  let own;
+
+  const openMicrophone = async (where = navigator, what = { audio: true }) => {
+    try {
+      stream = await where.mediaDevices.getUserMedia(what);
+      keep.push(stream);
+    } catch (error) {
+      note('getUserMedia', error.name);
+    }
+  };
+
+  const soundUrl = () => {
+    const rate = 8000;
+    const length = rate * 30;
+    const view = new DataView(new ArrayBuffer(44 + length * 2));
+    const text = (at, word) => [...word].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+    text(0, 'RIFF');
+    view.setUint32(4, 36 + length * 2, true);
+    text(8, 'WAVEfmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true);
+    view.setUint32(28, rate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    text(36, 'data');
+    view.setUint32(40, length * 2, true);
+    for (let i = 0; i < length; i++) view.setInt16(44 + i * 2, 300 * Math.sin(i / 5), true);
+    return URL.createObjectURL(new Blob([view], { type: 'audio/wav' }));
+  };
+
+  /** `plays` or `refused`: known at once from `paused`. */
+  const askElement = (element) => {
+    element.play()?.catch(() => {});
+    const answer = element.paused ? 'refused' : 'plays';
+    element.pause();
+    return answer;
+  };
+  const emptyElement = (change = {}) => Object.assign(document.createElement('audio'), change);
+
+  const policyOf = (what) => {
+    try {
+      return navigator.getAutoplayPolicy(what);
+    } catch (error) {
+      return error.name;
+    }
+  };
+
+  async function measure() {
+    const [free, asked] = twins();
+    const before = free.currentTime;
+    let outcome = 'waits';
+    free.resume().then(
+      () => (outcome = 'starts'),
+      (error) => (outcome = 'rejects ' + error.name)
+    );
+    let answer = '?';
+    if (core.askToStart) {
+      try {
+        core.askToStart(asked);
+        answer = 'yes';
+      } catch {
+        answer = 'no';
+      }
+    }
+    const element = askElement(emptyElement());
+    const withStream = emptyElement({ srcObject: new MediaStream() });
+    const streamed = askElement(withStream);
+    withStream.srcObject = null;
+    const muted = askElement(emptyElement({ muted: true }));
+    const ownAnswer = own && askElement(own);
+    // Firefox's own answers: for this context, for contexts, for elements.
+    const policy = navigator.getAutoplayPolicy
+      ? [policyOf(asked), policyOf('audiocontext'), policyOf('mediaelement')].join('/')
+      : '';
+    // A busy machine starts one more than a second later: `waits` is said after 3 s.
+    const isHeard = () => outcome === 'starts' && free.currentTime > before;
+    for (let left = 30; left > 0 && !isHeard(); left--) await wait(100);
+    if (outcome === 'starts' && !isHeard()) outcome = 'resolves, no sound';
+    note('context', outcome);
+    note('askToStart', answer);
+    note('element', element);
+    note('muted', muted);
+    note('stream', streamed);
+    if (own) note('own element', ownAnswer);
+    if (policy) note('policy', policy);
+  }
+
+  const steps = {
+    make: () => void twins(),
+    /** An app that starts a source before any press. */
+    source: () => {
+      const [context] = twins();
+      const tone = new OscillatorNode(context);
+      tone.connect(context.destination);
+      tone.start();
+      keep.push(tone);
+    },
+    state: async () => {
+      const [context] = twins();
+      await wait(500);
+      note('context.state', context.state);
+      context.resume();
+      await wait(500);
+      note('after resume()', context.state);
+      note('currentTime', context.currentTime > 0 ? 'above 0' : '0');
+    },
+    wait: (ms) => wait(+ms),
+    /** A press of the button, or the event named. */
+    input: (event = 'click') => {
+      const pressed = new Promise((done) =>
+        button.addEventListener(event, () => done(), { once: true })
+      );
+      button.focus();
+      tell('PRESS');
+      return pressed;
+    },
+    /** A click that the page makes itself. */
+    scripted: () => button.click(),
+    message: () =>
+      new Promise((done) => addEventListener('message', ({ data }) => data === 'go' && done())),
+    measure,
+    /** The contexts run for a moment and are suspended. */
+    run: async () => {
+      await Promise.all(twins().map((context) => context.resume()));
+      await wait(300);
+      await Promise.all(twins().map((context) => context.suspend()));
+    },
+    /** They are resumed and suspended again before any audio. */
+    early: async () => {
+      for (const context of twins()) {
+        context.resume().catch(() => {});
+        await context.suspend();
+      }
+    },
+    /** An element of the page's own, played by the click. */
+    'own-element': async () => {
+      own = new Audio(soundUrl());
+      await own.play();
+      own.pause();
+    },
+    'other-context': async () => {
+      const other = new AudioContext();
+      const tone = new OscillatorNode(other);
+      tone.connect(new GainNode(other, { gain: 0.01 })).connect(other.destination);
+      tone.start();
+      await other.resume();
+      keep.push(other, tone);
+    },
+    'other-element': async () => {
+      const other = new Audio(soundUrl());
+      keep.push(other);
+      await other.play();
+    },
+    mic: () => openMicrophone(),
+    camera: () => openMicrophone(navigator, { video: true }),
+    'mic-stop': () => stream?.getTracks().forEach((track) => track.stop()),
+    'mic-disable': () => stream?.getTracks().forEach((track) => (track.enabled = false)),
+    'mic-clone': () => {
+      const clone = stream.clone();
+      stream.getTracks().forEach((track) => track.stop());
+      keep.push(clone);
+    },
+    /** A stream that no microphone is behind, such as one made by Web Audio. */
+    'made-stream': () => {
+      const source = new AudioContext();
+      const end = source.createMediaStreamDestination();
+      new OscillatorNode(source).connect(end);
+      keep.push(source, end.stream);
+    },
+    'mic-in-child': async () => {
+      const child = document.createElement('iframe');
+      child.allow = 'microphone';
+      child.src = '/blank.html';
+      document.body.append(child);
+      await new Promise((done) => (child.onload = done));
+      await openMicrophone(child.contentWindow.navigator);
+    },
+    /** A `resume()` put here, and whether it has gone on by the time of `resumed`. */
+    resume: () => {
+      const [context] = twins();
+      context.resume().then(() => (resumeOutcome = 'starts'));
+    },
+    resumed: () => note('the first resume()', resumeOutcome),
+    /** A `resume()` that waits since before the microphone: does opening it let it go on? */
+    'mic-while-waiting': async () => {
+      const [context] = twins();
+      let outcome = 'waits';
+      context.resume().then(() => (outcome = 'starts'));
+      await wait(500);
+      const before = outcome;
+      await openMicrophone();
+      await wait(1500);
+      note('resume() before', before);
+      note('the same after the microphone opened', outcome);
+      await Promise.race([context.resume(), wait(1000)]);
+      await wait(200);
+      note('after a second resume()', context.currentTime > 0 ? 'starts' : 'waits');
+    },
+    devices: async (when) => {
+      const all = await navigator.mediaDevices.enumerateDevices();
+      const inputs = all.filter(({ kind }) => kind === 'audioinput');
+      const named = inputs.filter(({ label }) => label).length;
+      const identified = inputs.filter(({ deviceId }) => deviceId).length;
+      note(when, `${inputs.length} inputs, ${named} with a name, ${identified} with an id`);
+    },
+    permission: async () => {
+      const answer = await navigator.permissions.query({ name: 'microphone' }).then(
+        ({ state }) => state,
+        (error) => error.name
+      );
+      note('permissions.query', answer);
+    },
+    /** What the promises of an element with a source, and of a context, do. */
+    promises: async () => {
+      const settled = (promise) =>
+        Promise.race([
+          promise.then(
+            () => 'resolves',
+            (error) => 'rejects ' + error.name
+          ),
+          wait(3000).then(() => 'stays pending'),
+        ]);
+      const [context] = twins();
+      const [resumed, played, mutedPlayed] = await Promise.all([
+        settled(context.resume()),
+        settled(new Audio(soundUrl()).play()),
+        settled(Object.assign(new Audio(soundUrl()), { muted: true }).play()),
+      ]);
+      note('resume()', resumed);
+      note('element.play()', played);
+      note('muted element.play()', mutedPlayed);
+    },
+    /** A play and a pause of an empty element, as `isNewElementAllowed` does. */
+    question: () => void askElement(emptyElement()),
+    session: (when) => note('playbackState ' + when, navigator.mediaSession.playbackState),
+    'session-set': (state) => void (navigator.mediaSession.playbackState = state),
+    /** An element left with an empty stream, as the page loads. */
+    'keep-stream': () => {
+      const element = emptyElement({ srcObject: new MediaStream() });
+      askElement(element);
+      keep.push(element);
+    },
+    loaded: () => note('load event', document.readyState === 'complete' ? 'came' : 'did not come'),
+    /** Goes on in another page: the rest of the steps are its own. */
+    go: () => {
+      location.href = '/page.html?' + new URLSearchParams({ steps: query.get('next') });
+      return new Promise(() => {});
+    },
+    reload: () => {
+      if (sessionStorage.getItem('reloaded')) return;
+      sessionStorage.setItem('reloaded', 'yes');
+      location.reload();
+      return new Promise(() => {});
+    },
+    open: () => {
+      keep.push(open('/page.html?' + new URLSearchParams({ steps: query.get('next') })));
+    },
+    'tell-opener': () => opener.postMessage('go', '*'),
+    /** The result is another page's. */
+    silent: () => new Promise(() => {}),
+  };
+
+  (async () => {
+    const list = query.get('steps').split(' ');
+    // A page loaded again goes on behind its `reload`.
+    const from = sessionStorage.getItem('reloaded') ? list.indexOf('reload') : 0;
+    for (const step of list.slice(from)) {
+      const [name, value] = step.split(':');
+      await steps[name](value?.replaceAll('_', ' '));
+    }
+    tell('DONE ' + results.join('; '));
+  })();
+</script>

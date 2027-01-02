@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>a page with a frame</title>
+<style>
+  body {
+    margin: 0;
+  }
+  button {
+    display: block;
+    width: 300px;
+    height: 60px;
+  }
+  iframe {
+    display: block;
+    width: 300px;
+    height: 120px;
+    border: 0;
+  }
+</style>
+<button id="outer">outer</button>
+<script>
+  // The outer page: the steps are done in the frame.
+  const query = new URLSearchParams(location.search);
+  const frame = document.createElement('iframe');
+  if (query.has('allow')) frame.allow = query.get('allow');
+  const host = query.has('other') ? 'localhost' : location.hostname;
+  frame.src = `http://${host}:${location.port}/page.html?${query}`;
+  addEventListener('message', ({ data }) => {
+    if (String(data).startsWith('@@')) console.log(data);
+  });
+  document.querySelector('#outer').addEventListener('click', () => {
+    frame.contentWindow.postMessage('go', '*');
+  });
+  const start = async () => {
+    if (query.has('mic')) {
+      window.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    }
+    document.body.append(frame);
+  };
+  start();
+</script>
